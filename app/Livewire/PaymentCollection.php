@@ -184,7 +184,7 @@ class PaymentCollection extends Component
             : now($timezone);
         $amount = max(0, (float) ($this->paid_amount ?? 0));
         $currentDue = (float) $billing->due_amount;
-        $this->due_amount = round($currentDue - $amount, 2);
+        $this->due_amount = max(0, round($currentDue - $amount, 2));
         $this->advance_paid = max(0, round($amount - max(0, $currentDue), 2));
 
         if ($billing->billing_type === 'prepaid') {
@@ -333,7 +333,7 @@ class PaymentCollection extends Component
                 ->lockForUpdate()
                 ->firstOrFail();
             $currentDue = (float) $billing->due_amount;
-            $newDue = round($currentDue - $amount, 2);
+            $newDue = max(0, round($currentDue - $amount, 2));
             $newExpiry = null;
 
             if ($billing->billing_type === 'prepaid') {
