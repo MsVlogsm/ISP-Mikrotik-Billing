@@ -177,6 +177,7 @@ class PaymentCollectionWorkflowTest extends TestCase
 
     public function test_prepaid_partial_collection_is_recorded_when_reseller_proration_is_disabled(): void
     {
+        $this->travelTo(Carbon::parse('2026-11-30 10:00:00', 'Asia/Dhaka'));
         $reseller = Reseller::create([
             'user_id' => auth()->id(),
             'settings' => ['use_prorated_validity' => false],
