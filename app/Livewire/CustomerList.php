@@ -238,8 +238,15 @@ class CustomerList extends Component
         // fields and related PPP/router data. This keeps the search useful even
         // when the matching field is not displayed as a visible table column.
         $search = trim((string) $request->input('search.value', ''));
+        $billingDateDay = null;
+        if (preg_match('/^day\s+of\s+(\d{1,2})$/i', $search, $matches)) {
+            $billingDateDay = (int) $matches[1];
+            if ($billingDateDay < 1 || $billingDateDay > 31) {
+                $billingDateDay = null;
+            }
+        }
         if ($search !== '') {
-            $data->where(function ($q) use ($search) {
+            $data->where(function ($q) use ($search, $billingDateDay) {
                 $like = '%'.$search.'%';
 
                 $q->where('customers_infos.customer_unique_id', 'like', $like)
@@ -248,6 +255,7 @@ class CustomerList extends Component
                     ->orWhere('customers_infos.contact_email', 'like', $like)
                     ->orWhere('customers_infos.contact_person', 'like', $like)
                     ->orWhere('customers_infos.identification_no', 'like', $like)
+                    ->orWhere('customers_infos.connection_date', 'like', $like)
                     ->orWhereHas('customerAddress', function ($address) use ($like) {
                         $address->where('label_name', 'like', $like)
                             ->orWhere('input_type_text', 'like', $like)
@@ -264,6 +272,10 @@ class CustomerList extends Component
                     ->orWhereHas('package', function ($package) use ($like) {
                         $package->where('package', 'like', $like);
                     });
+
+                if ($billingDateDay !== null) {
+                    $q->orWhereDay('customers_infos.connection_date', $billingDateDay);
+                }
             });
         }
 
@@ -350,6 +362,17 @@ class CustomerList extends Component
         });
 
         return DataTables::eloquent($data)
+            ->filterColumn('connection_date', function ($query, $keyword) {
+                if (preg_match('/^day\s+of\s+(\d{1,2})$/i', trim($keyword), $matches)) {
+                    $day = (int) $matches[1];
+                    if ($day >= 1 && $day <= 31) {
+                        $query->whereDay('customers_infos.connection_date', $day);
+                        return;
+                    }
+                }
+
+                $query->where('customers_infos.connection_date', 'like', '%'.$keyword.'%');
+            })
             ->addIndexColumn()
             ->addColumn('customer_identity', function ($row) {
                 $resellerBadge = $row->reseller_id && $row->reseller
