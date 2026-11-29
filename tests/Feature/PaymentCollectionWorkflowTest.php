@@ -102,7 +102,6 @@ class PaymentCollectionWorkflowTest extends TestCase
         ]);
     }
 
-
     public function test_prepaid_partial_payment_uses_prorated_days_from_collection_date(): void
     {
         $this->travelTo(Carbon::parse('2026-11-30 10:00:00', 'Asia/Dhaka'));
