@@ -59,6 +59,77 @@ class PaymentCollectionWorkflowTest extends TestCase
             ->assertSet('expire_date', '2026-12-25');
     }
 
+    public function test_prepaid_expiry_uses_collection_date_and_saves_manual_override(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-30 10:00:00', 'Asia/Dhaka'));
+        $customer = CustomersInfo::create([
+            'customer_unique_id' => 'PAY-COLLECTION-PREPAID-DATE-001',
+            'customer_name' => 'Prepaid Collection Date Test',
+            'connection_date' => '2026-10-03',
+            'status' => 'active',
+            'disable_count' => 0,
+        ]);
+
+        BillingInfo::create([
+            'customer_bill_unique_id' => $customer->customer_unique_id,
+            'billing_type' => 'prepaid',
+            'monthly_rent' => 500,
+            'total_amount' => 500,
+            'due_amount' => 500,
+            'paid_amount' => 0,
+            'auto_disable' => true,
+            'auto_disable_date' => '2026-11-03',
+            'auto_disable_month' => 0,
+        ]);
+
+        Livewire::test(PaymentCollection::class)
+            ->call('selectCustomer', encrypt($customer->customer_unique_id))
+            ->set('paid_amount', 500)
+            ->set('collection_date', '2026-11-23T14:30')
+            ->assertSet('expire_date', '2026-12-23')
+            ->set('expire_date', '2026-12-30')
+            ->set('payment_method', 'cash')
+            ->set('send_sms', false)
+            ->call('savePayment')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('billing_infos', [
+            'customer_bill_unique_id' => $customer->customer_unique_id,
+            'paid_amount' => 500,
+            'due_amount' => 0,
+            'auto_disable_date' => '2026-12-30',
+        ]);
+    }
+
+    public function test_prepaid_payment_preserves_a_future_expiry_anchor(): void
+    {
+        $customer = CustomersInfo::create([
+            'customer_unique_id' => 'PAY-COLLECTION-PREPAID-FUTURE-001',
+            'customer_name' => 'Prepaid Future Expiry Test',
+            'connection_date' => '2026-10-03',
+            'status' => 'active',
+            'disable_count' => 0,
+        ]);
+
+        BillingInfo::create([
+            'customer_bill_unique_id' => $customer->customer_unique_id,
+            'billing_type' => 'prepaid',
+            'monthly_rent' => 500,
+            'total_amount' => 500,
+            'due_amount' => 500,
+            'paid_amount' => 0,
+            'auto_disable' => true,
+            'auto_disable_date' => '2026-12-03',
+            'auto_disable_month' => 0,
+        ]);
+
+        Livewire::test(PaymentCollection::class)
+            ->call('selectCustomer', encrypt($customer->customer_unique_id))
+            ->set('paid_amount', 500)
+            ->set('collection_date', '2026-11-23T14:30')
+            ->assertSet('expire_date', '2027-01-03');
+    }
+
     public function test_prepaid_receipt_extends_expiry_and_same_day_retry_does_not_record_twice(): void
     {
         $customer = CustomersInfo::create([

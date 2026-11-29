@@ -43,6 +43,8 @@ class PaymentCollection extends Component
 
     public $expire_date = '';
 
+    public $expire_date_manually_set = false;
+
     public $advance_paid = 0;
 
     public $payment_method = 'cash';
@@ -141,9 +143,32 @@ class PaymentCollection extends Component
 
     public function updatedCollectionDate(): void
     {
+        $this->expire_date_manually_set = false;
+
         if ($this->info_data?->billing) {
             $this->calculatePayment();
         }
+    }
+
+    public function updatedExpireDate(): void
+    {
+        $this->expire_date_manually_set = true;
+    }
+
+    private function calculatePrepaidExpiry(BillingInfo $billing, float $currentDue, float $amount, Carbon $collectionDate): ?Carbon
+    {
+        $currentExpiry = $billing->auto_disable_date;
+        $hasFutureExpiry = $currentExpiry
+            && Carbon::parse($currentExpiry)->startOfDay()->gt($collectionDate->copy()->startOfDay());
+
+        return PrepaidBillingCycle::expiryAfterPayment(
+            $hasFutureExpiry ? $currentExpiry : $collectionDate,
+            $hasFutureExpiry ? $currentExpiry : null,
+            $currentDue,
+            $amount,
+            (float) $billing->monthly_rent,
+            $collectionDate
+        );
     }
 
     public function calculatePayment()
@@ -163,15 +188,11 @@ class PaymentCollection extends Component
         $this->advance_paid = max(0, round($amount - max(0, $currentDue), 2));
 
         if ($billing->billing_type === 'prepaid') {
-            $anchor = $this->info_data->connection_date ?: $billing->auto_disable_date;
-            $calculatedExpiry = PrepaidBillingCycle::expiryAfterPayment(
-                $anchor,
-                $billing->auto_disable_date,
-                $currentDue,
-                $amount,
-                (float) $billing->monthly_rent,
-                $collectionDate
-            );
+            if ($this->expire_date_manually_set) {
+                return;
+            }
+
+            $calculatedExpiry = $this->calculatePrepaidExpiry($billing, $currentDue, $amount, $collectionDate);
             $this->expire_date = $calculatedExpiry?->toDateString()
                 ?: ($billing->auto_disable_date ? Carbon::parse($billing->auto_disable_date)->toDateString() : '');
 
@@ -206,6 +227,7 @@ class PaymentCollection extends Component
         $this->authorizePaymentCollection();
         // $this->paid_amount;
         $this->expire_date = '';
+        $this->expire_date_manually_set = false;
         $customer_id = decrypt($value);
         $this->customer_list = '';
         $this->customers = [];
@@ -265,7 +287,11 @@ class PaymentCollection extends Component
             'transaction_id' => ['nullable', 'string', 'max:120', Rule::unique('collection_summaries', 'transaction_id')->where(fn ($q) => $q->whereNotNull('transaction_id'))],
             'payment_details' => ['nullable', 'string', 'max:2000'],
             'collection_date' => ['required', 'date', 'before_or_equal:now'],
-            'expire_date' => [$isPrepaid ? 'nullable' : 'required', 'date'],
+            'expire_date' => ['required', 'date', function ($attribute, $value, $fail) use ($isPrepaid) {
+                if ($isPrepaid && Carbon::parse($value)->startOfDay()->lte(Carbon::parse($this->collection_date)->startOfDay())) {
+                    $fail('The new expiry date must be after the collection date.');
+                }
+            }],
             'send_sms' => ['boolean'],
         ]);
 
@@ -311,15 +337,11 @@ class PaymentCollection extends Component
             $newExpiry = null;
 
             if ($billing->billing_type === 'prepaid') {
-                $cycleAnchor = $this->info_data->connection_date ?: $billing->auto_disable_date;
-                $newExpiry = PrepaidBillingCycle::expiryAfterPayment(
-                    $cycleAnchor,
-                    $billing->auto_disable_date,
-                    $currentDue,
-                    $amount,
-                    (float) $billing->monthly_rent,
-                    $collectionDate
-                );
+                if ($this->expire_date_manually_set) {
+                    $newExpiry = Carbon::parse($this->expire_date)->startOfDay();
+                } else {
+                    $newExpiry = $this->calculatePrepaidExpiry($billing, $currentDue, $amount, $collectionDate);
+                }
                 if ($newExpiry) {
                     $billing->auto_disable_date = $newExpiry->toDateString();
                 }
