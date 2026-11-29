@@ -155,8 +155,33 @@ class PaymentCollection extends Component
         $this->expire_date_manually_set = true;
     }
 
+    private function usesProratedPrepaidValidity(BillingInfo $billing, float $amount): bool
+    {
+        $monthlyRent = (float) $billing->monthly_rent;
+        if ($billing->billing_type !== 'prepaid' || $monthlyRent <= 0 || $amount <= 0 || $amount >= $monthlyRent) {
+            return false;
+        }
+
+        $reseller = $this->info_data?->reseller;
+
+        return $reseller ? (bool) $reseller->getSetting('use_prorated_validity', true) : true;
+    }
+
     private function calculatePrepaidExpiry(BillingInfo $billing, float $currentDue, float $amount, Carbon $collectionDate): ?Carbon
     {
+        if ($this->usesProratedPrepaidValidity($billing, $amount)) {
+            $timezone = config('app.timezone') ?: 'Asia/Dhaka';
+            $days = max(1, (int) round(($amount / (float) $billing->monthly_rent) * 30));
+            $currentExpiry = $billing->auto_disable_date;
+            $hasFutureExpiry = $currentExpiry
+                && Carbon::parse($currentExpiry, $timezone)->startOfDay()->gt($collectionDate->copy()->startOfDay());
+            $baseDate = $hasFutureExpiry
+                ? Carbon::parse($currentExpiry, $timezone)
+                : $collectionDate->copy();
+
+            return $baseDate->startOfDay()->addDays($days);
+        }
+
         $currentExpiry = $billing->auto_disable_date;
         $hasFutureExpiry = $currentExpiry
             && Carbon::parse($currentExpiry)->startOfDay()->gt($collectionDate->copy()->startOfDay());
@@ -184,8 +209,9 @@ class PaymentCollection extends Component
             : now($timezone);
         $amount = max(0, (float) ($this->paid_amount ?? 0));
         $currentDue = (float) $billing->due_amount;
-        $this->due_amount = round($currentDue - $amount, 2);
-        $this->advance_paid = max(0, round($amount - max(0, $currentDue), 2));
+        $isProratedPayment = $this->usesProratedPrepaidValidity($billing, $amount);
+        $this->due_amount = $isProratedPayment ? 0 : round($currentDue - $amount, 2);
+        $this->advance_paid = $isProratedPayment ? 0 : max(0, round($amount - max(0, $currentDue), 2));
 
         if ($billing->billing_type === 'prepaid') {
             if ($this->expire_date_manually_set) {
@@ -238,6 +264,7 @@ class PaymentCollection extends Component
                 'billing',
                 'official',
                 'pppUser',
+                'reseller',
                 // 'collectionSummary' => function ($query) {
                 //     $query->whereMonth('collection_date', Carbon::now()->month)
                 //         ->whereYear('collection_date', Carbon::now()->year);
@@ -287,8 +314,8 @@ class PaymentCollection extends Component
             'transaction_id' => ['nullable', 'string', 'max:120', Rule::unique('collection_summaries', 'transaction_id')->where(fn ($q) => $q->whereNotNull('transaction_id'))],
             'payment_details' => ['nullable', 'string', 'max:2000'],
             'collection_date' => ['required', 'date', 'before_or_equal:now'],
-            'expire_date' => ['required', 'date', function ($attribute, $value, $fail) use ($isPrepaid) {
-                if ($isPrepaid && Carbon::parse($value)->startOfDay()->lte(Carbon::parse($this->collection_date)->startOfDay())) {
+            'expire_date' => [$isPrepaid && ! $this->expire_date_manually_set ? 'nullable' : 'required', 'date', function ($attribute, $value, $fail) use ($isPrepaid) {
+                if ($isPrepaid && $this->expire_date_manually_set && Carbon::parse($value)->startOfDay()->lte(Carbon::parse($this->collection_date)->startOfDay())) {
                     $fail('The new expiry date must be after the collection date.');
                 }
             }],
@@ -333,7 +360,8 @@ class PaymentCollection extends Component
                 ->lockForUpdate()
                 ->firstOrFail();
             $currentDue = (float) $billing->due_amount;
-            $newDue = round($currentDue - $amount, 2);
+            $isProratedPayment = $this->usesProratedPrepaidValidity($billing, $amount);
+            $newDue = $isProratedPayment ? 0.00 : round($currentDue - $amount, 2);
             $newExpiry = null;
 
             if ($billing->billing_type === 'prepaid') {
