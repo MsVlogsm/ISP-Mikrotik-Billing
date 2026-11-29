@@ -155,6 +155,22 @@ class PaymentCollection extends Component
         $this->expire_date_manually_set = true;
     }
 
+    private function calculatePrepaidExpiry(BillingInfo $billing, float $currentDue, float $amount, Carbon $collectionDate): ?Carbon
+    {
+        $currentExpiry = $billing->auto_disable_date;
+        $hasFutureExpiry = $currentExpiry
+            && Carbon::parse($currentExpiry)->startOfDay()->gt($collectionDate->copy()->startOfDay());
+
+        return PrepaidBillingCycle::expiryAfterPayment(
+            $hasFutureExpiry ? $currentExpiry : $collectionDate,
+            $hasFutureExpiry ? $currentExpiry : null,
+            $currentDue,
+            $amount,
+            (float) $billing->monthly_rent,
+            $collectionDate
+        );
+    }
+
     public function calculatePayment()
     {
         if (! $this->info_data?->billing) {
@@ -176,14 +192,7 @@ class PaymentCollection extends Component
                 return;
             }
 
-            $calculatedExpiry = PrepaidBillingCycle::expiryAfterPayment(
-                $collectionDate,
-                $billing->auto_disable_date,
-                $currentDue,
-                $amount,
-                (float) $billing->monthly_rent,
-                $collectionDate
-            );
+            $calculatedExpiry = $this->calculatePrepaidExpiry($billing, $currentDue, $amount, $collectionDate);
             $this->expire_date = $calculatedExpiry?->toDateString()
                 ?: ($billing->auto_disable_date ? Carbon::parse($billing->auto_disable_date)->toDateString() : '');
 
@@ -331,14 +340,7 @@ class PaymentCollection extends Component
                 if ($this->expire_date_manually_set) {
                     $newExpiry = Carbon::parse($this->expire_date)->startOfDay();
                 } else {
-                    $newExpiry = PrepaidBillingCycle::expiryAfterPayment(
-                    $collectionDate,
-                    $billing->auto_disable_date,
-                    $currentDue,
-                    $amount,
-                    (float) $billing->monthly_rent,
-                    $collectionDate
-                    );
+                    $newExpiry = $this->calculatePrepaidExpiry($billing, $currentDue, $amount, $collectionDate);
                 }
                 if ($newExpiry) {
                     $billing->auto_disable_date = $newExpiry->toDateString();
