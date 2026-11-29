@@ -996,7 +996,7 @@
                     { data: 'mobile_display', name: 'mobile', title: '{{ __('Mobile') }}', className: 'text-start' },
                     { data: 'package_display', name: 'package.package', title: '{{ __('Package') }}', className: 'text-start' },
                     { data: 'onu_rx_power_display', name: 'onu_rx_power_display', title: '{{ __('ONU RX Power') }}', orderable: false, searchable: false, className: 'text-start' },
-                    { data: 'billing_date_display', name: 'billing.auto_disable_date', title: '{{ __('Billing Date') }}', className: 'text-start' },
+                    { data: 'billing_date_display', name: 'connection_date', title: '{{ __('Billing Date') }}', className: 'text-start' },
                     { data: 'balance_display', name: 'billing.due_amount', title: '{{ __('Balance') }}', className: 'text-end' },
                     { data: 'expiry_display', name: 'billing.auto_disable_date', title: '{{ __('Expiry') }}', className: 'text-start' },
                     { data: 'address_display', name: 'customers_address', title: '{{ __('Address') }}', className: 'text-start' },
