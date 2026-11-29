@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Livewire\PaymentCollection;
 use App\Models\BillingInfo;
 use App\Models\CustomersInfo;
+use App\Models\Reseller;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -98,6 +99,125 @@ class PaymentCollectionWorkflowTest extends TestCase
             'paid_amount' => 500,
             'due_amount' => 0,
             'auto_disable_date' => '2026-12-30',
+        ]);
+    }
+
+
+    public function test_prepaid_partial_payment_uses_prorated_days_from_collection_date(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-30 10:00:00', 'Asia/Dhaka'));
+        $customer = CustomersInfo::create([
+            'customer_unique_id' => 'PAY-COLLECTION-PREPAID-PRORATA-001',
+            'customer_name' => 'Prepaid Prorated Collection Test',
+            'connection_date' => '2026-10-03',
+            'status' => 'active',
+            'disable_count' => 0,
+        ]);
+
+        BillingInfo::create([
+            'customer_bill_unique_id' => $customer->customer_unique_id,
+            'billing_type' => 'prepaid',
+            'monthly_rent' => 500,
+            'total_amount' => 500,
+            'due_amount' => 500,
+            'paid_amount' => 0,
+            'auto_disable' => true,
+            'auto_disable_date' => '2026-11-03',
+            'auto_disable_month' => 0,
+        ]);
+
+        Livewire::test(PaymentCollection::class)
+            ->call('selectCustomer', encrypt($customer->customer_unique_id))
+            ->set('paid_amount', 250)
+            ->set('collection_date', '2026-11-23T14:30')
+            ->assertSet('due_amount', 0)
+            ->assertSet('expire_date', '2026-12-08')
+            ->set('payment_method', 'cash')
+            ->set('send_sms', false)
+            ->call('savePayment')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('billing_infos', [
+            'customer_bill_unique_id' => $customer->customer_unique_id,
+            'paid_amount' => 250,
+            'due_amount' => 0,
+            'auto_disable_date' => '2026-12-08',
+        ]);
+    }
+
+    public function test_prepaid_proration_extends_from_an_existing_future_expiry(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-30 10:00:00', 'Asia/Dhaka'));
+        $customer = CustomersInfo::create([
+            'customer_unique_id' => 'PAY-COLLECTION-PREPAID-PRORATA-FUTURE-001',
+            'customer_name' => 'Prepaid Future Proration Test',
+            'connection_date' => '2026-10-03',
+            'status' => 'active',
+            'disable_count' => 0,
+        ]);
+
+        BillingInfo::create([
+            'customer_bill_unique_id' => $customer->customer_unique_id,
+            'billing_type' => 'prepaid',
+            'monthly_rent' => 500,
+            'total_amount' => 500,
+            'due_amount' => 500,
+            'paid_amount' => 0,
+            'auto_disable' => true,
+            'auto_disable_date' => '2026-12-03',
+            'auto_disable_month' => 0,
+        ]);
+
+        Livewire::test(PaymentCollection::class)
+            ->call('selectCustomer', encrypt($customer->customer_unique_id))
+            ->set('paid_amount', 250)
+            ->set('collection_date', '2026-11-23T14:30')
+            ->assertSet('expire_date', '2026-12-18');
+    }
+
+    public function test_prepaid_partial_collection_is_recorded_when_reseller_proration_is_disabled(): void
+    {
+        $reseller = Reseller::create([
+            'user_id' => auth()->id(),
+            'settings' => ['use_prorated_validity' => false],
+        ]);
+        $customer = CustomersInfo::create([
+            'customer_unique_id' => 'PAY-COLLECTION-PREPAID-NO-PRORATA-001',
+            'customer_name' => 'Prepaid Non-Prorated Collection Test',
+            'connection_date' => '2026-10-03',
+            'reseller_id' => $reseller->id,
+            'status' => 'active',
+            'disable_count' => 0,
+        ]);
+
+        BillingInfo::create([
+            'customer_bill_unique_id' => $customer->customer_unique_id,
+            'billing_type' => 'prepaid',
+            'monthly_rent' => 500,
+            'total_amount' => 500,
+            'due_amount' => 500,
+            'paid_amount' => 0,
+            'auto_disable' => true,
+            'auto_disable_date' => '2026-11-03',
+            'auto_disable_month' => 0,
+        ]);
+
+        Livewire::test(PaymentCollection::class)
+            ->call('selectCustomer', encrypt($customer->customer_unique_id))
+            ->set('paid_amount', 250)
+            ->set('collection_date', '2026-11-23T14:30')
+            ->assertSet('due_amount', 250)
+            ->assertSet('expire_date', '2026-11-03')
+            ->set('payment_method', 'cash')
+            ->set('send_sms', false)
+            ->call('savePayment')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('billing_infos', [
+            'customer_bill_unique_id' => $customer->customer_unique_id,
+            'paid_amount' => 250,
+            'due_amount' => 250,
+            'auto_disable_date' => '2026-11-03',
         ]);
     }
 
