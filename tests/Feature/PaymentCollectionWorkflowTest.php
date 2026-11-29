@@ -61,6 +61,7 @@ class PaymentCollectionWorkflowTest extends TestCase
 
     public function test_prepaid_expiry_uses_collection_date_and_saves_manual_override(): void
     {
+        $this->travelTo(Carbon::parse('2026-11-30 10:00:00', 'Asia/Dhaka'));
         $customer = CustomersInfo::create([
             'customer_unique_id' => 'PAY-COLLECTION-PREPAID-DATE-001',
             'customer_name' => 'Prepaid Collection Date Test',
