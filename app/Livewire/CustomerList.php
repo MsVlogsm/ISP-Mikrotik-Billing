@@ -521,10 +521,10 @@ class CustomerList extends Component
                     .'</div>';
             })
             ->addColumn('billing_date_display', function ($row) {
-                if (! $row->billing?->auto_disable_date) {
+                if (! $row->connection_date) {
                     return '<span class="text-muted">—</span>';
                 }
-                $date = Carbon::parse($row->billing->auto_disable_date);
+                $date = Carbon::parse($row->connection_date);
                 return '<span class="text-nowrap">Day of '.$date->format('j').'</span>';
             })
             ->addColumn('balance_display', function ($row) {
