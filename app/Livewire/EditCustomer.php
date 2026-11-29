@@ -1333,6 +1333,9 @@ class EditCustomer extends Component
                             CustomersAddress::where('customer_address_unique_id', $oldUniqueId)->update(['customer_address_unique_id' => $newUniqueId]);
                             \App\Models\PaymentSummary::where('customer_payment_unique_id', $oldUniqueId)->update(['customer_payment_unique_id' => $newUniqueId]);
                             \App\Models\CollectionSummary::where('customer_collection_unique_id', $oldUniqueId)->update(['customer_collection_unique_id' => $newUniqueId]);
+                            if (\Illuminate\Schema\Schema::hasTable('customer_advance_transactions')) {
+                                \Illuminate\Support\Facades\DB::table('customer_advance_transactions')->where('customer_unique_id', $oldUniqueId)->update(['customer_unique_id' => $newUniqueId]);
+                            }
                             if (\Illuminate\Schema\Schema::hasTable('support_tickets') && \Illuminate\Schema\Schema::hasColumn('support_tickets', 'customer_unique_id')) {
                                 \Illuminate\Support\Facades\DB::table('support_tickets')->where('customer_unique_id', $oldUniqueId)->update(['customer_unique_id' => $newUniqueId]);
                             }

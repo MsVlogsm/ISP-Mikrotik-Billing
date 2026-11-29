@@ -39,7 +39,9 @@ class PaymentService
 
         DB::beginTransaction();
         try {
-            $billing = $customer->billing;
+            $billing = BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)
+                ->lockForUpdate()
+                ->first();
             if (! $billing) {
                 throw new \Exception("Billing information not found for customer {$customer->customer_unique_id}");
             }
@@ -85,7 +87,7 @@ class PaymentService
             } else {
                 // Standard monthly billing calculations
                 $newDue = max(0.00, $currentDue - $amount);
-                $advancePaid = max(0.00, $amount - $currentDue);
+                $advancePaid = max(0.00, round($amount - max(0, $currentDue), 2));
                 $expireDate = $billing->auto_disable_date;
 
                 if ($newDue > 0) {
@@ -124,8 +126,8 @@ class PaymentService
             // The resulting credit is preserved, so multiple prepaid months are not lost.
             if ($billing->billing_type === 'prepaid' && ! $isProratedApplied) {
                 $cycleAnchor = $customer->connection_date ?: ($billing->auto_disable_date ?: today()->toDateString());
-                $newDue = round($currentDue - $amount, 2);
-                $advancePaid = max(0, -$newDue);
+                $newDue = max(0, round($currentDue - $amount, 2));
+                $advancePaid = max(0, round($amount - max(0, $currentDue), 2));
 
                 $calculatedExpiry = PrepaidBillingCycle::expiryAfterPayment(
                     $cycleAnchor,
@@ -151,7 +153,7 @@ class PaymentService
                 'api_token_id' => $metadata['api_token_id'] ?? null,
             ], static fn ($value) => $value !== null && $value !== '');
 
-            CollectionSummary::create([
+            $collection = CollectionSummary::create([
                 'customer_collection_unique_id' => $customer->customer_unique_id,
                 'collection_date' => Carbon::now(),
                 'collection_amount' => $amount,
@@ -164,6 +166,16 @@ class PaymentService
                 'invoice_no' => $invoiceNo,
                 'bill_month' => Carbon::now()->format('F Y'),
             ]);
+
+            if ($advancePaid > 0 && ! $isProratedApplied) {
+                app(CustomerAdvanceLedgerService::class)->recordCollectionOverpayment(
+                    $collection,
+                    $billing,
+                    $currentDue,
+                    $amount,
+                    'Online payment overpayment.'
+                );
+            }
 
             // 3. Update BillingInfo only after the paid collection row exists.
             $billing->paid_amount = $billing->paid_amount + $amount;

@@ -6,6 +6,7 @@ use App\Http\Controllers\CustomersController;
 use App\Http\Controllers\SMSController;
 use App\Models\BillingInfo;
 use App\Services\PrepaidExpiryGuard;
+use App\Services\CustomerAdvanceLedgerService;
 use App\Models\CollectionSummary;
 use App\Models\CustomersInfo;
 use App\Services\PrepaidBillingCycle;
@@ -349,7 +350,7 @@ class PaymentCollection extends Component
                 $billing->auto_disable_date = $this->expire_date;
             }
 
-            CollectionSummary::create([
+            $collection = CollectionSummary::create([
                 'customer_collection_unique_id' => $customerUniqueId,
                 'collection_date' => $collectionDate,
                 'collection_amount' => $amount,
@@ -362,6 +363,14 @@ class PaymentCollection extends Component
                 'payment_status' => 'paid',
                 'invoice_no' => CollectionSummary::nextInvoiceNumber(),
             ]);
+
+            app(CustomerAdvanceLedgerService::class)->recordCollectionOverpayment(
+                $collection,
+                $billing,
+                $currentDue,
+                $amount,
+                filled($this->payment_details) ? trim($this->payment_details) : null
+            );
 
             $billing->paid_amount = round((float) $billing->paid_amount + $amount, 2);
             $billing->paid_date = $collectionDate;
