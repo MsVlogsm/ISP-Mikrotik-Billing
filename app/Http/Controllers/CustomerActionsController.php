@@ -14,6 +14,8 @@ use App\Models\SupportTicketTemplate;
 use App\Models\SmsTemplate;
 use App\Models\User;
 use App\Services\PrepaidExpiryGuard;
+use App\Services\CustomerAdvanceLedgerService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Database\QueryException;
 use Illuminate\Validation\Rule;
@@ -77,6 +79,86 @@ class CustomerActionsController extends Controller
         // Never send a saved WiFi password back to the browser; blank keeps the encrypted value.
         $wifiPassword='';
         return view('customers.actions',compact('customer','action','resellers','packages','tickets','templates','smsTemplates','snapshots','collections','wifi','wifiPassword'));
+    }
+
+    public function refundAdvance(Request $request, string $id)
+    {
+        $this->authorizeAction('cash-credit');
+        abort_unless(
+            auth()->user()?->hasRole('Super Admin') || auth()->user()?->can('payment-delete'),
+            403,
+            'Only Admin or Super Admin can refund customer advance.'
+        );
+
+        $customer = $this->customer($id);
+        $uid = (string) $customer->customer_unique_id;
+        $data = $request->validate([
+            'amount' => ['required', 'numeric', 'gt:0', 'max:99999999'],
+            'payment_attempt_key' => ['required', 'uuid'],
+            'payment_method' => ['required', 'in:cash,bkash,nagad,rocket,bank,other'],
+            'receipt_no' => ['nullable', 'string', 'max:100', Rule::unique('collection_summaries', 'transaction_id')],
+            'details' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        try {
+            $recorded = DB::transaction(function () use ($data, $uid) {
+                $billing = BillingInfo::where('customer_bill_unique_id', $uid)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if (CollectionSummary::where('payment_attempt_key', $data['payment_attempt_key'])->exists()) {
+                    return false;
+                }
+
+                $amount = round((float) $data['amount'], 2);
+                $refundCollection = CollectionSummary::create([
+                    'customer_collection_unique_id' => $uid,
+                    'collection_date' => now(),
+                    'collection_amount' => -$amount,
+                    'collected_by' => auth()->user()->email,
+                    'payment_type' => 'advance_refund',
+                    'payment_method' => $data['payment_method'],
+                    'transaction_id' => filled($data['receipt_no'] ?? null) ? trim($data['receipt_no']) : null,
+                    'payment_attempt_key' => $data['payment_attempt_key'],
+                    'details' => filled($data['details'] ?? null) ? trim($data['details']) : null,
+                    'payment_status' => 'paid',
+                    'invoice_no' => CollectionSummary::nextInvoiceNumber(),
+                ]);
+
+                $advanceLedger = app(CustomerAdvanceLedgerService::class);
+                $advanceLedger->refund(
+                    $uid,
+                    $amount,
+                    $refundCollection,
+                    filled($data['details'] ?? null) ? trim($data['details']) : null
+                );
+                $currentMonthRefund = $advanceLedger->refundAmountFromMonth(
+                    $refundCollection,
+                    Carbon::now()->startOfMonth()
+                );
+                if ($currentMonthRefund > 0) {
+                    $billing->paid_amount = max(0, round((float) $billing->paid_amount - $currentMonthRefund, 2));
+                    $billing->save();
+                }
+
+                return true;
+            });
+        } catch (QueryException $e) {
+            if (str_contains(strtolower($e->getMessage()), 'collection_summaries_transaction_id_unique')) {
+                throw ValidationException::withMessages([
+                    'receipt_no' => 'This receipt / transaction number has already been recorded.',
+                ]);
+            }
+            throw $e;
+        }
+
+        if (! $recorded) {
+            return redirect()->route('customer.paid-ledger', encrypt($uid))
+                ->with('warning', 'This advance refund request was already recorded.');
+        }
+
+        return redirect()->route('customer.paid-ledger', encrypt($uid))
+            ->with('success', 'Customer advance refund recorded successfully.');
     }
 
     public function liveTraffic(string $id)
@@ -176,9 +258,11 @@ class CustomerActionsController extends Controller
                 $bill->auto_disable_date=$data['expiry_date'];
                 $charge=(float)($data['charge']??0);
                 if ($charge>0) {
-                    CollectionSummary::create(['customer_collection_unique_id'=>$uid,'collection_date'=>now(),'collection_amount'=>$charge,'collected_by'=>auth()->user()->email,'payment_type'=>'billing_date_charge','payment_method'=>$data['payment_method']??'cash','transaction_id'=>$data['receipt_no']??null,'payment_status'=>'paid']);
+                    $currentDue = max(0, (float) $bill->due_amount);
+                    $collection = CollectionSummary::create(['customer_collection_unique_id'=>$uid,'collection_date'=>now(),'collection_amount'=>$charge,'collected_by'=>auth()->user()->email,'payment_type'=>'billing_date_charge','payment_method'=>$data['payment_method']??'cash','transaction_id'=>$data['receipt_no']??null,'payment_status'=>'paid']);
+                    app(CustomerAdvanceLedgerService::class)->recordCollectionOverpayment($collection, $bill, $currentDue, $charge);
                     $bill->paid_amount=(float)$bill->paid_amount+$charge;
-                    $bill->due_amount=(float)$bill->total_amount-(float)$bill->paid_amount;
+                    $bill->due_amount=max(0, round($currentDue-$charge, 2));
                     $bill->paid_date=now();
                 }
                 if ($charge > 0) {
@@ -225,8 +309,16 @@ class CustomerActionsController extends Controller
                         throw ValidationException::withMessages(['amount'=>'Return amount cannot exceed recorded paid amount.']);
                     }
                     $signed=$data['type']==='return' ? -$amount : $amount;
-                    CollectionSummary::create(['customer_collection_unique_id'=>$uid,'collection_date'=>now(),'collection_amount'=>$signed,'collected_by'=>auth()->user()->email,'payment_type'=>$data['type'],'payment_method'=>$data['payment_method'],'transaction_id'=>$data['receipt_no']??null,'details'=>$data['details']??null,'payment_status'=>'paid']);
-                    $bill->paid_amount=max(0,$paid+$signed); $bill->due_amount=(float)$bill->total_amount-(float)$bill->paid_amount; $bill->paid_date=now(); $bill->save();
+                    $collection = CollectionSummary::create(['customer_collection_unique_id'=>$uid,'collection_date'=>now(),'collection_amount'=>$signed,'collected_by'=>auth()->user()->email,'payment_type'=>$data['type'],'payment_method'=>$data['payment_method'],'transaction_id'=>$data['receipt_no']??null,'details'=>$data['details']??null,'payment_status'=>'paid']);
+                    $advanceLedger = app(CustomerAdvanceLedgerService::class);
+                    if ($data['type']==='return') {
+                        $advanceLedger->reverseCurrentMonthOverpayment($uid, $amount, Carbon::now()->startOfMonth(), $collection, $data['details'] ?? null);
+                    } else {
+                        $advanceLedger->recordCollectionOverpayment($collection, $bill, max(0, (float) $bill->due_amount), $amount, $data['details'] ?? null);
+                    }
+                    $bill->paid_amount=max(0,$paid+$signed);
+                    $bill->due_amount=max(0, round((float)$bill->total_amount-(float)$bill->paid_amount, 2));
+                    $bill->paid_date=now(); $bill->save();
                 });
             } catch (QueryException $e) {
                 // Normal duplicate submissions fail validation above. This fallback
@@ -254,8 +346,18 @@ class CustomerActionsController extends Controller
                 $bill->auto_disable_date=$base->addMonths((int)$data['months'])->toDateString();
                 if ($data['payment_mode']==='receive_payment') {
                     $amount=(float)$bill->monthly_rent*(int)$data['months'];
-                    CollectionSummary::create(['customer_collection_unique_id'=>$uid,'collection_date'=>now(),'collection_amount'=>$amount,'collected_by'=>auth()->user()->email,'payment_type'=>'monthly_recharge','payment_method'=>$data['payment_method']??'cash','transaction_id'=>$data['receipt_no']??null,'payment_status'=>'paid']);
-                    $bill->paid_amount=(float)$bill->paid_amount+$amount; $bill->due_amount=(float)$bill->total_amount-(float)$bill->paid_amount; $bill->paid_date=now();
+                    $collection = CollectionSummary::create(['customer_collection_unique_id'=>$uid,'collection_date'=>now(),'collection_amount'=>$amount,'collected_by'=>auth()->user()->email,'payment_type'=>'monthly_recharge','payment_method'=>$data['payment_method']??'cash','transaction_id'=>$data['receipt_no']??null,'payment_status'=>'paid']);
+                    app(CustomerAdvanceLedgerService::class)->recordCollectionOverpayment(
+                        $collection,
+                        $bill,
+                        max(0, (float) $bill->due_amount),
+                        $amount,
+                        null,
+                        'recharge_expiry_extension'
+                    );
+                    $bill->paid_amount=(float)$bill->paid_amount+$amount;
+                    $bill->due_amount=max(0, round((float)$bill->total_amount-(float)$bill->paid_amount, 2));
+                    $bill->paid_date=now();
                 }
                 if ($data['payment_mode'] === 'receive_payment') {
                     app(PrepaidExpiryGuard::class)->saveAfterPaidCollection($bill);

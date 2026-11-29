@@ -7,6 +7,7 @@ use App\Models\BillingInfo;
 use App\Models\CollectionSummary;
 use App\Models\CustomersInfo;
 use App\Models\Voucher;
+use App\Services\CustomerAdvanceLedgerService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
@@ -128,10 +129,10 @@ class CollectionEdit extends Component
     public function calculatePayment()
     {
         if ($this->info_data) {
-            $this->due_amount = (int) $this->info_data->billing->due_amount - (int) $this->paid_amount;
+            $this->due_amount = max(0, (float) $this->info_data->billing->due_amount - (float) $this->paid_amount);
         }
         if ($this->paid_amount > 0) {
-            $this->advance_paid = (int) $this->paid_amount - (int) $this->total_amount;
+            $this->advance_paid = max(0, (float) $this->paid_amount - max(0, (float) $this->total_amount));
             $extra_month = floor(((int) $this->paid_amount + (int) $this->info_data->billing->paid_amount) / (int) ($this->info_data->billing->monthly_rent == 0 || $this->info_data->billing->monthly_rent == null ? 1 : $this->info_data->billing->monthly_rent)); // Discard decimals to get a whole number
 
             $this->expire_date = Carbon::parse($this->info_data->billing->auto_disable_date)
@@ -147,20 +148,29 @@ class CollectionEdit extends Component
         $this->authorizeCollectionEdit();
         DB::beginTransaction();
         try {
-            CollectionSummary::create([
+            $billing = BillingInfo::where('customer_bill_unique_id', $this->info_data->customer_unique_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $currentDue = max(0, (float) $billing->due_amount);
+            $amount = round((float) $this->paid_amount, 2);
+            $collection = CollectionSummary::create([
                 'customer_collection_unique_id' => $this->info_data->customer_unique_id,
                 'collection_date' => Carbon::now(),
-                'collection_amount' => $this->paid_amount,
+                'collection_amount' => $amount,
                 'collected_by' => auth()->user()->email,
                 'payment_status' => 'paid',
             ]);
 
-            BillingInfo::where('customer_bill_unique_id', $this->info_data->customer_unique_id)
-                ->update([
-                    'paid_amount' => $this->paid_amount + $this->info_data->billing->paid_amount,
-                    'paid_date' => Carbon::now(),
-                    'due_amount' => $this->due_amount,
-                ]);
+            app(CustomerAdvanceLedgerService::class)->recordCollectionOverpayment(
+                $collection,
+                $billing,
+                $currentDue,
+                $amount
+            );
+            $billing->paid_amount = round((float) $billing->paid_amount + $amount, 2);
+            $billing->paid_date = Carbon::now();
+            $billing->due_amount = max(0, round($currentDue - $amount, 2));
+            $billing->save();
             DB::commit();
             flash('Payment added successfully.')->success();
             $data = [
@@ -224,6 +234,11 @@ class CollectionEdit extends Component
         $this->authorizeCollectionDelete();
         $collection = CollectionSummary::find($id);
         if ($collection) {
+            if ($collection->payment_type === 'advance_refund') {
+                flash()->error('Advance refund entries are immutable. Record a separate correcting ledger transaction instead of deleting the refund.');
+                return;
+            }
+
             $colleted = $collection->collection_amount;
 
             $billing = BillingInfo::where('customer_bill_unique_id', $collection->customer_collection_unique_id)->first();
@@ -235,10 +250,19 @@ class CollectionEdit extends Component
 
             DB::beginTransaction();
             try {
-                // Update billing record
+                $billing = BillingInfo::where('customer_bill_unique_id', $collection->customer_collection_unique_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                $advanceCredit = $colleted > 0
+                    ? app(CustomerAdvanceLedgerService::class)->reverseCollectionOverpayment($collection)
+                    : 0.0;
+                $appliedAmount = round((float) $colleted - $advanceCredit, 2);
+
+                // Reverse only the part of the receipt applied to the bill; the
+                // linked Advance credit is reversed separately in the ledger.
                 $billing->update([
-                    'paid_amount' => $billing->paid_amount - $colleted,
-                    'due_amount' => $billing->due_amount + $colleted,
+                    'paid_amount' => max(0, (float) $billing->paid_amount - (float) $colleted),
+                    'due_amount' => max(0, round((float) $billing->due_amount + $appliedAmount, 2)),
                 ]);
 
                 // Revert Voucher status if it was a voucher payment

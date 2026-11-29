@@ -45,5 +45,43 @@
             </div>
             <div class="card-footer bg-transparent small text-muted">A month with no saved bill summary may still appear when a payment was recorded. In that case, Bill Amount and Due / Advance are shown as — rather than estimated.</div>
         </div>
+        <div class="card border-0 shadow-sm mt-3">
+            <div class="card-header bg-transparent d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <strong>Customer Advance Ledger</strong>
+                <span class="fw-semibold">Available Advance: <span class="text-success">{{ number_format($advanceBalance, 2) }} ৳</span></span>
+            </div>
+            @if($canRefundAdvance && $advanceBalance > 0.009)
+                <div class="card-body border-bottom">
+                    <form method="POST" action="{{ route('customer.advance.refund', encrypt($customer->customer_unique_id)) }}" class="row g-3 align-items-end">
+                        @csrf
+                        <input type="hidden" name="payment_attempt_key" value="{{ $advanceRefundAttemptKey }}">
+                        <div class="col-md-3"><label class="form-label" for="advance-refund-amount">Refund Amount (৳)</label><input id="advance-refund-amount" type="number" name="amount" min="0.01" max="{{ number_format($advanceBalance, 2, '.', '') }}" step="0.01" class="form-control" required></div>
+                        <div class="col-md-3"><label class="form-label" for="advance-refund-method">Refund Method</label><select id="advance-refund-method" name="payment_method" class="form-select" required><option value="cash">Cash</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="rocket">Rocket</option><option value="bank">Bank</option><option value="other">Other</option></select></div>
+                        <div class="col-md-3"><label class="form-label" for="advance-refund-receipt">Refund Receipt / Reference</label><input id="advance-refund-receipt" name="receipt_no" class="form-control" maxlength="100"></div>
+                        <div class="col-md-3"><label class="form-label" for="advance-refund-details">Reason / Notes</label><input id="advance-refund-details" name="details" class="form-control" maxlength="1000"></div>
+                        <div class="col-12"><button class="btn btn-outline-danger">Record Advance Refund</button></div>
+                    </form>
+                </div>
+            @endif
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead><tr><th>Date / Time</th><th>Transaction</th><th>Reference</th><th>Notes</th><th class="text-end">Amount</th></tr></thead>
+                    <tbody>
+                    @forelse($advanceTransactions as $transaction)
+                        <tr>
+                            <td>{{ $transaction->created_at?->format('Y-m-d H:i:s') }}</td>
+                            <td class="text-capitalize">{{ str_replace('_', ' ', $transaction->transaction_type) }}</td>
+                            <td>{{ $transaction->reference_type ? $transaction->reference_type.' #'.$transaction->reference_id : '—' }}</td>
+                            <td>{{ $transaction->notes ?: '—' }}</td>
+                            <td class="text-end fw-semibold {{ $transaction->direction === 'credit' ? 'text-success' : 'text-danger' }}">{{ $transaction->direction === 'credit' ? '+' : '−' }}{{ number_format((float) $transaction->amount, 2) }} ৳</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="5" class="text-center text-muted py-4">No advance transactions recorded.</td></tr>
+                    @endforelse
+                    </tbody>
+                </table>
+            </div>
+            <div class="card-footer bg-transparent small text-muted">Credit increases the available advance. Bill adjustment and refund entries reduce it. Every debit is linked to the credit it consumes.</div>
+        </div>
     </div>
 </x-app-layout>

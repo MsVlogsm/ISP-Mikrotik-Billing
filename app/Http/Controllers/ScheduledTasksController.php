@@ -12,6 +12,8 @@ use App\Models\RouterList;
 use App\Models\SmsTemplate;
 use App\Services\MikrotikSSHService;
 use App\Services\PrepaidBillingCycle;
+use App\Services\CustomerAdvanceLedgerService;
+use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 use XLink\SmsBridge\Facades\SmsBridge;
 
@@ -57,11 +59,11 @@ class ScheduledTasksController extends Controller
 
     public function createMonthlyBill()
     {
-        BillingInfo::query()->cursor()->each(function ($billing) {
+        BillingInfo::query()->cursor()->each(function ($billingSnapshot) {
             // Billing rows can remain after a customer is soft-deleted. Treat those
             // records as intentionally retired instead of raising a false orphan alert.
             $customer = CustomersInfo::withTrashed()
-                ->where('customer_unique_id', $billing->customer_bill_unique_id)
+                ->where('customer_unique_id', $billingSnapshot->customer_bill_unique_id)
                 ->first();
 
             if ($customer && $customer->trashed()) {
@@ -71,7 +73,7 @@ class ScheduledTasksController extends Controller
             if (! $customer) {
                 NotificationLogs::create([
                     'title' => 'Monthly Bill Generation Error',
-                    'message' => "Billing info exists for customer ID '{$billing->customer_bill_unique_id}' but the customer record was not found.",
+                    'message' => "Billing info exists for customer ID '{$billingSnapshot->customer_bill_unique_id}' but the customer record was not found.",
                     'status' => 'Orphaned Billing Record Found',
                     'type' => 'System Alert',
                 ]);
@@ -87,38 +89,29 @@ class ScheduledTasksController extends Controller
                 }
             }
 
-            $nextMonthStart = Carbon::now()->addMonthNoOverflow()->startOfMonth();
-
-            // Check if PaymentSummary already exists for the next month
-            $existingPayment = PaymentSummary::where('customer_payment_unique_id', $billing->customer_bill_unique_id)
-                ->where('summary_date', $nextMonthStart)
-                ->exists();
-
-            $totalCollectionAmount = CollectionSummary::postedForAccounting()->where('customer_collection_unique_id', $billing->customer_bill_unique_id)
-                ->whereBetween('collection_date', [Carbon::now()->startOfMonth(), Carbon::now()->endOfMonth()])
-                ->sum('collection_amount');
-            // if ($totalCollectionAmount == $billing->paid_amount) {
-            $subtotal = $billing->monthly_rent + $billing->additional_charge + $billing->vat + $billing->previous_due;
-            $discountTotal = $subtotal - $billing->discount;
-            $grandTotal = $discountTotal - $billing->advance;
-            $calculateAmount = $grandTotal - $totalCollectionAmount;
-            $nextMonthBill = $calculateAmount + ($billing->monthly_rent + $billing->additional_charge + $billing->vat);
-
-            if ($calculateAmount > 0) {
-                $due_amount = $calculateAmount;
-                $advance = 0.00;
-            } elseif ($calculateAmount < 0) {
-                $due_amount = 0.00;
-                $advance = abs($calculateAmount);
-            } else {
-                $due_amount = 0.00;
-                $advance = 0.00;
-            }
             $customer->update([
                 'disable_count' => 0,
             ]);
-            if (! $existingPayment) {
-                if ($customer->status == 'free') {
+
+            DB::transaction(function () use ($customer, $billingSnapshot) {
+                $billing = BillingInfo::where('customer_bill_unique_id', $billingSnapshot->customer_bill_unique_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $billing) {
+                    return;
+                }
+
+                $nextMonthStart = Carbon::now()->addMonthNoOverflow()->startOfMonth();
+                $existingPayment = PaymentSummary::where('customer_payment_unique_id', $billing->customer_bill_unique_id)
+                    ->where('summary_date', $nextMonthStart)
+                    ->exists();
+
+                if ($existingPayment) {
+                    return;
+                }
+
+                if ($customer->status === 'free') {
                     PaymentSummary::create([
                         'customer_payment_unique_id' => $billing->customer_bill_unique_id,
                         'summary_date' => $nextMonthStart,
@@ -129,36 +122,74 @@ class ScheduledTasksController extends Controller
                         'previous_due' => 0.00,
                         'advance' => 0.00,
                     ]);
-                    // Update BillingInfo with new values
+
                     BillingInfo::where('customer_bill_unique_id', $billing->customer_bill_unique_id)
                         ->update([
                             'paid_amount' => 0.00,
                         ]);
-                } else {
-                    // Create new PaymentSummary for the next month
-                    PaymentSummary::create([
-                        'customer_payment_unique_id' => $billing->customer_bill_unique_id,
-                        'summary_date' => $nextMonthStart,
-                        'monthly_rent' => $billing->monthly_rent,
-                        'additional_charge' => $billing->additional_charge,
-                        'vat' => $billing->vat,
-                        'discount' => $billing->discount,
-                        'previous_due' => $due_amount,
-                        'advance' => $advance,
-                    ]);
-                    // Update BillingInfo with new values
-                    BillingInfo::where('customer_bill_unique_id', $billing->customer_bill_unique_id)
-                        ->update([
-                            'paid_amount' => 0.00,
-                            'advance' => $advance,
-                            'discount' => 0.00,
-                            'previous_due' => $due_amount,
-                            'total_amount' => $nextMonthBill,
-                            'due_amount' => $nextMonthBill,
-                        ]);
+
+                    return;
                 }
-            }
-            // }
+
+                $currentMonth = Carbon::now()->startOfMonth();
+                $totalCollectionAmount = CollectionSummary::postedForAccounting()
+                    ->where('customer_collection_unique_id', $billing->customer_bill_unique_id)
+                    ->whereBetween('collection_date', [$currentMonth->copy(), Carbon::now()->endOfMonth()])
+                    ->sum('collection_amount');
+
+                $advanceLedger = app(CustomerAdvanceLedgerService::class);
+                $monthOverpayment = $advanceLedger->overpaymentForMonth($billing->customer_bill_unique_id, $currentMonth);
+                $effectiveCollectionAmount = round((float) $totalCollectionAmount - $monthOverpayment, 2);
+
+                $subtotal = $billing->monthly_rent + $billing->additional_charge + $billing->vat + $billing->previous_due;
+                $discountTotal = $subtotal - $billing->discount;
+                $grandTotal = $discountTotal - $billing->advance;
+                $calculateAmount = round($grandTotal - $effectiveCollectionAmount, 2);
+
+                if ($calculateAmount < 0) {
+                    $advanceLedger->recordCycleOverpayment(
+                        $billing->customer_bill_unique_id,
+                        abs($calculateAmount),
+                        $currentMonth
+                    );
+                    $calculateAmount = 0.00;
+                }
+
+                $dueAmount = max(0, $calculateAmount);
+                $nextMonthBill = round($dueAmount + $billing->monthly_rent + $billing->additional_charge + $billing->vat, 2);
+                $advance = min($advanceLedger->balance($billing->customer_bill_unique_id), $nextMonthBill);
+                $nextMonthBill = round(max(0, $nextMonthBill - $advance), 2);
+
+                $paymentSummary = PaymentSummary::create([
+                    'customer_payment_unique_id' => $billing->customer_bill_unique_id,
+                    'summary_date' => $nextMonthStart,
+                    'monthly_rent' => $billing->monthly_rent,
+                    'additional_charge' => $billing->additional_charge,
+                    'vat' => $billing->vat,
+                    'discount' => $billing->discount,
+                    'previous_due' => $dueAmount,
+                    'advance' => $advance,
+                ]);
+
+                if ($advance > 0.009) {
+                    $advanceLedger->applyToBill(
+                        $billing->customer_bill_unique_id,
+                        $advance,
+                        $paymentSummary,
+                        $nextMonthStart
+                    );
+                }
+
+                BillingInfo::where('customer_bill_unique_id', $billing->customer_bill_unique_id)
+                    ->update([
+                        'paid_amount' => 0.00,
+                        'advance' => $advance,
+                        'discount' => 0.00,
+                        'previous_due' => $dueAmount,
+                        'total_amount' => $nextMonthBill,
+                        'due_amount' => $nextMonthBill,
+                    ]);
+            });
         });
     }
 

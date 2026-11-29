@@ -6,10 +6,13 @@ use App\Http\Controllers\MikrotikController;
 use App\Models\CustomersInfo;
 use App\Models\CollectionSummary;
 use App\Models\PaymentSummary;
+use App\Models\CustomerAdvanceTransaction;
+use App\Services\CustomerAdvanceLedgerService;
 use Carbon\Carbon;
 use App\Models\OltOnuCustomerMapping;
 use Illuminate\Support\Facades\Schema;
 use Spatie\Activitylog\Models\Activity;
+use Illuminate\Support\Str;
 
 class CustomerDetailsController extends Controller
 {
@@ -155,7 +158,16 @@ class CustomerDetailsController extends Controller
             'transactions' => (int) $paidLedger->sum('transactions'),
         ];
 
-        return view('customers.paid-ledger', compact('customer', 'paidLedger', 'totals'));
+        $advanceTransactions = CustomerAdvanceTransaction::where('customer_unique_id', $customer->customer_unique_id)
+            ->with('relatedTransaction')
+            ->latest('id')
+            ->limit(100)
+            ->get();
+        $advanceBalance = app(CustomerAdvanceLedgerService::class)->balance($customer->customer_unique_id);
+        $canRefundAdvance = auth()->user()?->hasRole('Super Admin') || auth()->user()?->can('payment-delete');
+        $advanceRefundAttemptKey = (string) Str::uuid();
+
+        return view('customers.paid-ledger', compact('customer', 'paidLedger', 'totals', 'advanceTransactions', 'advanceBalance', 'canRefundAdvance', 'advanceRefundAttemptKey'));
     }
 
     private function resolveCustomerId(string $id): string
