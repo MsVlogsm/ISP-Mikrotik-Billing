@@ -196,7 +196,7 @@
                                     <div class="payment-collection-grid">
                                 <div class="payment-collection-grid__expiry">
                                     <label class="form-label small fw-semibold">{{ __('New Expiry Date') }}</label>
-                                    <input type="date" class="form-control form-control-sm" wire:model.live="expire_date" @if($info_data->billing->billing_type === 'prepaid') readonly @endif required>
+                                    <input type="date" class="form-control form-control-sm" wire:model.live="expire_date" required>
                                     @error('expire_date') <span class="text-danger small">{{ $message }}</span> @enderror
                                 </div>
                                 <div class="payment-collection-grid__notes">
