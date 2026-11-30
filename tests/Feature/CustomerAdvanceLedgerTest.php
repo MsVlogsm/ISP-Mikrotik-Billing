@@ -78,7 +78,7 @@ class CustomerAdvanceLedgerTest extends TestCase
             'due_amount' => 0,
             'auto_disable_date' => '2027-01-30',
         ]);
-        $this->assertDatabaseHas('customer_advance_transactions', [
+        $this->assertDatabaseHas('customer_advance_ledger_entries', [
             'customer_unique_id' => $customer->customer_unique_id,
             'direction' => 'credit',
             'transaction_type' => 'overpayment',
@@ -111,7 +111,7 @@ class CustomerAdvanceLedgerTest extends TestCase
             'transaction_id' => 'ADVANCE-ONLINE-TRX-001',
             'payment_status' => 'paid',
         ]);
-        $this->assertDatabaseHas('customer_advance_transactions', [
+        $this->assertDatabaseHas('customer_advance_ledger_entries', [
             'customer_unique_id' => $customer->customer_unique_id,
             'direction' => 'credit',
             'transaction_type' => 'overpayment',
@@ -154,7 +154,7 @@ class CustomerAdvanceLedgerTest extends TestCase
             'advance' => 100,
         ]);
         $this->assertSame(0.0, app(CustomerAdvanceLedgerService::class)->balance($customer->customer_unique_id));
-        $this->assertDatabaseHas('customer_advance_transactions', [
+        $this->assertDatabaseHas('customer_advance_ledger_entries', [
             'customer_unique_id' => $customer->customer_unique_id,
             'direction' => 'debit',
             'transaction_type' => 'bill_adjustment',
@@ -191,7 +191,7 @@ class CustomerAdvanceLedgerTest extends TestCase
             500.0,
             app(CustomerAdvanceLedgerService::class)->overpaymentForMonth($customer->customer_unique_id, Carbon::now()->startOfMonth())
         );
-        $this->assertDatabaseHas('customer_advance_transactions', [
+        $this->assertDatabaseHas('customer_advance_ledger_entries', [
             'customer_unique_id' => $customer->customer_unique_id,
             'direction' => 'debit',
             'transaction_type' => 'prepaid_expiry_extension',
@@ -228,7 +228,7 @@ class CustomerAdvanceLedgerTest extends TestCase
             1000.0,
             app(CustomerAdvanceLedgerService::class)->overpaymentForMonth($customer->customer_unique_id, Carbon::now()->startOfMonth())
         );
-        $this->assertDatabaseHas('customer_advance_transactions', [
+        $this->assertDatabaseHas('customer_advance_ledger_entries', [
             'customer_unique_id' => $customer->customer_unique_id,
             'direction' => 'debit',
             'transaction_type' => 'recharge_expiry_extension',
