@@ -48,10 +48,12 @@ return new class extends Migration
         ];
         $copyPreviousLedger = Schema::hasTable($sourceTable);
 
-        foreach ($sourceColumns as $column) {
-            if (! Schema::hasColumn($sourceTable, $column)) {
-                $copyPreviousLedger = false;
-                break;
+        if ($copyPreviousLedger) {
+            foreach ($sourceColumns as $column) {
+                if (! Schema::hasColumn($sourceTable, $column)) {
+                    $copyPreviousLedger = false;
+                    break;
+                }
             }
         }
 
