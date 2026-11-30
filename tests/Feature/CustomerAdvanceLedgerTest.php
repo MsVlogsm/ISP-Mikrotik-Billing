@@ -12,8 +12,11 @@ use App\Services\CustomerAdvanceLedgerService;
 use App\Services\PaymentService;
 use App\Http\Controllers\ScheduledTasksController;
 use Carbon\Carbon;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -32,6 +35,94 @@ class CustomerAdvanceLedgerTest extends TestCase
         $admin->assignRole(Role::findOrCreate('Super Admin', 'web'));
         $this->actingAs($admin);
         Event::fake();
+    }
+
+    public function test_existing_wallet_ledger_table_is_preserved_when_its_schema_does_not_match(): void
+    {
+        Schema::create('customer_advance_transactions', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('wallet_id')->nullable();
+            $table->unsignedBigInteger('customer_id')->nullable();
+            $table->string('customer_unique_id', 255);
+            $table->string('entry_type', 32);
+            $table->string('direction', 8);
+            $table->decimal('amount', 14, 2);
+            $table->decimal('balance_after', 14, 2);
+            $table->timestamps();
+        });
+
+        DB::table('customer_advance_transactions')->insert([
+            'id' => 7,
+            'wallet_id' => 1,
+            'customer_id' => 42,
+            'customer_unique_id' => 'LEGACY-ADVANCE-001',
+            'entry_type' => 'credit',
+            'direction' => 'credit',
+            'amount' => 250,
+            'balance_after' => 250,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $migration = require database_path('migrations/2026_12_01_000001_create_customer_advance_ledger_entries_table.php');
+        $migration->up();
+
+        $this->assertDatabaseHas('customer_advance_transactions', [
+            'id' => 7,
+            'customer_unique_id' => 'LEGACY-ADVANCE-001',
+            'amount' => 250,
+        ]);
+        $this->assertDatabaseCount('customer_advance_ledger_entries', 0);
+    }
+
+    public function test_previous_advance_ledger_schema_is_copied_idempotently_without_removing_source(): void
+    {
+        Schema::create('customer_advance_transactions', function (Blueprint $table) {
+            $table->id();
+            $table->string('customer_unique_id', 255)->index();
+            $table->enum('direction', ['credit', 'debit']);
+            $table->string('transaction_type', 40);
+            $table->decimal('amount', 11, 2)->unsigned();
+            $table->unsignedBigInteger('related_transaction_id')->nullable()->index();
+            $table->string('reference_type', 50)->nullable();
+            $table->string('reference_id', 100)->nullable();
+            $table->string('idempotency_key', 64)->unique();
+            $table->date('bill_month')->nullable();
+            $table->text('notes')->nullable();
+            $table->unsignedBigInteger('created_by')->nullable();
+            $table->timestamps();
+        });
+
+        DB::table('customer_advance_transactions')->insert([
+            'id' => 45,
+            'customer_unique_id' => 'PREVIOUS-ADVANCE-001',
+            'direction' => 'credit',
+            'transaction_type' => 'overpayment',
+            'amount' => 175,
+            'reference_type' => 'collection_summary',
+            'reference_id' => '9001',
+            'idempotency_key' => str_repeat('a', 64),
+            'bill_month' => '2026-11-01',
+            'notes' => 'Existing advance transaction.',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $migration = require database_path('migrations/2026_12_01_000001_create_customer_advance_ledger_entries_table.php');
+        $migration->up();
+        $migration->up();
+
+        $this->assertDatabaseHas('customer_advance_ledger_entries', [
+            'id' => 45,
+            'customer_unique_id' => 'PREVIOUS-ADVANCE-001',
+            'transaction_type' => 'overpayment',
+            'amount' => 175,
+        ]);
+        $this->assertDatabaseCount('customer_advance_ledger_entries', 1);
+        $this->assertDatabaseHas('customer_advance_transactions', [
+            'id' => 45,
+            'customer_unique_id' => 'PREVIOUS-ADVANCE-001',
+        ]);
     }
 
     private function customerWithBill(string $uniqueId, float $due = 500): CustomersInfo
@@ -78,7 +169,7 @@ class CustomerAdvanceLedgerTest extends TestCase
             'due_amount' => 0,
             'auto_disable_date' => '2027-01-30',
         ]);
-        $this->assertDatabaseHas('customer_advance_transactions', [
+        $this->assertDatabaseHas('customer_advance_ledger_entries', [
             'customer_unique_id' => $customer->customer_unique_id,
             'direction' => 'credit',
             'transaction_type' => 'overpayment',
@@ -111,7 +202,7 @@ class CustomerAdvanceLedgerTest extends TestCase
             'transaction_id' => 'ADVANCE-ONLINE-TRX-001',
             'payment_status' => 'paid',
         ]);
-        $this->assertDatabaseHas('customer_advance_transactions', [
+        $this->assertDatabaseHas('customer_advance_ledger_entries', [
             'customer_unique_id' => $customer->customer_unique_id,
             'direction' => 'credit',
             'transaction_type' => 'overpayment',
@@ -154,7 +245,7 @@ class CustomerAdvanceLedgerTest extends TestCase
             'advance' => 100,
         ]);
         $this->assertSame(0.0, app(CustomerAdvanceLedgerService::class)->balance($customer->customer_unique_id));
-        $this->assertDatabaseHas('customer_advance_transactions', [
+        $this->assertDatabaseHas('customer_advance_ledger_entries', [
             'customer_unique_id' => $customer->customer_unique_id,
             'direction' => 'debit',
             'transaction_type' => 'bill_adjustment',
@@ -191,7 +282,7 @@ class CustomerAdvanceLedgerTest extends TestCase
             500.0,
             app(CustomerAdvanceLedgerService::class)->overpaymentForMonth($customer->customer_unique_id, Carbon::now()->startOfMonth())
         );
-        $this->assertDatabaseHas('customer_advance_transactions', [
+        $this->assertDatabaseHas('customer_advance_ledger_entries', [
             'customer_unique_id' => $customer->customer_unique_id,
             'direction' => 'debit',
             'transaction_type' => 'prepaid_expiry_extension',
@@ -228,7 +319,7 @@ class CustomerAdvanceLedgerTest extends TestCase
             1000.0,
             app(CustomerAdvanceLedgerService::class)->overpaymentForMonth($customer->customer_unique_id, Carbon::now()->startOfMonth())
         );
-        $this->assertDatabaseHas('customer_advance_transactions', [
+        $this->assertDatabaseHas('customer_advance_ledger_entries', [
             'customer_unique_id' => $customer->customer_unique_id,
             'direction' => 'debit',
             'transaction_type' => 'recharge_expiry_extension',
