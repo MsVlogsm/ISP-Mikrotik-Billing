@@ -1336,6 +1336,9 @@ class EditCustomer extends Component
                             if (\Illuminate\Schema\Schema::hasTable('customer_advance_transactions')) {
                                 \Illuminate\Support\Facades\DB::table('customer_advance_transactions')->where('customer_unique_id', $oldUniqueId)->update(['customer_unique_id' => $newUniqueId]);
                             }
+                            if (\Illuminate\Schema\Schema::hasTable('customer_advance_ledger_entries')) {
+                                \Illuminate\Support\Facades\DB::table('customer_advance_ledger_entries')->where('customer_unique_id', $oldUniqueId)->update(['customer_unique_id' => $newUniqueId]);
+                            }
                             if (\Illuminate\Schema\Schema::hasTable('support_tickets') && \Illuminate\Schema\Schema::hasColumn('support_tickets', 'customer_unique_id')) {
                                 \Illuminate\Support\Facades\DB::table('support_tickets')->where('customer_unique_id', $oldUniqueId)->update(['customer_unique_id' => $newUniqueId]);
                             }
