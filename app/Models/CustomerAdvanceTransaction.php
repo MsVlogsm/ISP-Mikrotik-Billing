@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class CustomerAdvanceTransaction extends Model
 {
+    protected $table = 'customer_advance_ledger_entries';
+
     protected $fillable = [
         'customer_unique_id',
         'direction',
