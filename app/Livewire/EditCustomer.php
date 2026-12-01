@@ -389,6 +389,9 @@ class EditCustomer extends Component
             'fields.pppUser.subnet_prefix' => 'nullable|string|max:45',
             'fields.pppUser.gateway' => 'nullable|ip',
             'fields.pppUser.caller_id' => 'nullable|mac_address',
+            'fields.pppUser.auto_disable_date' => ($this->fields['billing']['billing_type'] ?? $customer->billing?->billing_type ?? 'prepaid') === 'prepaid'
+                ? ['required', 'date']
+                : ['nullable', 'date'],
             'fields.billing.monthly_rent' => 'required|numeric',
         ]);
 

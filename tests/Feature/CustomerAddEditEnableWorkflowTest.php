@@ -117,6 +117,25 @@ class CustomerAddEditEnableWorkflowTest extends TestCase
         $this->assertDatabaseMissing('customers_infos', ['customer_unique_id' => 'CID-AVAILABLE-2026']);
     }
 
+    public function test_editing_prepaid_customer_requires_an_expiry_date(): void
+    {
+        $customer = $this->createCustomer('EDIT-PREPAID-EXPIRY-REQUIRED', 'active');
+        BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)
+            ->update(['auto_disable_date' => '2026-12-31']);
+
+        Livewire::test(EditCustomer::class, ['customerId' => encrypt($customer->customer_unique_id)])
+            ->set('fields.pppUser.auto_disable_date', '')
+            ->call('saveEditForm')
+            ->assertHasErrors(['fields.pppUser.auto_disable_date' => 'required']);
+
+        $this->assertSame(
+            '2026-12-31',
+            \Carbon\Carbon::parse(
+                BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)->value('auto_disable_date')
+            )->toDateString()
+        );
+    }
+
     public function test_customer_type_dropdown_includes_free_for_new_and_existing_customers(): void
     {
         Livewire::test(NewCustomer::class)
