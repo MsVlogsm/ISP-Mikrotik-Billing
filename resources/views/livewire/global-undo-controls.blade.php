@@ -1,5 +1,6 @@
 <div
     x-data
+    x-on:global-undo-completed.window="window.location.reload()"
     x-on:keydown.window="
         const target = $event.target;
         const editing = target instanceof HTMLElement && (
