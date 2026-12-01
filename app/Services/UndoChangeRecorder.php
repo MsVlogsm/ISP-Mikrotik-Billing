@@ -52,11 +52,13 @@ class UndoChangeRecorder
         'router_lists',
     ];
 
-    private const NON_REVERSIBLE_FIELD_PATTERN = '/(^|_)(?:status|state|password|secret|token|api_key|client_secret|credential|otp|pin|snmp|community|radius|username|ppp|router|mikrotik|olt|onu|mac|ip_address|balance|amount|paid|due|advance|discount|invoice|payment|collection|transaction|wallet|ledger|refund|payout|expiry|expires|auto_disable|package|profile|service|speed|bandwidth|connection|active|enabled|disabled|role|permission|cid|unique_id|identifier)(_|$)/i';
+    private const NON_REVERSIBLE_FIELD_PATTERN = '/(^|_)(?:status|state|password|secret|token|api_key|client_secret|credential|otp|pin|snmp|community|radius|username|ppp|router|mikrotik|olt|onu|mac|ip_address|balance|amount|paid|due|advance|discount|invoice|payment|collection|transaction|wallet|ledger|refund|payout|expiry|commission|charge|price|cost|rent|credit|rate|expires|auto_disable|package|profile|service|speed|bandwidth|connection|active|enabled|disabled|role|permission|cid|unique_id|identifier)(_|$)/i';
 
     private const NON_REVERSIBLE_PREFIXES = [
         'payment',
         'payments',
+        'transaction',
+        'bandwidth_',
         'collection',
         'collections',
         'billing',
