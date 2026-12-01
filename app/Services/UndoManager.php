@@ -57,7 +57,7 @@ class UndoManager
         $batch = DB::transaction(function () use ($user) {
             $batch = $this->userBatches($user)
                 ->where('status', 'undone')
-                ->orderByDesc('id')
+                ->orderBy('id')
                 ->lockForUpdate()
                 ->first();
 
