@@ -44,6 +44,24 @@ class PrepaidExpiryGuardTest extends TestCase
         $billing->save();
     }
 
+    public function test_existing_prepaid_expiry_cannot_be_cleared(): void
+    {
+        $billing = $this->existingPrepaidBilling();
+        $billing->auto_disable_date = null;
+
+        $this->expectException(ValidationException::class);
+        app(PrepaidExpiryGuard::class)->assertCanSave($billing);
+    }
+
+    public function test_billing_info_saving_event_blocks_clearing_prepaid_expiry(): void
+    {
+        $billing = $this->existingPrepaidBilling();
+        $billing->auto_disable_date = null;
+
+        $this->expectException(ValidationException::class);
+        $billing->save();
+    }
+
     public function test_prepaid_expiry_can_be_shortened_or_left_unchanged(): void
     {
         $guard = app(PrepaidExpiryGuard::class);

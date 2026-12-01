@@ -57,6 +57,10 @@ class PrepaidExpiryGuard
             return;
         }
 
+        if ($isPrepaid && ! $billing->auto_disable_date) {
+            $this->reject($billing, 'An existing prepaid customer must retain an expiry date. Use Payment Collection or Recharge to change prepaid validity.');
+        }
+
         if ($this->isExpiryExtension($billing) && self::$paidRenewalDepth < 1) {
             $this->reject($billing, 'Prepaid expiry cannot be extended from Customer Edit, admin tools or imports without a recorded payment. Use Payment Collection or Recharge.');
         }
