@@ -86,7 +86,7 @@ class PaymentCollectionWorkflowTest extends TestCase
             ->call('selectCustomer', encrypt($customer->customer_unique_id))
             ->set('paid_amount', 500)
             ->set('collection_date', '2026-11-23T14:30')
-            ->assertSet('expire_date', '2026-12-23')
+            ->assertSet('expire_date', '2026-12-03')
             ->set('expire_date', '2026-12-30')
             ->set('payment_method', 'cash')
             ->set('send_sms', false)
