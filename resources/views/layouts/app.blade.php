@@ -454,6 +454,10 @@
         });
     </script>
 
+    @auth
+        @livewire('global-undo-controls')
+    @endauth
+
     @stack('scripts')
 </body>
 </html>
