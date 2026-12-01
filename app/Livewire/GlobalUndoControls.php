@@ -20,6 +20,7 @@ class GlobalUndoControls extends Component
         try {
             app(UndoManager::class)->undo($user);
             flash()->success('Last change undone.');
+            $this->dispatch('global-undo-completed');
         } catch (DomainException $exception) {
             flash()->error($exception->getMessage());
         } catch (Throwable $exception) {
@@ -37,6 +38,7 @@ class GlobalUndoControls extends Component
         try {
             app(UndoManager::class)->redo($user);
             flash()->success('Last undone change redone.');
+            $this->dispatch('global-undo-completed');
         } catch (DomainException $exception) {
             flash()->error($exception->getMessage());
         } catch (Throwable $exception) {
