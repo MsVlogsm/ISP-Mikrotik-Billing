@@ -107,6 +107,39 @@ class GlobalUndoSystemTest extends TestCase
         app(UndoManager::class)->undo($user);
     }
 
+
+    public function test_multiple_undos_are_redone_in_original_change_order(): void
+    {
+        $user = User::create([
+            'name' => 'Original',
+            'email' => 'undo-multiple@example.test',
+            'password' => Hash::make('test-password'),
+        ]);
+
+        Auth::guard()->setUser($user);
+
+        $user->name = 'First Change';
+        $user->save();
+
+        request()->attributes->remove('xlink.undo.batch_uuid');
+
+        $user->name = 'Second Change';
+        $user->save();
+
+        $manager = app(UndoManager::class);
+
+        $manager->undo($user);
+        $manager->undo($user);
+
+        $this->assertSame('Original', $user->fresh()->name);
+
+        $manager->redo($user);
+        $this->assertSame('First Change', $user->fresh()->name);
+
+        $manager->redo($user);
+        $this->assertSame('Second Change', $user->fresh()->name);
+    }
+
     public function test_a_new_change_discards_the_previous_redo_stack(): void
     {
         $user = User::create([
