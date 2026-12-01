@@ -183,6 +183,8 @@ class CustomerAddEditEnableWorkflowTest extends TestCase
     public function test_editing_customer_type_to_free_sets_free_customer_status(): void
     {
         $customer = $this->createCustomer('EDIT-FREE-TYPE-CID-001', 'active');
+        BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)
+            ->update(['auto_disable_date' => '2026-12-31']);
         OfficialInfo::create([
             'customer_office_unique_id' => $customer->customer_unique_id,
             'billing_type' => 'prepaid',
@@ -264,6 +266,8 @@ class CustomerAddEditEnableWorkflowTest extends TestCase
     public function test_edit_customer_saves_customer_and_billing_fields_without_changing_the_manual_id(): void
     {
         $customer = $this->createCustomer('MANUAL-CID-EDIT', 'active');
+        BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)
+            ->update(['auto_disable_date' => '2026-12-31']);
         OfficialInfo::create([
             'customer_office_unique_id' => $customer->customer_unique_id,
             'billing_type' => 'prepaid',
