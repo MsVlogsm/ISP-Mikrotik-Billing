@@ -158,13 +158,31 @@ class PaymentCollection extends Component
 
     private function calculatePrepaidExpiry(BillingInfo $billing, float $currentDue, float $amount, Carbon $collectionDate): ?Carbon
     {
+        $connectionDate = $this->info_data?->connection_date ?: $collectionDate;
         $currentExpiry = $billing->auto_disable_date;
         $hasFutureExpiry = $currentExpiry
             && Carbon::parse($currentExpiry)->startOfDay()->gt($collectionDate->copy()->startOfDay());
 
+        if ($hasFutureExpiry) {
+            $advanceAmount = max(0, round($amount - max(0, $currentDue), 2));
+
+            if ($advanceAmount <= 0.009) {
+                return PrepaidBillingCycle::alignToConnectionDay($connectionDate, $currentExpiry);
+            }
+
+            return PrepaidBillingCycle::expiryAfterPayment(
+                $connectionDate,
+                $currentExpiry,
+                0,
+                $advanceAmount,
+                (float) $billing->monthly_rent,
+                $collectionDate
+            );
+        }
+
         return PrepaidBillingCycle::expiryAfterPayment(
-            $hasFutureExpiry ? $currentExpiry : $collectionDate,
-            $hasFutureExpiry ? $currentExpiry : null,
+            $connectionDate,
+            null,
             $currentDue,
             $amount,
             (float) $billing->monthly_rent,
