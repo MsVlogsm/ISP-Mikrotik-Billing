@@ -176,6 +176,7 @@ Route::middleware([
         Route::get('/ipilot', [\App\Http\Controllers\IpilotWorkspaceController::class, 'dashboard'])->name('ipilot');
         Route::get('/ipilot/app-settings', [\App\Http\Controllers\IpilotApplicationSettingsController::class, 'index'])->name('ipilot.app-settings');
         Route::post('/ipilot/app-settings', [\App\Http\Controllers\IpilotApplicationSettingsController::class, 'update'])->name('ipilot.app-settings.update');
+        Route::get('/ipilot/gis/saghata', [\App\Http\Controllers\IpilotGisWorkspaceController::class, 'saghata'])->name('ipilot.gis.saghata');
         Route::get('/ipilot/gis/outside-plant', [\App\Http\Controllers\IpilotGisWorkspaceController::class, 'outsidePlant'])->name('ipilot.gis.outside-plant');
         Route::get('/ipilot/gis/operations', [\App\Http\Controllers\IpilotGisWorkspaceController::class, 'operations'])->name('ipilot.gis.operations');
         Route::get('/ipilot/gis/planning', [\App\Http\Controllers\IpilotGisWorkspaceController::class, 'planning'])->name('ipilot.gis.planning');
