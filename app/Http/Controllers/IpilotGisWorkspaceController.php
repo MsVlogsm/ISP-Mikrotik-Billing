@@ -15,6 +15,26 @@ class IpilotGisWorkspaceController extends Controller
         abort_unless(auth()->user()?->hasAnyRole(['Super Admin', 'Admin', 'Manager']), 403);
     }
 
+    public function saghata()
+    {
+        $this->authorizeAdmin();
+
+        $overlayPath = public_path('images/saghata-historic-overlay.png');
+
+        return view('xlink.ipilot-saghata-gis', [
+            'mapboxToken' => config('services.mapbox.public_token'),
+            'overlayUrl' => asset('images/saghata-historic-overlay.png'),
+            'overlayAvailable' => is_file($overlayPath),
+            'officeCoordinates' => [89.5491160, 25.1351310],
+            'overlayCoordinates' => [
+                [89.434679909256, 25.265440431879764],
+                [89.70505125113928, 25.266224340309982],
+                [89.70572418727306, 24.988444868213943],
+                [89.43603387573893, 24.987584432420345],
+            ],
+        ]);
+    }
+
     public function outsidePlant()
     {
         $this->authorizeAdmin();
