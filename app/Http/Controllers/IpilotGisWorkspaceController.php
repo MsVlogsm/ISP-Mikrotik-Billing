@@ -22,7 +22,6 @@ class IpilotGisWorkspaceController extends Controller
         $overlayPath = public_path('images/saghata-historic-overlay.png');
 
         return view('xlink.ipilot-saghata-gis', [
-            'mapboxToken' => config('services.mapbox.public_token'),
             'overlayUrl' => asset('images/saghata-historic-overlay.png'),
             'overlayAvailable' => is_file($overlayPath),
             'officeCoordinates' => [89.5491160, 25.1351310],
