@@ -25,7 +25,7 @@
             @if ($overlayAvailable)
                 <div class="d-flex flex-wrap align-items-center gap-3">
                     <label class="small mb-0"><input id="saghata-overlay-toggle" type="checkbox" checked> Historical overlay</label>
-                    <label class="small mb-0" for="saghata-overlay-opacity">Opacity <input id="saghata-overlay-opacity" type="range" min="0" max="1" step="0.05" value="0.72"></label>
+                    <label class="small mb-0" for="saghata-overlay-opacity">Opacity <input id="saghata-overlay-opacity" type="range" min="0" max="1" step="0.01" value="0.72"></label>
                 </div>
             @endif
         </div>
@@ -35,7 +35,6 @@
         </div>
     </div>
 </div>
-</x-app-layout>
 
 @push('styles')
     <link href="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.css" rel="stylesheet">
@@ -88,3 +87,4 @@
         })();
     </script>
 @endpush
+</x-app-layout>
