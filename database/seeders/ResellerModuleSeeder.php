@@ -18,6 +18,10 @@ class ResellerModuleSeeder extends Seeder
         // 1. Create the Reseller Role if it doesn't exist
         $resellerRole = Role::firstOrCreate(['name' => 'Reseller']);
 
+        if (app()->environment('production')) {
+            return;
+        }
+
         // 2. Create the Test Reseller User
         $user = User::where('email', 'reseller@isp.com')->first();
         if (!$user) {
