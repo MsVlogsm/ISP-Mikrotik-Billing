@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use App\Models\User;
 
 class SupportTicket extends Model
@@ -33,6 +34,11 @@ class SupportTicket extends Model
     public function assignee()
     {
         return $this->belongsTo(User::class, 'assigned_to');
+    }
+
+    public function satisfactionRating(): HasOne
+    {
+        return $this->hasOne(SupportTicketRating::class, 'ticket_id');
     }
 
     public function kycRequests()
