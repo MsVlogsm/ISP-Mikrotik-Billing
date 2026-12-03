@@ -1,0 +1,76 @@
+name: Refresh dependency lockfiles
+
+on:
+  push:
+    branches:
+      - security/patch-composer-and-npm-advisories-20261204
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout dependency patch branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          coverage: none
+
+      - name: Resolve patched Composer dependencies
+        run: >-
+          composer update
+          filament/actions filament/filament filament/forms filament/notifications
+          filament/schemas filament/support filament/tables
+          symfony/html-sanitizer symfony/http-kernel symfony/mailer
+          symfony/routing symfony/serializer
+          --with-all-dependencies --no-interaction --no-scripts --no-progress --prefer-dist
+
+      - name: Composer audit
+        run: composer audit --locked --no-interaction
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install locked npm dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Remove unused vulnerable PurgeCSS plugin
+        run: npm uninstall --save-dev @fullhuman/postcss-purgecss --ignore-scripts --no-fund
+
+      - name: Apply non-breaking npm security updates
+        continue-on-error: true
+        run: npm audit fix --ignore-scripts --no-fund
+
+      - name: Pin patched PostCSS selector parser
+        run: |
+          npm pkg set 'overrides.postcss-selector-parser=^6.1.5'
+          npm install --package-lock-only --ignore-scripts --no-fund
+
+      - name: npm audit
+        run: npm audit --audit-level=low
+
+      - name: Validate generated lockfiles
+        run: |
+          composer validate --no-check-publish
+          git diff --check
+
+      - name: Commit generated dependency lockfiles
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add composer.lock package.json package-lock.json
+          if git diff --cached --quiet; then
+            echo "No dependency lockfile changes were generated."
+            exit 0
+          fi
+          git commit -m "fix: patch Composer and npm security advisories"
+          git push origin HEAD
