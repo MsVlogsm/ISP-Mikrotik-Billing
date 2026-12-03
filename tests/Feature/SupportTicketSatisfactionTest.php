@@ -136,7 +136,7 @@ class SupportTicketSatisfactionTest extends TestCase
             ->assertSee('Support replied promptly.');
     }
 
-    public function test_customer_cannot_rate_a_ticket_before_it_is_resolved_or_closed(): void
+    public function test_customer_cannot_rate_a_ticket_until_it_is_closed(): void
     {
         [$customer, $pppUser] = $this->customerWithPortalUser('CID-RATE-OPEN');
         $ticket = SupportTicket::create([
@@ -146,7 +146,7 @@ class SupportTicketSatisfactionTest extends TestCase
             'subject' => 'Still open',
             'description' => 'This ticket is still open.',
             'priority' => 'low',
-            'status' => 'open',
+            'status' => 'resolved',
         ]);
 
         Auth::guard('ppp')->login($pppUser);

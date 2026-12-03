@@ -1,4 +1,4 @@
-@if(in_array($ticket->status, ['resolved', 'closed'], true))
+@if($ticket->status === 'closed')
     <section class="cp-relative cp-overflow-hidden cp-rounded-2xl cp-border cp-border-violet-200/70 dark:cp-border-violet-400/20 cp-bg-gradient-to-br cp-from-violet-50 cp-via-white cp-to-indigo-50 dark:cp-from-violet-950/30 dark:cp-via-slate-900/80 dark:cp-to-indigo-950/30 cp-p-4 cp-mt-3">
         <div class="cp-flex cp-flex-col sm:cp-flex-row sm:cp-items-center sm:cp-justify-between cp-gap-3">
             <div class="cp-min-w-0">

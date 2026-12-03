@@ -142,7 +142,7 @@ class SupportTickets extends Page
     {
         $ticket = SupportTicket::where('customer_unique_id', $this->customer?->customer_unique_id)->findOrFail($id);
 
-        abort_unless(in_array($ticket->status, ['resolved', 'closed'], true), 403);
+        abort_unless($ticket->status === 'closed', 403);
 
         if ($ticket->satisfactionRating()->exists()) {
             $this->dispatch('notify', type: 'info', message: 'This support ticket has already been rated.');
@@ -165,7 +165,7 @@ class SupportTickets extends Page
         $ticket = SupportTicket::where('customer_unique_id', $this->customer?->customer_unique_id)
             ->findOrFail($this->ratingTicketId);
 
-        abort_unless(in_array($ticket->status, ['resolved', 'closed'], true), 403);
+        abort_unless($ticket->status === 'closed', 403);
 
         $rating = SupportTicketRating::firstOrCreate(
             ['ticket_id' => $ticket->id],
