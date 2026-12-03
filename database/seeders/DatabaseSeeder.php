@@ -23,25 +23,35 @@ class DatabaseSeeder extends Seeder
         MainSiteData::setValue('theme_accent_color', '#06b6d4');
         MainSiteData::setValue('theme_card_style', 'glass');
         MainSiteData::setValue('theme_border_radius', '20px');
-        // User::factory(10)->withPersonalTeam()->create();
-        RouterList::create([
-            'router_name' => 'Test Router',
-            'ip_address' => '127.0.0.1',
-            'username' => 'root',
-            'password' => '1234',
-            'action' => 'connected',
-            'ssh_port' => '22',
-        ]);
-        User::factory()->withPersonalTeam()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+        if (! app()->environment('production')) {
+            // User::factory(10)->withPersonalTeam()->create();
+            RouterList::create([
+                'router_name' => 'Test Router',
+                'ip_address' => '127.0.0.1',
+                'username' => 'root',
+                'password' => '1234',
+                'action' => 'connected',
+                'ssh_port' => '22',
+            ]);
+            User::factory()->withPersonalTeam()->create([
+                'name' => 'Test User',
+                'email' => 'test@example.com',
+            ]);
+        }
 
         $this->call([
             PermissionSeeder::class,
             RoleSeeder::class,
             SuperAdminSeeder::class,
-            ResellerModuleSeeder::class,
+        ]);
+
+        if (! app()->environment('production')) {
+            $this->call([
+                ResellerModuleSeeder::class,
+            ]);
+        }
+
+        $this->call([
             SmsTemplateSeeder::class,
             // DefaultSettingsTableSeeder::class,
             // ProductSeeder::class,
