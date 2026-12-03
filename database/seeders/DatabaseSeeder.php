@@ -43,13 +43,8 @@ class DatabaseSeeder extends Seeder
             PermissionSeeder::class,
             RoleSeeder::class,
             SuperAdminSeeder::class,
+            ResellerModuleSeeder::class,
         ]);
-
-        if (! app()->environment('production')) {
-            $this->call([
-                ResellerModuleSeeder::class,
-            ]);
-        }
 
         $this->call([
             SmsTemplateSeeder::class,
