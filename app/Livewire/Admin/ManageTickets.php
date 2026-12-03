@@ -4,6 +4,7 @@ namespace App\Livewire\Admin;
 
 use App\Models\NotificationLogs;
 use App\Models\SupportTicket;
+use App\Models\SupportTicketRating;
 use XLink\SmsBridge\Facades\SmsBridge;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -44,7 +45,7 @@ class ManageTickets extends Component
     public function showReplyModal($id)
     {
         $this->ticketId = $id;
-        $this->selectedTicket = SupportTicket::with('customer')->findOrFail($id);
+        $this->selectedTicket = SupportTicket::with(['customer', 'satisfactionRating'])->findOrFail($id);
         $this->adminReply = $this->selectedTicket->admin_reply ?? '';
         $this->status = $this->selectedTicket->status;
         $this->sendSms = true;
@@ -140,9 +141,11 @@ class ManageTickets extends Component
             'open' => SupportTicket::where('status', 'open')->count(),
             'in_progress' => SupportTicket::where('status', 'in_progress')->count(),
             'resolved' => SupportTicket::where('status', 'resolved')->count(),
+            'rated' => SupportTicketRating::count(),
+            'average_rating' => round((float) SupportTicketRating::avg('rating'), 1),
         ];
 
-        $query = SupportTicket::with('customer');
+        $query = SupportTicket::with(['customer', 'satisfactionRating']);
 
         if ($this->search) {
             $query->where(function ($q) {

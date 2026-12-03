@@ -61,6 +61,24 @@
         </div>
     </div>
 
+    <div class="card border-0 shadow-sm mb-4 bg-white">
+        <div class="card-body p-3 d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2">
+            <div>
+                <h6 class="fw-bold text-dark mb-1">{{ __('Ticket Satisfaction Rating') }}</h6>
+                <p class="small text-muted mb-0">{{ __('Rate the support experience after a ticket is closed to ensure high service standards.') }}</p>
+            </div>
+            <div class="d-flex align-items-center gap-3">
+                <div class="text-end">
+                    <div class="h4 fw-bold text-dark mb-0">{{ number_format($stats['average_rating'], 1) }}/5</div>
+                    <div class="small text-muted">{{ number_format($stats['rated']) }} {{ __('ratings') }}</div>
+                </div>
+                <div class="d-flex align-items-center text-warning fs-4" aria-label="{{ number_format($stats['average_rating'], 1) }} out of 5">
+                    <i class="bi bi-star-fill"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Filters & Main Card -->
     <div class="card border-0 shadow-sm mx-0">
         <div class="card-header bg-white border-bottom-0 pt-3 pb-0">
@@ -119,6 +137,7 @@
                             <th class="border-0 py-3" style="width: 100px;">{{ __('Priority') }}</th>
                             <th class="border-0 py-3" style="width: 110px;">{{ __('Status') }}</th>
                             <th class="border-0 py-3" style="width: 120px;">{{ __('Submitted') }}</th>
+                            <th class="border-0 py-3" style="width: 130px;">{{ __('Rating') }}</th>
                             <th class="border-0 py-3 text-end" style="width: 140px;">{{ __('Action') }}</th>
                         </tr>
                     </thead>
@@ -169,6 +188,14 @@
                             <td>
                                 <span class="text-muted small" title="{{ $ticket->created_at }}">{{ $ticket->created_at->diffForHumans() }}</span>
                             </td>
+                            <td>
+                                @if($ticket->satisfactionRating)
+                                    <span class="text-warning" title="{{ $ticket->satisfactionRating->rating }}/5">{{ str_repeat('★', $ticket->satisfactionRating->rating) }}</span>
+                                    <span class="small text-muted">{{ $ticket->satisfactionRating->rating }}/5</span>
+                                @else
+                                    <span class="small text-muted">{{ __('Not rated') }}</span>
+                                @endif
+                            </td>
                             <td class="text-end">
                                 <button wire:click="showReplyModal({{ $ticket->id }})" class="btn btn-outline-primary btn-sm px-3" style="border-radius: 8px;">
                                     <i class="bi bi-chat-dots me-1"></i>{{ __('Manage') }}
@@ -177,7 +204,7 @@
                         </tr>
                         @empty
                         <tr>
-                            <td colspan="8" class="text-center text-danger py-4">
+                            <td colspan="9" class="text-center text-danger py-4">
                                 <div class="d-flex flex-column align-items-center">
                                     <i class="bi bi-ticket-perforated text-muted mb-2" style="font-size: 2.5rem;"></i>
                                     <strong>{{ __('No Tickets Found!') }}</strong>
@@ -237,6 +264,21 @@
                     </div>
                 </div>
             </div>
+
+            @if($selectedTicket->satisfactionRating)
+                <div class="card border-0 bg-light mb-4">
+                    <div class="card-body p-3">
+                        <div class="d-flex align-items-center justify-content-between gap-2">
+                            <strong class="small text-dark">{{ __('Ticket Satisfaction Rating') }}</strong>
+                            <span class="text-warning fw-bold">{{ str_repeat('★', $selectedTicket->satisfactionRating->rating) }} <span class="text-dark">{{ $selectedTicket->satisfactionRating->rating }}/5</span></span>
+                        </div>
+                        @if($selectedTicket->satisfactionRating->feedback)
+                            <p class="small text-secondary mb-0 mt-2">{{ $selectedTicket->satisfactionRating->feedback }}</p>
+                        @endif
+                        <small class="text-muted d-block mt-2">{{ $selectedTicket->satisfactionRating->rated_at?->format('M d, Y H:i') }}</small>
+                    </div>
+                </div>
+            @endif
 
             <form wire:submit.prevent="submitReply">
                 <div class="mb-4">

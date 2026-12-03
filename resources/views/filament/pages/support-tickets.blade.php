@@ -120,6 +120,7 @@
                                     </div>
                                     <h4 class="cp-text-base cp-font-bold cp-text-gray-900 dark:cp-text-white">{{ $ticket->subject }}</h4>
                                     <p class="cp-text-xs cp-text-gray-400 dark:cp-text-slate-500">Category: <span class="cp-font-semibold cp-capitalize">{{ $ticket->category }}</span> &bull; Submitted: {{ $ticket->created_at->diffForHumans() }}</p>
+                                    @include('filament.pages.partials.support-ticket-rating', ['ticket' => $ticket])
                                 </div>
                                 <div class="cp-flex cp-items-center cp-gap-2">
                                     <button wire:click="viewTicket({{ $ticket->id }})"
@@ -295,6 +296,8 @@
                             <span>Awaiting response from our support team. Tickets are usually replied to within a few hours.</span>
                         </div>
                     @endif
+
+                    @include('filament.pages.partials.support-ticket-rating', ['ticket' => $ticket])
 
                 </div>
 

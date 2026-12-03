@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Models\CustomersInfo;
 use App\Models\NotificationLogs;
 use App\Models\SupportTicket;
+use App\Models\SupportTicketRating;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
 
@@ -44,6 +45,12 @@ class SupportTickets extends Page
 
     public ?int $editingTicketId = null;
 
+    public ?int $ratingTicketId = null;
+
+    public int $ticketRating = 5;
+
+    public string $ticketFeedback = '';
+
     public static function shouldRegisterNavigation(): bool
     {
         return auth()->guard('ppp')->check();
@@ -69,7 +76,7 @@ class SupportTickets extends Page
             return;
         }
 
-        $this->tickets = SupportTicket::where('customer_unique_id', $this->customer->customer_unique_id)
+        $this->tickets = SupportTicket::with('satisfactionRating')->where('customer_unique_id', $this->customer->customer_unique_id)
             ->orderByDesc('created_at')
             ->get();
     }
@@ -131,9 +138,63 @@ class SupportTickets extends Page
         $this->dispatch('notify', type: 'success', message: 'Support ticket has been closed successfully.');
     }
 
+    public function openTicketRating(int $id): void
+    {
+        $ticket = SupportTicket::where('customer_unique_id', $this->customer?->customer_unique_id)->findOrFail($id);
+
+        abort_unless(in_array($ticket->status, ['resolved', 'closed'], true), 403);
+
+        if ($ticket->satisfactionRating()->exists()) {
+            $this->dispatch('notify', type: 'info', message: 'This support ticket has already been rated.');
+            return;
+        }
+
+        $this->ratingTicketId = $ticket->id;
+        $this->ticketRating = 5;
+        $this->ticketFeedback = '';
+    }
+
+    public function submitTicketRating(): void
+    {
+        $this->validate([
+            'ratingTicketId' => 'required|integer',
+            'ticketRating' => 'required|integer|min:1|max:5',
+            'ticketFeedback' => 'nullable|string|max:1000',
+        ]);
+
+        $ticket = SupportTicket::where('customer_unique_id', $this->customer?->customer_unique_id)
+            ->findOrFail($this->ratingTicketId);
+
+        abort_unless(in_array($ticket->status, ['resolved', 'closed'], true), 403);
+
+        $rating = SupportTicketRating::firstOrCreate(
+            ['ticket_id' => $ticket->id],
+            [
+                'customer_unique_id' => $this->customer->customer_unique_id,
+                'rating' => $this->ticketRating,
+                'feedback' => $this->ticketFeedback ?: null,
+                'rated_at' => now(),
+            ]
+        );
+
+        $this->reset(['ratingTicketId', 'ticketFeedback']);
+        $this->ticketRating = 5;
+        $this->loadTickets();
+
+        $this->dispatch(
+            'notify',
+            type: $rating->wasRecentlyCreated ? 'success' : 'info',
+            message: $rating->wasRecentlyCreated
+                ? 'Thank you for rating your support experience.'
+                : 'This support ticket has already been rated.'
+        );
+    }
+
     public function closeView(): void
     {
         $this->viewingTicketId = null;
+        $this->reset(['ratingTicketId', 'ticketFeedback']);
+        $this->ticketRating = 5;
     }
 
     public function submit(): void
