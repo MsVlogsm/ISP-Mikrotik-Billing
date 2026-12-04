@@ -4,9 +4,22 @@
 
 <head>
     <meta charset="UTF-8">
-    <title>{{ $siteData?->hero_title ?? (siteUrlSettings('site_name') ?? config('app.name')) }}</title>
+    <title>{{ siteUrlSettings('site_title') ?: ($siteData?->hero_title ?? (siteUrlSettings('site_name') ?? config('app.name'))) }}</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="{{ siteUrlSettings('site_description') ?? '' }}">
+    <meta name="author" content="{{ siteUrlSettings('site_author') ?? siteUrlSettings('site_name') ?? config('app.name') }}">
+    @if(siteUrlSettings('site_keywords'))
+        <meta name="keywords" content="{{ siteUrlSettings('site_keywords') }}">
+    @endif
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{{ siteUrlSettings('site_og_title') ?: (siteUrlSettings('site_title') ?: ($siteData?->hero_title ?? (siteUrlSettings('site_name') ?? config('app.name')))) }}">
+    <meta property="og:description" content="{{ siteUrlSettings('site_og_description') ?: siteUrlSettings('site_description') }}">
+    <meta property="og:image" content="{{ siteUrlSettings('site_og_image') ?: site_image(siteUrlSettings('site_logo')) }}">
+    <meta property="og:url" content="{{ url()->current() }}">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="{{ siteUrlSettings('site_og_title') ?: (siteUrlSettings('site_title') ?: ($siteData?->hero_title ?? (siteUrlSettings('site_name') ?? config('app.name')))) }}">
+    <meta name="twitter:description" content="{{ siteUrlSettings('site_og_description') ?: siteUrlSettings('site_description') }}">
+    <meta name="twitter:image" content="{{ siteUrlSettings('site_og_image') ?: site_image(siteUrlSettings('site_logo')) }}">
 
     <link rel="shortcut icon" href="{{ site_image(siteUrlSettings('site_favicon')) }}" type="image/x-icon">
 
