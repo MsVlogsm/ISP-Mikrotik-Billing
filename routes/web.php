@@ -1348,6 +1348,8 @@ Route::middleware([
         Route::get('/support-center/sales-queries/create', [SupportCenterController::class, 'createSalesQuery'])->name('support-center.sales-create');
         Route::post('/support-center/sales-queries', [SupportCenterController::class, 'storeSalesQuery'])->name('support-center.sales-store');
         Route::put('/support-center/sales-queries/{query}', [SupportCenterController::class, 'updateSalesQuery'])->name('support-center.sales-update');
+        Route::get('/support-center/contact-inquiries', [SupportCenterController::class, 'contactInquiries'])->name('support-center.contact-inquiries');
+        Route::put('/support-center/contact-inquiries/{inquiry}', [SupportCenterController::class, 'updateContactInquiry'])->name('support-center.contact-inquiries.update');
         Route::get('/support-center/kyc', [SupportCenterController::class, 'kyc'])->name('support-center.kyc');
         Route::put('/support-center/kyc/{kyc}', [SupportCenterController::class, 'updateKyc'])->name('support-center.kyc-update');
         Route::get('/support-center/templates', [SupportCenterController::class, 'templates'])->name('support-center.templates');
