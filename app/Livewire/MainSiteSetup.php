@@ -92,6 +92,9 @@ class MainSiteSetup extends Component implements HasActions, HasForms
             'site_description' => MainSiteData::getValue('site_description'),
             'site_keywords' => MainSiteData::getValue('site_keywords'),
             'site_author' => MainSiteData::getValue('site_author'),
+            'site_og_title' => MainSiteData::getValue('site_og_title'),
+            'site_og_description' => MainSiteData::getValue('site_og_description'),
+            'site_og_image' => MainSiteData::getValue('site_og_image'),
 
             // Contact
             'site_email'   => MainSiteData::getValue('site_email'),
@@ -421,6 +424,9 @@ class MainSiteSetup extends Component implements HasActions, HasForms
             'data.site_phone'  => ['nullable', 'string', new ValidPhoneDigits],
             'data.site_whatsapp'  => ['nullable', 'string', new ValidPhoneDigits],
             'data.android_app_api_url' => 'nullable|url|max:2048',
+            'data.site_og_title' => 'nullable|string|max:255',
+            'data.site_og_description' => 'nullable|string|max:1000',
+            'data.site_og_image' => 'nullable|url|max:2048',
         ]);
 
         $singleFileFields = $this->getSingleFileUploadFields();
@@ -431,7 +437,7 @@ class MainSiteSetup extends Component implements HasActions, HasForms
             'portal_theme_preset', 'portal_primary_color', 'portal_accent_color',
             'portal_registration_enabled', 'portal_change_password_enabled',
             'site_logo', 'site_icon', 'site_favicon',
-            'site_description', 'site_keywords', 'site_author',
+            'site_description', 'site_keywords', 'site_author', 'site_og_title', 'site_og_description', 'site_og_image',
             'site_email', 'site_phone', 'site_address', 'site_map',
             'site_facebook', 'site_twitter', 'site_instagram', 'site_whatsapp', 'site_linkedin', 'site_youtube', 'site_pinterest',
             'site_currency', 'site_invoice_prefix', 'customer_id_prefix', 'site_invoice_logo', 'site_invoice_color', 'site_invoice_footer', 'site_invoice_notes', 'site_invoice_terms', 'site_invoice_signature',
