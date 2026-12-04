@@ -16,7 +16,7 @@ class ManualPaymentSubmissions extends Page
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-banknotes';
     protected string $view = 'filament.pages.manual-payment-submissions';
     protected static ?string $navigationLabel = 'Manual Payment Submission';
-    protected static ?string $navigationGroup = 'Billing & Finance';
+    protected static string|\UnitEnum|null $navigationGroup = 'Billing & Finance';
     protected static ?string $title = 'Manual Payment Submission';
     protected static ?int $navigationSort = 5;
 
