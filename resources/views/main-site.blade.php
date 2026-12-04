@@ -630,14 +630,37 @@
 
                 @php
                     $pkgColors = ['', 'pricing-box-2', 'pricing-box-3', ''];
+                    $pricingCategories = ['regular' => 'Regular', 'sme' => 'SME', 'business' => 'Business'];
                 @endphp
 
                 @if ($packages->isNotEmpty())
+                    <div class="pricing-category-manager mb-4" aria-label="{{ __('Multi-category plan manager') }}">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+                            <div>
+                                <h3 class="h5 fw-bold mb-1">{{ __('Multi-category plan manager') }}</h3>
+                                <p class="small text-muted mb-0">Multi-category plan manager (Regular, SME, Business) with tabbed navigation and feature checklists.</p>
+                            </div>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2" role="tablist" aria-label="{{ __('Package categories') }}">
+                            <button type="button" class="btn btn-sm rounded-pill px-4 btn-success active" data-pricing-filter="all" aria-pressed="true">{{ __('All Packages') }}</button>
+                            @foreach ($pricingCategories as $categoryKey => $categoryLabel)
+                                @if ($packages->contains(fn ($plan) => strtolower(trim((string) $plan->plan_label)) === $categoryKey))
+                                    <button type="button" class="btn btn-sm rounded-pill px-4 btn-outline-success" data-pricing-filter="{{ $categoryKey }}" aria-pressed="false">{{ __($categoryLabel) }}</button>
+                                @endif
+                            @endforeach
+                        </div>
+                    </div>
                     <div class="px-md-5 position-relative">
                         <div class="swiper pricing-swiper">
                             <div class="swiper-wrapper">
                                 @foreach ($packages as $index => $package)
-                                    <div class="swiper-slide h-auto d-flex">
+                                    @php
+                                        $pricingCategory = strtolower(trim((string) $package->plan_label));
+                                        if (! array_key_exists($pricingCategory, $pricingCategories)) {
+                                            $pricingCategory = 'other';
+                                        }
+                                    @endphp
+                                    <div class="swiper-slide h-auto d-flex" data-plan-category="{{ $pricingCategory }}">
                                         <x-package-card :package="$package" :color-class="$pkgColors[$index % 4]" />
                                     </div>
                                 @endforeach
