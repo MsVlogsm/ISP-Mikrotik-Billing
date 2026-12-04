@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CommentList;
 use App\Models\CustomersInfo;
 use App\Models\KycRequest;
 use App\Models\MainSiteData;
@@ -267,6 +268,50 @@ class SupportCenterController extends Controller
         if($request->filled("q")) $query->where(fn($q)=>$q->where("prospect_name","like","%{$request->q}%")->orWhere("mobile1","like","%{$request->q}%")->orWhere("email","like","%{$request->q}%")->orWhere("referred_by","like","%{$request->q}%")->orWhere("remarks","like","%{$request->q}%"));
         $stats=["open"=>SalesQuery::whereIn("status",["new","contacted","follow_up","qualified"])->count(),"new"=>SalesQuery::where("status","new")->count(),"follow_up"=>SalesQuery::where("status","follow_up")->count(),"converted"=>SalesQuery::where("status","converted")->count()];
         return view("xlink.support-center-sales",["queries"=>$query->paginate(25)->withQueryString(),"stats"=>$stats]);
+    }
+
+    public function contactInquiries(Request $request)
+    {
+        $this->authorizeSupport();
+
+        $query = CommentList::query()->latest();
+        if ($request->filled('status') && in_array($request->input('status'), ['new', 'in_progress', 'resolved'], true)) {
+            $query->where('status', $request->input('status'));
+        }
+        if ($request->filled('q')) {
+            $term = $request->input('q');
+            $query->where(fn ($q) => $q
+                ->where('name', 'like', "%{$term}%")
+                ->orWhere('phone', 'like', "%{$term}%")
+                ->orWhere('email', 'like', "%{$term}%")
+                ->orWhere('comment', 'like', "%{$term}%"));
+        }
+
+        $stats = [
+            'total' => CommentList::count(),
+            'new' => CommentList::where('status', 'new')->count(),
+            'in_progress' => CommentList::where('status', 'in_progress')->count(),
+            'resolved' => CommentList::where('status', 'resolved')->count(),
+        ];
+
+        return view('xlink.support-center-contact-inquiries', [
+            'inquiries' => $query->paginate(18)->withQueryString(),
+            'stats' => $stats,
+        ]);
+    }
+
+    public function updateContactInquiry(Request $request, CommentList $inquiry)
+    {
+        $this->authorizeSupport();
+
+        $data = $request->validate([
+            'status' => ['required', 'in:new,in_progress,resolved'],
+            'admin_notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $inquiry->update($data);
+
+        return back()->with('support_message', 'Contact inquiry updated successfully.');
     }
 
     public function createSalesQuery()
