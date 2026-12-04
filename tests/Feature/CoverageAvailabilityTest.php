@@ -18,7 +18,7 @@ class CoverageAvailabilityTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->get('http://localhost/coverage?division=Dhaka&city_id='.$district->id)
+        $this->get(route('coverage.index', ['division' => 'Dhaka', 'city_id' => $district->id]))
             ->assertOk()->assertSee('Minimalist Coverage Engine')->assertSee('Service Available')
             ->assertSee('Selected service zones are connected.');
     }
@@ -30,7 +30,7 @@ class CoverageAvailabilityTest extends TestCase
             'coverage_status' => null, 'is_active' => true,
         ]);
 
-        $this->get('http://localhost/coverage?division=Dhaka&city_id='.$district->id)
+        $this->get(route('coverage.index', ['division' => 'Dhaka', 'city_id' => $district->id]))
             ->assertOk()->assertSee('Please Contact Us to Confirm')->assertSee('not been configured');
     }
 
@@ -41,6 +41,6 @@ class CoverageAvailabilityTest extends TestCase
             'coverage_status' => 'available', 'is_active' => false,
         ]);
 
-        $this->get('http://localhost/coverage')->assertOk()->assertDontSee('Inactive City');
+        $this->get(route('coverage.index'))->assertOk()->assertDontSee('Inactive City');
     }
 }
