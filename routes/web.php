@@ -103,6 +103,7 @@ Route::domain($baseDomain)->group(function () {
         return app(MainSiteController::class)->index();
     })->name('welcome');
     Route::get('/all-packages', [MainSiteController::class, 'allPackages'])->name('all-packages');
+    Route::post('/connection-requests', [MainSiteController::class, 'storeConnectionRequest'])->middleware('throttle:5,1')->name('connection-requests.store');
     Route::get('/lang/{locale}', function ($locale) {
         if (in_array($locale, ['en', 'bn'])) {
             session()->put('main_site_locale', $locale);
