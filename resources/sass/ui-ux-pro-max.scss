@@ -1,0 +1,90 @@
+/* UI UX Pro Max — X-Link Billing application UI layer.
+   Presentation-only defaults for the existing Blade / Livewire / Bootstrap UI. */
+
+:root,
+html[data-bs-theme="light"] {
+    --xlink-ui-radius-card: 12px;
+    --xlink-ui-radius-control: 8px;
+    --xlink-ui-table-cell-y: 8px;
+    --xlink-ui-table-cell-x: 12px;
+    --xlink-ui-control-height: 40px;
+    --xlink-ui-focus-ring: rgba(29, 155, 240, .32);
+    --xlink-ui-motion-fast: 150ms;
+    --xlink-ui-motion-standard: 200ms;
+    --xlink-ui-card-shadow: 0 1px 3px rgba(15, 23, 42, .07);
+}
+
+html[data-bs-theme="dark"] {
+    --xlink-ui-focus-ring: rgba(29, 155, 240, .42);
+    --xlink-ui-card-shadow: none;
+}
+
+/* Keep existing semantic/colored cards intact; normalize neutral app surfaces. */
+.content .card:not(.bg-primary):not(.bg-secondary):not(.bg-success):not(.bg-info):not(.bg-warning):not(.bg-danger):not(.bg-dark):not(.bg-gradient) {
+    border-radius: var(--xlink-ui-radius-card);
+    box-shadow: var(--xlink-ui-card-shadow);
+}
+
+/* Dense, readable operational and financial tables. */
+.content .table-responsive {
+    border-radius: var(--xlink-ui-radius-card);
+    -webkit-overflow-scrolling: touch;
+}
+
+.content .table > :not(caption) > * > * {
+    padding: var(--xlink-ui-table-cell-y) var(--xlink-ui-table-cell-x);
+    vertical-align: middle;
+}
+
+.content .table thead th {
+    font-size: .78rem;
+    font-weight: 600;
+    letter-spacing: .02em;
+    white-space: nowrap;
+}
+
+.content :is(.amount, .currency-value, .numeric, .tabular-nums, [data-numeric]) {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Consistent form-control geometry and visible focus feedback. */
+.content :is(.form-control, .form-select, .input-group-text) {
+    min-height: var(--xlink-ui-control-height);
+    border-radius: var(--xlink-ui-radius-control);
+}
+
+.content :is(.btn, .form-control, .form-select) {
+    transition:
+        color var(--xlink-ui-motion-fast) ease,
+        background-color var(--xlink-ui-motion-fast) ease,
+        border-color var(--xlink-ui-motion-fast) ease,
+        box-shadow var(--xlink-ui-motion-fast) ease;
+}
+
+.content :is(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--xlink-ui-focus-ring);
+    outline-offset: 2px;
+}
+
+/* Small screens keep controls comfortably operable and tables within their wrappers. */
+@media (max-width: 767.98px) {
+    .content :is(.btn, .form-control, .form-select) {
+        min-height: 44px;
+    }
+
+    .content .card-body {
+        padding: .875rem;
+    }
+}
+
+/* Honor the user's motion preference without changing interaction behavior. */
+@media (prefers-reduced-motion: reduce) {
+    .content *,
+    .content *::before,
+    .content *::after {
+        scroll-behavior: auto !important;
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+    }
+}
