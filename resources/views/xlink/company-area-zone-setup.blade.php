@@ -77,7 +77,7 @@
                     @elseif($isBox)
                         <th>BOX NAME</th><th>BOX CODE</th><th>ZONE</th><th>SUB-ZONE</th><th class="text-center">PORT CAPACITY</th><th class="text-center">USED PORTS</th>
                     @elseif($tab==='districts')
-                        <th>DISTRICT NAME</th><th>CODE</th><th class="text-center">UPAZILAS</th>
+                        <th>CITY / DISTRICT</th><th>DIVISION</th><th>COVERAGE</th><th>CODE</th><th class="text-center">UPAZILAS</th>
                     @else
                         <th>UPAZILA NAME</th><th>DISTRICT</th><th>CODE</th>
                     @endif
@@ -97,7 +97,7 @@
                             <td class="fw-semibold">{{ $option->name }}</td><td><code class="az-code">{{ $option->code }}</code></td><td>{{ $option->zone_name }}</td><td>{{ $option->sub_zone_name ?: '—' }}</td>
                             <td class="text-center">{{ $option->port_capacity }}</td><td class="text-center">{{ $option->ports_used }}</td>
                         @elseif($tab==='districts')
-                            <td class="fw-semibold">{{ $option->name }}</td><td><code class="az-code">{{ $option->code ?: '—' }}</code></td><td class="text-center">{{ $option->upazilas_count }}</td>
+                            <td class="fw-semibold">{{ $option->name }}</td><td>{{ $option->division_name ?: '—' }}</td><td><span class="badge {{ $option->coverage_status === 'available' ? 'text-bg-success' : ($option->coverage_status === 'coming_soon' ? 'text-bg-warning' : 'text-bg-secondary') }}">{{ $option->coverage_status ? str_replace('_', ' ', ucfirst($option->coverage_status)) : 'Not configured' }}</span></td><td><code class="az-code">{{ $option->code ?: '—' }}</code></td><td class="text-center">{{ $option->upazilas_count }}</td>
                         @else
                             <td class="fw-semibold">{{ $option->name }}</td><td>{{ $option->district_name ?: '—' }}</td><td><code class="az-code">{{ $option->code ?: '—' }}</code></td>
                         @endif
@@ -113,7 +113,7 @@
                                 data-id="{{ $option->id }}" data-name="{{ $option->name }}" data-code="{{ $option->code }}"
                                 data-manager-name="{{ $option->manager_name ?? '' }}" data-manager-phone="{{ $option->manager_phone ?? '' }}"
                                 data-zone-id="{{ $option->service_zone_id ?? '' }}" data-sub-zone-id="{{ $option->service_sub_zone_id ?? '' }}"
-                                data-district-id="{{ $option->service_district_id ?? '' }}" data-port-capacity="{{ $option->port_capacity ?? 0 }}"
+                                data-district-id="{{ $option->service_district_id ?? '' }}" data-division-name="{{ $option->division_name ?? '' }}" data-coverage-status="{{ $option->coverage_status ?? '' }}" data-coverage-note="{{ $option->coverage_note ?? '' }}" data-port-capacity="{{ $option->port_capacity ?? 0 }}"
                                 data-ports-used="{{ $option->ports_used ?? 0 }}" data-latitude="{{ $option->latitude ?? '' }}" data-longitude="{{ $option->longitude ?? '' }}">
                                 <i class="bi bi-pencil"></i>
                             </button>
@@ -123,7 +123,7 @@
                         </div></td>
                     </tr>
                 @empty
-                    <tr><td colspan="{{ $tab==='zones'?8:($tab==='sub_zones'?7:($isBox?9:($tab==='districts'?6:6))) }}" class="az-empty">
+                    <tr><td colspan="{{ $tab==='zones'?8:($tab==='sub_zones'?7:($isBox?9:($tab==='districts'?8:6))) }}" class="az-empty">
                         <i class="bi bi-inbox"></i><strong>No {{ strtolower($tabs[$tab]) }} configured</strong><span>Add a new {{ strtolower($singular[$tab]) }} or change the search/filter.</span>
                     </td></tr>
                 @endforelse
@@ -157,7 +157,10 @@
                     <div class="row g-2 mb-3"><div class="col-6"><label class="form-label">Port Capacity</label><input type="number" name="port_capacity" class="form-control az-input" min="1" max="1024" required></div><div class="col-6"><label class="form-label">Used Ports</label><input type="number" name="ports_used" class="form-control az-input" min="0" value="0" required></div></div>
                     <div class="row g-2"><div class="col-6"><label class="form-label">Latitude (Optional)</label><input type="number" step="any" name="latitude" class="form-control az-input"></div><div class="col-6"><label class="form-label">Longitude (Optional)</label><input type="number" step="any" name="longitude" class="form-control az-input"></div></div>
                 @elseif($tab==='districts')
-                    <label class="form-label">District Name</label><input name="name" class="form-control az-input mb-3" required maxlength="150">
+                    <label class="form-label">City / District Name</label><input name="name" class="form-control az-input mb-3" required maxlength="150">
+                    <label class="form-label">Division</label><input name="division_name" class="form-control az-input mb-3" required maxlength="150" placeholder="e.g. Dhaka">
+                    <label class="form-label">Service Availability</label><select name="coverage_status" class="form-select az-input mb-3" required><option value="available">Available</option><option value="coming_soon">Coming Soon</option><option value="not_available">Not Available</option></select>
+                    <label class="form-label">Coverage Note (Optional)</label><textarea name="coverage_note" class="form-control az-input mb-3" maxlength="1000" rows="2"></textarea>
                     <label class="form-label">District Code</label><input name="code" class="form-control az-input" maxlength="60">
                 @else
                     <label class="form-label">District (Optional)</label><select name="service_district_id" class="form-select az-input mb-3"><option value="">Select District</option>@foreach($districts as $district)<option value="{{ $district->id }}">{{ $district->name }}{{ !$district->is_active ? ' (Inactive)' : '' }}</option>@endforeach</select>
@@ -192,7 +195,10 @@
                     <div class="row g-2 mb-3"><div class="col-6"><label class="form-label">Port Capacity</label><input type="number" id="azEditCapacity" name="port_capacity" class="form-control az-input" min="1" max="1024" required></div><div class="col-6"><label class="form-label">Used Ports</label><input type="number" id="azEditUsed" name="ports_used" class="form-control az-input" min="0" required></div></div>
                     <div class="row g-2"><div class="col-6"><label class="form-label">Latitude</label><input type="number" step="any" id="azEditLatitude" name="latitude" class="form-control az-input"></div><div class="col-6"><label class="form-label">Longitude</label><input type="number" step="any" id="azEditLongitude" name="longitude" class="form-control az-input"></div></div>
                 @elseif($tab==='districts')
-                    <label class="form-label">District Name</label><input name="name" id="azEditName" class="form-control az-input mb-3" required maxlength="150">
+                    <label class="form-label">City / District Name</label><input name="name" id="azEditName" class="form-control az-input mb-3" required maxlength="150">
+                    <label class="form-label">Division</label><input name="division_name" id="azEditDivisionName" class="form-control az-input mb-3" required maxlength="150">
+                    <label class="form-label">Service Availability</label><select name="coverage_status" id="azEditCoverageStatus" class="form-select az-input mb-3" required><option value="available">Available</option><option value="coming_soon">Coming Soon</option><option value="not_available">Not Available</option></select>
+                    <label class="form-label">Coverage Note (Optional)</label><textarea name="coverage_note" id="azEditCoverageNote" class="form-control az-input mb-3" maxlength="1000" rows="2"></textarea>
                     <label class="form-label">District Code</label><input name="code" id="azEditCode" class="form-control az-input" maxlength="60">
                 @else
                     <label class="form-label">District (Optional)</label><select name="service_district_id" id="azEditDistrictId" class="form-select az-input mb-3"><option value="">Select District</option>@foreach($districts as $district)<option value="{{ $district->id }}">{{ $district->name }}{{ !$district->is_active ? ' (Inactive)' : '' }}</option>@endforeach</select>
@@ -249,6 +255,9 @@ document.addEventListener('DOMContentLoaded',function(){
             editForm.action=editBase.replace('999999999',trigger.dataset.id);
             setValue('azEditName',trigger.dataset.name);
             setValue('azEditCode',trigger.dataset.code);
+            setValue('azEditDivisionName',trigger.dataset.divisionName);
+            setValue('azEditCoverageStatus',trigger.dataset.coverageStatus || 'coming_soon');
+            setValue('azEditCoverageNote',trigger.dataset.coverageNote);
             setValue('azEditManagerName',trigger.dataset.managerName);
             setValue('azEditManagerPhone',trigger.dataset.managerPhone);
             setValue('azEditZoneId',trigger.dataset.zoneId);

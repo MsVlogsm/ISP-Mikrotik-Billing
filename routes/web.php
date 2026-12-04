@@ -12,6 +12,8 @@ use App\Livewire\Admin\AdminVoucherList;
 use App\Livewire\Admin\SystemLogViewer;
 use App\Http\Controllers\CollectionReportController;
 use App\Http\Controllers\BillingFinanceDashboardController;
+use App\Http\Controllers\CoverageController;
+use App\Http\Controllers\CustomerPaymentSubmissionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\CustomerDetailsController;
 use App\Http\Controllers\ImportController;
@@ -103,6 +105,7 @@ Route::domain($baseDomain)->group(function () {
         return app(MainSiteController::class)->index();
     })->name('welcome');
     Route::get('/all-packages', [MainSiteController::class, 'allPackages'])->name('all-packages');
+    Route::get('/coverage', [CoverageController::class, 'index'])->name('coverage.index');
     Route::post('/connection-requests', [MainSiteController::class, 'storeConnectionRequest'])->middleware('throttle:5,1')->name('connection-requests.store');
     Route::get('/lang/{locale}', function ($locale) {
         if (in_array($locale, ['en', 'bn'])) {
@@ -329,6 +332,10 @@ Route::middleware([
 
         // payment routes
         Route::get('/payment-collection', PaymentCollection::class)->name('payment-collection');
+        Route::get('/payment-submissions', [CustomerPaymentSubmissionController::class, 'index'])->name('payment-submissions.index');
+        Route::post('/payment-submissions/{submission}/approve', [CustomerPaymentSubmissionController::class, 'approve'])->name('payment-submissions.approve');
+        Route::post('/payment-submissions/{submission}/reject', [CustomerPaymentSubmissionController::class, 'reject'])->name('payment-submissions.reject');
+        Route::get('/payment-submissions/{submission}/proof', [CustomerPaymentSubmissionController::class, 'proof'])->name('payment-submissions.proof');
         Route::get('/payment-collection-edit', CollectionEdit::class)->name('collection-edit');
         Route::get('/payment-invoice', Invoice::class)->name('payment-invoice');
 

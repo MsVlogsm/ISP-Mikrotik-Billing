@@ -133,7 +133,7 @@ class CompanyAreaZoneController extends Controller
                     )
                     ->select('d.*')
                     ->selectRaw('coalesce(uc.upazilas_count, 0) as upazilas_count'),
-                ['d.name', 'd.code'],
+                ['d.name', 'd.code', 'd.division_name'],
                 'd.name',
                 'd.is_active',
             ],
@@ -199,6 +199,9 @@ class CompanyAreaZoneController extends Controller
             $data = $request->validate([
                 'name' => 'required|string|max:150|unique:service_districts,name',
                 'code' => 'nullable|string|max:60|regex:/^[A-Za-z0-9_-]+$/|unique:service_districts,code',
+                'division_name' => 'required|string|max:150',
+                'coverage_status' => 'required|in:available,coming_soon,not_available',
+                'coverage_note' => 'nullable|string|max:1000',
             ]);
             DB::table('service_districts')->insert($data + ['is_active' => true, 'created_at' => $now, 'updated_at' => $now]);
             $this->syncAddressOption('District', $data['name']);
@@ -261,6 +264,9 @@ class CompanyAreaZoneController extends Controller
             $data = $request->validate([
                 'name' => ['required', 'string', 'max:150', Rule::unique('service_districts', 'name')->ignore($id)],
                 'code' => ['nullable', 'string', 'max:60', 'regex:/^[A-Za-z0-9_-]+$/', Rule::unique('service_districts', 'code')->ignore($id)],
+                'division_name' => 'required|string|max:150',
+                'coverage_status' => 'required|in:available,coming_soon,not_available',
+                'coverage_note' => 'nullable|string|max:1000',
             ]);
             DB::table('service_districts')->where('id', $id)->update($data + ['updated_at' => $now]);
             $this->syncAddressOption('District', $data['name'], $record->name);

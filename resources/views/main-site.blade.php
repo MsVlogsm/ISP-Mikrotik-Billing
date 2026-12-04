@@ -85,6 +85,7 @@
                     <li class="nav-item"><a class="nav-link" href="#features">{{ __('Service') }}</a></li>
                     <li class="nav-item"><a class="nav-link" href="#gallery">{{ __('Gallery') }}</a></li>
                     <li class="nav-item"><a class="nav-link" href="#pricing-table">{{ __('Price') }}</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{{ route('coverage.index') }}">Coverage</a></li>
                     <li class="nav-item"><a class="nav-link" href="#connection-request">{{ __('Connection Request') }}</a></li>
                     <li class="nav-item"><a class="nav-link" href="#team">{{ __('Team') }}</a></li>
                     <li class="nav-item"><a class="nav-link" href="#blog">{{ __('Blog') }}</a></li>

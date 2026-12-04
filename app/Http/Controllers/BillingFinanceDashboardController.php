@@ -57,6 +57,8 @@ class BillingFinanceDashboardController extends Controller
             ->count();
 
         $activeCustomersCount = CustomersInfo::where('status', 'active')->count();
+        $averageRevenuePerUser = $activeCustomersCount > 0 ? $monthlyRent / $activeCustomersCount : 0.0;
+        $collectionEfficiency = $monthlyRent > 0 ? ($collectionMonth / $monthlyRent) * 100 : null;
         $monthRevenue = $collectionMonth + $hotspotMonth;
         $monthCosts = $expenseMonth + $commissionMonth;
         $monthNet = $monthRevenue - $monthCosts;
@@ -127,7 +129,7 @@ class BillingFinanceDashboardController extends Controller
         return view('billing.finance-hub', compact(
             'now', 'currency', 'collectionToday', 'hotspotToday', 'collectionMonth', 'hotspotMonth',
             'collectionYear', 'hotspotYear', 'expenseMonth', 'commissionMonth', 'monthlyRent',
-            'outstandingDue', 'dueCustomersCount', 'activeCustomersCount', 'monthRevenue',
+            'outstandingDue', 'dueCustomersCount', 'activeCustomersCount', 'averageRevenuePerUser', 'collectionEfficiency', 'monthRevenue',
             'monthCosts', 'monthNet', 'netMargin', 'yearRevenue', 'trend', 'trendMax',
             'paymentMethods', 'recentCollections', 'topDueCustomers', 'recentExpenses'
         ));
