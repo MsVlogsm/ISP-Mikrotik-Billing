@@ -360,6 +360,51 @@
                         <div class="title p-0">
                             <h2>{{ __('LATEST WORKS') }}</h2>
                         </div>
+                        @php $galleryItems = $siteData?->gallery_items ?? []; @endphp
+                        @if (count($galleryItems) > 0)
+                            <section class="advanced-feature-showcase mb-5" aria-label="{{ __('Advanced Feature Showcase') }}">
+                                <div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-3">
+                                    <div>
+                                        <span class="badge rounded-pill text-bg-light text-success mb-2">{{ __('Advanced Feature Showcase') }}</span>
+                                        <h3 class="fw-bold text-white mb-1">{{ __('Advanced Feature Showcase') }}</h3>
+                                        <p class="text-white-50 mb-0">Synchronized text/image slideshow with interactive lightbox for desktop and mobile.</p>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <button type="button" class="btn btn-light rounded-circle feature-showcase-prev" aria-label="{{ __('Previous showcase item') }}"><i class="bi bi-arrow-left"></i></button>
+                                        <button type="button" class="btn btn-light rounded-circle feature-showcase-next" aria-label="{{ __('Next showcase item') }}"><i class="bi bi-arrow-right"></i></button>
+                                    </div>
+                                </div>
+                                <div class="swiper feature-showcase-swiper overflow-hidden rounded-4">
+                                    <div class="swiper-wrapper">
+                                        @foreach ($galleryItems as $showcaseIndex => $showcaseItem)
+                                            <div class="swiper-slide h-auto">
+                                                <article class="card border-0 rounded-4 overflow-hidden h-100 shadow-lg">
+                                                    <div class="row g-0 h-100 align-items-stretch">
+                                                        <div class="col-lg-7">
+                                                            <a class="d-block h-100 position-relative" href="#" data-bs-toggle="modal" data-bs-target="#galleryModal" data-bs-image="{{ site_image($showcaseItem['image']) }}" data-bs-caption="{{ $showcaseItem['caption'] ?? '' }}" aria-label="{{ __('Open showcase image') }}">
+                                                                <img src="{{ site_image($showcaseItem['image']) }}" alt="{{ $showcaseItem['caption'] ?? '' }}" class="w-100 h-100" style="min-height: 250px; max-height: 430px; object-fit: cover;">
+                                                                <span class="position-absolute bottom-0 end-0 m-3 badge rounded-pill text-bg-dark px-3 py-2"><i class="bi bi-arrows-fullscreen me-1"></i>{{ __('View Full Image') }}</span>
+                                                            </a>
+                                                        </div>
+                                                        <div class="col-lg-5 d-flex">
+                                                            <div class="card-body p-4 p-xl-5 d-flex flex-column justify-content-center">
+                                                                <span class="small fw-bold text-success text-uppercase mb-2">{{ __('Showcase') }} {{ str_pad((string) ($showcaseIndex + 1), 2, '0', STR_PAD_LEFT) }}</span>
+                                                                <h4 class="card-title fw-bold mb-3">{{ $showcaseItem['caption'] ?? __('Featured Work') }}</h4>
+                                                                <p class="card-text text-muted mb-4">Synchronized text/image slideshow with interactive lightbox for desktop and mobile.</p>
+                                                                <button type="button" class="btn btn-outline-success rounded-pill align-self-start" data-bs-toggle="modal" data-bs-target="#galleryModal" data-bs-image="{{ site_image($showcaseItem['image']) }}" data-bs-caption="{{ $showcaseItem['caption'] ?? '' }}">
+                                                                    {{ __('Explore Image') }} <i class="bi bi-arrow-up-right ms-1"></i>
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </article>
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                    <div class="feature-showcase-pagination swiper-pagination position-relative mt-3"></div>
+                                </div>
+                            </section>
+                        @endif
                         <div x-data="{ filter: 'all' }">
                             <div class="recent-work-mixMenu">
                                 <ul>
