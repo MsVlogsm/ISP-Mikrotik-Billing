@@ -330,7 +330,8 @@
                                 </div>
                             </div>
 
-                            <h5 class="form-section-title text-primary fw-bold mt-5"><i class="bi bi-search me-2"></i>{{ __('Search Engine Optimization (SEO)') }}</h5>
+                            <h5 class="form-section-title text-primary fw-bold mt-5"><i class="bi bi-search me-2"></i>{{ __('Centralized SEO Hub') }}</h5>
+                            <p class="text-muted small mb-3">Manage Meta Titles, Descriptions, and OpenGraph tags directly from the admin dashboard.</p>
                             <div class="row g-3">
                                 <div class="col-md-6">
                                     <label class="form-label fw-semibold">{{ __('Meta Author') }}</label>
