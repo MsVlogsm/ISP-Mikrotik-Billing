@@ -634,10 +634,10 @@
                 @endphp
 
                 @if ($packages->isNotEmpty())
-                    <div class="pricing-category-manager mb-4" aria-label="{{ __('Multi-category plan manager') }}">
+                    <div class="pricing-category-manager mb-4" aria-label="{{ __('Pricing Carousel Ecosystem') }}">
                         <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
                             <div>
-                                <h3 class="h5 fw-bold mb-1">{{ __('Multi-category plan manager') }}</h3>
+                                <h3 class="h5 fw-bold mb-1">{{ __('Pricing Carousel Ecosystem') }}</h3>
                                 <p class="small text-muted mb-0">Multi-category plan manager (Regular, SME, Business) with tabbed navigation and feature checklists.</p>
                             </div>
                         </div>
