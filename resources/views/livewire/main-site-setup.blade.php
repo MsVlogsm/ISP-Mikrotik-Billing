@@ -345,6 +345,19 @@
                                     <label class="form-label fw-semibold">{{ __('Meta Description') }}</label>
                                     <textarea class="form-control rounded-3" rows="3" placeholder="{{ __('Write a short summary description for search indexes...') }}" wire:model="data.site_description"></textarea>
                                 </div>
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold">{{ __('OpenGraph Title') }}</label>
+                                    <input type="text" class="form-control rounded-3" wire:model="data.site_og_title" maxlength="255" placeholder="{{ __('Title used when this page is shared on social platforms') }}">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold">{{ __('OpenGraph Image URL') }}</label>
+                                    <input type="url" class="form-control rounded-3" wire:model="data.site_og_image" maxlength="2048" placeholder="https://example.com/social-preview.jpg">
+                                    @error('data.site_og_image') <span class="text-danger small">{{ $message }}</span> @enderror
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label fw-semibold">{{ __('OpenGraph Description') }}</label>
+                                    <textarea class="form-control rounded-3" rows="3" wire:model="data.site_og_description" maxlength="1000" placeholder="{{ __('Description used when this page is shared on social platforms') }}"></textarea>
+                                </div>
                             </div>
                         </div>
 
