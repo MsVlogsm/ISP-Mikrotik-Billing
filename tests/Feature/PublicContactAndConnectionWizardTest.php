@@ -137,6 +137,9 @@ class PublicContactAndConnectionWizardTest extends TestCase
 
     public function test_contact_inquiry_crm_requires_support_access(): void
     {
-        $this->get('/support-center/contact-inquiries')->assertRedirect('/login');
+        $response = $this->get('/support-center/contact-inquiries');
+
+        $response->assertStatus(302);
+        $this->assertStringContainsString('/login', $response->headers->get('Location'));
     }
 }
