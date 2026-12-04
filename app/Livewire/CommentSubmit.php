@@ -23,6 +23,8 @@ class CommentSubmit extends Component
 
     public $captcha;
 
+    public int $step = 1;
+
     public function mount()
     {
         $this->generateCaptcha();
@@ -35,6 +37,23 @@ class CommentSubmit extends Component
         $this->captcha = '';
     }
 
+    public function nextStep(): void
+    {
+        $this->validate([
+            'name' => 'required|string|max:255',
+            'mobile' => 'required_if:email,null|string|max:20|min:5',
+            'email' => 'required_if:mobile,null|email|max:255',
+        ]);
+
+        $this->step = 2;
+    }
+
+    public function previousStep(): void
+    {
+        $this->step = 1;
+        $this->resetValidation();
+    }
+
     public function render()
     {
         return view('livewire.comment-submit')->layout('layouts.app');
@@ -42,6 +61,7 @@ class CommentSubmit extends Component
 
     public function submitComment()
     {
+        abort_unless($this->step === 2, 403);
         $this->validate([
             'name' => 'required|string|max:255',
             'mobile' => 'required_if:email,null|string|max:20|min:5',
