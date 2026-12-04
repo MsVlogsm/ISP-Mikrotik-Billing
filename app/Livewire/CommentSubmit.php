@@ -41,8 +41,8 @@ class CommentSubmit extends Component
     {
         $this->validate([
             'name' => 'required|string|max:255',
-            'mobile' => 'required_if:email,null|string|max:20|min:5',
-            'email' => 'required_if:mobile,null|email|max:255',
+            'mobile' => ['nullable', 'required_without:email', 'string', 'max:20', 'min:5'],
+            'email' => ['nullable', 'required_without:mobile', 'email', 'max:255'],
         ]);
 
         $this->step = 2;
@@ -64,8 +64,8 @@ class CommentSubmit extends Component
         abort_unless($this->step === 2, 403);
         $this->validate([
             'name' => 'required|string|max:255',
-            'mobile' => 'required_if:email,null|string|max:20|min:5',
-            'email' => 'required_if:mobile,null|email|max:255',
+            'mobile' => ['nullable', 'required_without:email', 'string', 'max:20', 'min:5'],
+            'email' => ['nullable', 'required_without:mobile', 'email', 'max:255'],
             'comment' => 'required|string',
             'captcha' => ['required', 'integer', function ($attribute, $value, $fail) {
                 if (intval($value) !== ($this->num1 + $this->num2)) {
@@ -85,6 +85,7 @@ class CommentSubmit extends Component
 
         // Reset the form fields
         $this->reset();
+        $this->step = 1;
 
         // Regenerate captcha
         $this->generateCaptcha();
