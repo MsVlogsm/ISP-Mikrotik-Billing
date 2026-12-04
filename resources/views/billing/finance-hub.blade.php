@@ -145,7 +145,7 @@
         </div>
 
         <div class="finance-section-head">
-            <div><h3>ARPU &amp; ARPU Efficiency</h3><p>Recurring revenue per active customer and a transparent month-to-date collection ratio.</p></div>
+            <div><h3>ARPU &amp; ARPU Efficiency</h3><p>Deep financial metrics on Average Revenue Per User and collection efficiency.</p></div>
         </div>
         <div class="row g-3 mb-3">
             <div class="col-12 col-lg-6"><div class="finance-stat">

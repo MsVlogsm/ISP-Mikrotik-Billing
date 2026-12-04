@@ -3,7 +3,7 @@
         <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-gray-900">
             <p class="text-xs font-semibold uppercase tracking-wider text-primary-600">Customer payment review</p>
             <h2 class="mt-1 text-xl font-bold text-gray-950 dark:text-white">Manual Payment Submission</h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Submit a cash or bank deposit for verification. Pending submissions do not change your balance or create a paid receipt.</p>
+            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Submit cash/bank deposit slips for manual verification by the admin team. Pending submissions do not change your balance or create a paid receipt.</p>
             @if($this->customer)<div class="mt-3 text-sm text-gray-500">Customer: <strong class="text-gray-900 dark:text-white">{{ $this->customer->customer_unique_id }}</strong></div>@endif
         </div>
         @if(!$this->customer)
