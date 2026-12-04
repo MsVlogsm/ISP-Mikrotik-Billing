@@ -145,6 +145,22 @@
         </div>
 
         <div class="finance-section-head">
+            <div><h3>ARPU &amp; ARPU Efficiency</h3><p>Deep financial metrics on Average Revenue Per User and collection efficiency.</p></div>
+        </div>
+        <div class="row g-3 mb-3">
+            <div class="col-12 col-lg-6"><div class="finance-stat">
+                <div class="finance-stat-top"><span class="finance-stat-label">Average Revenue Per User (ARPU)</span><span class="finance-stat-icon finance-icon-violet"><i class="bi bi-person-lines-fill"></i></span></div>
+                <div class="finance-stat-value">{{ $formatMoney($averageRevenuePerUser) }}</div>
+                <div class="finance-stat-note">Current active monthly recurring rent ÷ {{ number_format($activeCustomersCount) }} active customers</div>
+            </div></div>
+            <div class="col-12 col-lg-6"><div class="finance-stat">
+                <div class="finance-stat-top"><span class="finance-stat-label">Collection Efficiency · Proxy</span><span class="finance-stat-icon finance-icon-teal"><i class="bi bi-percent"></i></span></div>
+                <div class="finance-stat-value">{{ $collectionEfficiency === null ? '—' : number_format($collectionEfficiency, 1).'%' }}</div>
+                <div class="finance-stat-note">Posted collections this month ÷ current active monthly recurring rent. Receipts may include arrears or advance payments; this is not a historical invoice-cohort rate.</div>
+            </div></div>
+        </div>
+
+        <div class="finance-section-head">
             <div><h3>Financial performance</h3><p>Six-month trend from recorded collections, hotspot sales, expenses and commissions.</p></div>
             <a class="finance-link" href="{{ route('admin.profit-summary') }}">Full Profit &amp; Loss <i class="bi bi-arrow-up-right ms-1"></i></a>
         </div>
@@ -244,6 +260,7 @@
         </div>
         <div class="row g-3 mb-3">
             <div class="col-6 col-xl-3"><a class="finance-shortcut" href="{{ route('payment-collection') }}"><span class="finance-shortcut-icon"><i class="bi bi-cash-coin"></i></span><span><strong>Payment Collection</strong><small>Record a customer payment</small></span></a></div>
+            <div class="col-6 col-xl-3"><a class="finance-shortcut" href="{{ route('payment-submissions.index') }}"><span class="finance-shortcut-icon"><i class="bi bi-receipt-cutoff"></i></span><span><strong>Manual Payment Submission</strong><small>Verify customer deposit slips</small></span></a></div>
             <div class="col-6 col-xl-3"><a class="finance-shortcut" href="{{ route('ledger-summary') }}"><span class="finance-shortcut-icon"><i class="bi bi-journal-text"></i></span><span><strong>Ledger Summary</strong><small>Review credits and debits</small></span></a></div>
             <div class="col-6 col-xl-3"><a class="finance-shortcut" href="{{ route('admin.expenses') }}"><span class="finance-shortcut-icon"><i class="bi bi-receipt-cutoff"></i></span><span><strong>Expenses</strong><small>Review operating costs</small></span></a></div>
             <div class="col-6 col-xl-3"><a class="finance-shortcut" href="{{ route('extra-charges') }}"><span class="finance-shortcut-icon"><i class="bi bi-plus-circle"></i></span><span><strong>Extra Charges</strong><small>Customer billing additions</small></span></a></div>

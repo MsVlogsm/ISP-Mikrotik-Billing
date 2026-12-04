@@ -35,6 +35,7 @@ class PermissionSeeder extends Seeder
             'customer-official-info',
             'password-reset',
             'payment-collection',
+            'payment-submissions',
             'payment-edit',
             'payment-delete',
             'payment-history',

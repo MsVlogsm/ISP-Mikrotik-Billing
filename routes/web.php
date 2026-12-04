@@ -12,6 +12,8 @@ use App\Livewire\Admin\AdminVoucherList;
 use App\Livewire\Admin\SystemLogViewer;
 use App\Http\Controllers\CollectionReportController;
 use App\Http\Controllers\BillingFinanceDashboardController;
+use App\Http\Controllers\CoverageController;
+use App\Http\Controllers\CustomerPaymentSubmissionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\CustomerDetailsController;
 use App\Http\Controllers\ImportController;
@@ -103,6 +105,8 @@ Route::domain($baseDomain)->group(function () {
         return app(MainSiteController::class)->index();
     })->name('welcome');
     Route::get('/all-packages', [MainSiteController::class, 'allPackages'])->name('all-packages');
+    Route::get('/coverage', [CoverageController::class, 'index'])->name('coverage.index');
+    Route::post('/connection-requests', [MainSiteController::class, 'storeConnectionRequest'])->middleware('throttle:5,1')->name('connection-requests.store');
     Route::get('/lang/{locale}', function ($locale) {
         if (in_array($locale, ['en', 'bn'])) {
             session()->put('main_site_locale', $locale);
@@ -328,6 +332,10 @@ Route::middleware([
 
         // payment routes
         Route::get('/payment-collection', PaymentCollection::class)->name('payment-collection');
+        Route::get('/payment-submissions', [CustomerPaymentSubmissionController::class, 'index'])->name('payment-submissions.index');
+        Route::post('/payment-submissions/{submission}/approve', [CustomerPaymentSubmissionController::class, 'approve'])->name('payment-submissions.approve');
+        Route::post('/payment-submissions/{submission}/reject', [CustomerPaymentSubmissionController::class, 'reject'])->name('payment-submissions.reject');
+        Route::get('/payment-submissions/{submission}/proof', [CustomerPaymentSubmissionController::class, 'proof'])->name('payment-submissions.proof');
         Route::get('/payment-collection-edit', CollectionEdit::class)->name('collection-edit');
         Route::get('/payment-invoice', Invoice::class)->name('payment-invoice');
 
@@ -1347,6 +1355,8 @@ Route::middleware([
         Route::get('/support-center/sales-queries/create', [SupportCenterController::class, 'createSalesQuery'])->name('support-center.sales-create');
         Route::post('/support-center/sales-queries', [SupportCenterController::class, 'storeSalesQuery'])->name('support-center.sales-store');
         Route::put('/support-center/sales-queries/{query}', [SupportCenterController::class, 'updateSalesQuery'])->name('support-center.sales-update');
+        Route::get('/support-center/contact-inquiries', [SupportCenterController::class, 'contactInquiries'])->name('support-center.contact-inquiries');
+        Route::put('/support-center/contact-inquiries/{inquiry}', [SupportCenterController::class, 'updateContactInquiry'])->name('support-center.contact-inquiries.update');
         Route::get('/support-center/kyc', [SupportCenterController::class, 'kyc'])->name('support-center.kyc');
         Route::put('/support-center/kyc/{kyc}', [SupportCenterController::class, 'updateKyc'])->name('support-center.kyc-update');
         Route::get('/support-center/templates', [SupportCenterController::class, 'templates'])->name('support-center.templates');

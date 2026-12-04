@@ -148,6 +148,9 @@ class EnforceModulePermissions
             return ['view-tickets', 'manage-tickets'];
         }
 
+        if ($path === 'payment-submissions' || str_starts_with($path, 'payment-submissions/')) {
+            return 'payment-submissions';
+        }
         if ($path === 'payment-collection') {
             return 'payment-collection';
         }
