@@ -321,6 +321,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let blogSwiper = null;
     let reviewsSwiper = null;
     let testimonialSwiper = null;
+    let featureShowcaseSwiper = null;
     let lastIsMobile = window.innerWidth < 992;
     
     const initSwipers = () => {
@@ -481,6 +482,32 @@ document.addEventListener('DOMContentLoaded', () => {
                 config.spaceBetween = 30;
             }
             testimonialSwiper = new Swiper('.testimonial-swiper', config);
+        }
+        // 5. Advanced Feature Showcase
+        const featureShowcaseElement = document.querySelector('.feature-showcase-swiper');
+        if (featureShowcaseElement) {
+            if (featureShowcaseSwiper) featureShowcaseSwiper.destroy(true, true);
+
+            featureShowcaseSwiper = new Swiper(featureShowcaseElement, {
+                modules: [Navigation, Pagination, Autoplay],
+                slidesPerView: 1,
+                spaceBetween: 24,
+                speed: 650,
+                loop: featureShowcaseElement.querySelectorAll('.swiper-slide').length > 1,
+                autoplay: {
+                    delay: 5500,
+                    disableOnInteraction: false,
+                    pauseOnMouseEnter: true,
+                },
+                pagination: {
+                    el: '#gallery .feature-showcase-pagination',
+                    clickable: true,
+                },
+                navigation: {
+                    nextEl: '#gallery .feature-showcase-next',
+                    prevEl: '#gallery .feature-showcase-prev',
+                },
+            });
         }
     };
     
