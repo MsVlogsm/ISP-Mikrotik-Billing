@@ -748,6 +748,18 @@ class CustomerList extends Component
                 return;
             }
 
+            $prepaidExpiryReached = $bill->billing_type === 'prepaid'
+                && $bill->auto_disable_date
+                && Carbon::parse($bill->auto_disable_date)->startOfDay()->lte(today());
+            $extraGraceActive = $bill->extra_date
+                && Carbon::parse($bill->extra_date)->gt(now());
+
+            if ($prepaidExpiryReached && ! $extraGraceActive) {
+                flash()->addError('This prepaid customer has expired. Record a payment or apply Extra Grace before enabling.');
+                $this->dispatch('customer-action-done');
+                return;
+            }
+
             // Keep database activation atomic. Router/network operations are
             // intentionally performed only after the database commit.
             \DB::transaction(function () use ($unique_id, $bill, $customer) {
@@ -780,7 +792,7 @@ class CustomerList extends Component
                 $customer->status = 'active';
                 $customer->save();
 
-                if ($bill->auto_disable_date) {
+                if ($bill->billing_type !== 'prepaid' && $bill->auto_disable_date) {
                     $autoDisableDate = Carbon::parse($bill->auto_disable_date)->startOfDay();
                     $autoDisableMonth = $bill->auto_disable_month;
                     $disableDate = $autoDisableDate->copy()->addMonths($autoDisableMonth);
