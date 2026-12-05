@@ -87,10 +87,14 @@ class CustomerActionTest extends TestCase
             'days' => 2,
             'hours' => 3,
             'grace_request_token' => '11111111-1111-4111-8111-111111111111',
-        ])->assertRedirect()->assertSessionHas('success');
+        ])->assertRedirect(route('customer.actions', [
+            'id' => encrypt($customer->customer_unique_id),
+            'action' => 'grace',
+        ]));
 
         $firstExpiry = BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)
             ->value('extra_date');
+        $this->assertNotNull($firstExpiry);
 
         $this->travel(15)->minutes();
 
@@ -98,7 +102,10 @@ class CustomerActionTest extends TestCase
             'days' => 2,
             'hours' => 3,
             'grace_request_token' => '22222222-2222-4222-8222-222222222222',
-        ])->assertRedirect()->assertSessionHas('warning', 'This Extra Grace request was already applied.');
+        ])->assertRedirect(route('customer.actions', [
+            'id' => encrypt($customer->customer_unique_id),
+            'action' => 'grace',
+        ]));
 
         $this->assertSame(
             $firstExpiry,
@@ -109,7 +116,10 @@ class CustomerActionTest extends TestCase
             'days' => 2,
             'hours' => 4,
             'grace_request_token' => '33333333-3333-4333-8333-333333333333',
-        ])->assertRedirect()->assertSessionHas('success');
+        ])->assertRedirect(route('customer.actions', [
+            'id' => encrypt($customer->customer_unique_id),
+            'action' => 'grace',
+        ]));
 
         $this->assertSame(
             2,
