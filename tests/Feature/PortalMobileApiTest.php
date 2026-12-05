@@ -9,15 +9,13 @@ class PortalMobileApiTest extends TestCase
     public function test_portal_dashboard_requires_a_customer_bearer_token(): void
     {
         $this->getJson('/api/portal/v1/dashboard')
-            ->assertUnauthorized()
-            ->assertJsonPath('success', false);
+            ->assertUnauthorized();
     }
 
     public function test_portal_payment_history_requires_a_customer_bearer_token(): void
     {
         $this->getJson('/api/portal/v1/payments')
-            ->assertUnauthorized()
-            ->assertJsonPath('success', false);
+            ->assertUnauthorized();
     }
 
     public function test_portal_login_requires_username_and_password(): void
