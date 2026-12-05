@@ -367,13 +367,20 @@ class CustomerActionsController extends Controller
             });
             if ($request->boolean('send_sms')) $this->sendSms($customer,'Monthly recharge completed for '.$data['months'].' month(s).');
         } elseif ($action==='grace') {
-            $data=$request->validate(['days'=>['required','integer','min:0','max:90'],'hours'=>['required','integer','min:0','max:23'],'note'=>['nullable','string','max:1000']]);
+            $data=$request->validate(['days'=>['required','integer','min:0','max:90'],'hours'=>['required','integer','min:0','max:23'],'note'=>['nullable','string','max:1000'],'grace_request_token'=>['required','uuid']]);
             abort_if((int)$data['days']===0 && (int)$data['hours']===0,422,'Grace duration must be greater than zero.');
             $ppp = $customer->pppUser;
             $shouldEnable = false;
 
-            DB::transaction(function () use ($uid, $data, $ppp, &$shouldEnable) {
+            $graceApplied = DB::transaction(function () use ($uid, $data, $ppp, &$shouldEnable) {
                 $bill = BillingInfo::where('customer_bill_unique_id', $uid)->lockForUpdate()->firstOrFail();
+
+                if (DB::table('activity_log')
+                    ->where('description', 'Customer extra grace applied')
+                    ->where('properties->grace_request_token', $data['grace_request_token'])
+                    ->exists()) {
+                    return false;
+                }
                 $base = $bill->extra_date ? Carbon::parse($bill->extra_date) : now();
                 if ($base->lt(now())) {
                     $base = now();
@@ -417,7 +424,19 @@ class CustomerActionsController extends Controller
 
                     $shouldEnable = true;
                 }
+
+                activity()->causedBy(auth()->user())->withProperties([
+                    'customer_unique_id' => $uid,
+                    'note' => $data['note'] ?? null,
+                    'grace_request_token' => $data['grace_request_token'],
+                ])->log('Customer extra grace applied');
+
+                return true;
             });
+
+            if (! $graceApplied) {
+                return redirect($back)->with('warning', 'This Extra Grace request was already applied.');
+            }
 
             $routerSyncPending = false;
             if ($shouldEnable && $ppp && filled($ppp->router_name) && filled($ppp->username)) {
@@ -461,7 +480,6 @@ class CustomerActionsController extends Controller
                 }
             }
 
-            activity()->causedBy(auth()->user())->withProperties(['customer_unique_id'=>$uid,'note'=>$data['note']??null])->log('Customer extra grace applied');
         } elseif ($action==='sms') {
             $data=$request->validate(['template_id'=>['nullable','integer','exists:sms_templates,id'],'message'=>['nullable','string','max:1000','required_without:template_id']]);
             $message=trim((string)($data['message']??''));
