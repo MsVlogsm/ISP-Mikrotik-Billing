@@ -375,10 +375,20 @@ class CustomerActionsController extends Controller
             $graceApplied = DB::transaction(function () use ($uid, $data, $ppp, &$shouldEnable) {
                 $bill = BillingInfo::where('customer_bill_unique_id', $uid)->lockForUpdate()->firstOrFail();
 
-                if (DB::table('activity_log')
+                $duplicateGraceToday = DB::table('activity_log')
+                    ->where('description', 'Customer extra grace applied')
+                    ->where('properties->customer_unique_id', $uid)
+                    ->where('properties->grace_days', (int) $data['days'])
+                    ->where('properties->grace_hours', (int) $data['hours'])
+                    ->whereDate('created_at', now()->toDateString())
+                    ->exists();
+
+                $duplicateRequest = DB::table('activity_log')
                     ->where('description', 'Customer extra grace applied')
                     ->where('properties->grace_request_token', $data['grace_request_token'])
-                    ->exists()) {
+                    ->exists();
+
+                if ($duplicateGraceToday || $duplicateRequest) {
                     return false;
                 }
                 $base = $bill->extra_date ? Carbon::parse($bill->extra_date) : now();
@@ -428,6 +438,8 @@ class CustomerActionsController extends Controller
                 activity()->causedBy(auth()->user())->withProperties([
                     'customer_unique_id' => $uid,
                     'note' => $data['note'] ?? null,
+                    'grace_days' => (int) $data['days'],
+                    'grace_hours' => (int) $data['hours'],
                     'grace_request_token' => $data['grace_request_token'],
                 ])->log('Customer extra grace applied');
 
