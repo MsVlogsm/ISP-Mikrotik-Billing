@@ -120,6 +120,53 @@ class CustomerActionTest extends TestCase
         );
     }
 
+    public function test_extra_grace_blocks_same_day_legacy_activity_with_unknown_duration(): void
+    {
+        $this->travelTo(now()->startOfDay()->addHours(10));
+
+        $customer = CustomersInfo::create([
+            'customer_unique_id' => 'ACTION-GRACE-LEGACY',
+            'customer_name' => 'Extra Grace Legacy Activity Test',
+            'status' => 'active',
+        ]);
+
+        BillingInfo::create([
+            'customer_bill_unique_id' => $customer->customer_unique_id,
+            'billing_type' => 'postpaid',
+            'monthly_rent' => 500,
+            'total_amount' => 500,
+            'due_amount' => 500,
+            'paid_amount' => 0,
+        ]);
+
+        activity()->causedBy(auth()->user())->withProperties([
+            'customer_unique_id' => $customer->customer_unique_id,
+            'note' => 'Legacy activity without saved duration',
+        ])->log('Customer extra grace applied');
+
+        $this->post(route('customer.actions.handle', [
+            'id' => encrypt($customer->customer_unique_id),
+            'action' => 'grace',
+        ]), [
+            'days' => 2,
+            'hours' => 3,
+            'grace_request_token' => '44444444-4444-4444-8444-444444444444',
+        ])->assertRedirect()->assertSessionHas('warning', 'This Extra Grace request was already applied.');
+
+        $this->assertDatabaseHas('billing_infos', [
+            'customer_bill_unique_id' => $customer->customer_unique_id,
+            'extra_date' => null,
+        ]);
+
+        $this->assertSame(
+            1,
+            DB::table('activity_log')
+                ->where('description', 'Customer extra grace applied')
+                ->where('properties->customer_unique_id', $customer->customer_unique_id)
+                ->count()
+        );
+    }
+
     public function test_cash_credit_action_page_renders_for_an_authorized_customer(): void
     {
         $customer = CustomersInfo::create([
