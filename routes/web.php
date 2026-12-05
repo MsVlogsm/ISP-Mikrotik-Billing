@@ -166,6 +166,7 @@ Route::middleware([
         Route::redirect('/', '/dashboard');
 
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+        Route::get('/dashboard/live-telemetry', [DashboardController::class, 'liveTelemetry'])->name('dashboard.live-telemetry');
         Route::get('/dashboard-index', [DashboardController::class, 'index'])->name('dashboard.index');
         Route::get('/roles', ManageRole::class)->name('roles.index');
         Route::get('/users', ManageUser::class)->name('users.index');
