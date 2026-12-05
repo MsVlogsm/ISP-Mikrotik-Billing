@@ -59,6 +59,64 @@ class CustomerActionTest extends TestCase
         return [$customer, $ppp];
     }
 
+    public function test_extra_grace_blocks_same_duration_twice_on_the_same_day(): void
+    {
+        $this->travelTo(now()->startOfDay()->addHours(10));
+
+        $customer = CustomersInfo::create([
+            'customer_unique_id' => 'ACTION-GRACE-DUPLICATE',
+            'customer_name' => 'Extra Grace Duplicate Test',
+            'status' => 'active',
+        ]);
+
+        BillingInfo::create([
+            'customer_bill_unique_id' => $customer->customer_unique_id,
+            'billing_type' => 'postpaid',
+            'monthly_rent' => 500,
+            'total_amount' => 500,
+            'due_amount' => 500,
+            'paid_amount' => 0,
+        ]);
+
+        $route = route('customer.actions.handle', [
+            'id' => encrypt($customer->customer_unique_id),
+            'action' => 'grace',
+        ]);
+
+        $this->post($route, [
+            'days' => 2,
+            'hours' => 3,
+            'grace_request_token' => '11111111-1111-4111-8111-111111111111',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $firstExpiry = BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)
+            ->value('extra_date');
+
+        $this->travel(15)->minutes();
+
+        $this->post($route, [
+            'days' => 2,
+            'hours' => 3,
+            'grace_request_token' => '22222222-2222-4222-8222-222222222222',
+        ])->assertRedirect()->assertSessionHas('warning', 'This Extra Grace request was already applied.');
+
+        $this->assertSame(
+            $firstExpiry,
+            BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)->value('extra_date')
+        );
+
+        $this->post($route, [
+            'days' => 2,
+            'hours' => 4,
+            'grace_request_token' => '33333333-3333-4333-8333-333333333333',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $this->assertDatabaseCount('activity_log', 2);
+        $this->assertDatabaseHas('activity_log', [
+            'description' => 'Customer extra grace applied',
+        ]);
+    }
+
     public function test_cash_credit_action_page_renders_for_an_authorized_customer(): void
     {
         $customer = CustomersInfo::create([
