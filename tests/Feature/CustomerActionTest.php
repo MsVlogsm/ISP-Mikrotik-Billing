@@ -87,7 +87,7 @@ class CustomerActionTest extends TestCase
             'days' => 2,
             'hours' => 3,
             'grace_request_token' => '11111111-1111-4111-8111-111111111111',
-        ])->assertRedirect();
+        ])->assertRedirect()->assertSessionHasNoErrors();
 
         $firstExpiry = BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)
             ->value('extra_date');
@@ -99,7 +99,7 @@ class CustomerActionTest extends TestCase
             'days' => 2,
             'hours' => 3,
             'grace_request_token' => '22222222-2222-4222-8222-222222222222',
-        ])->assertRedirect();
+        ])->assertRedirect()->assertSessionHasNoErrors();
 
         $this->assertSame(
             $firstExpiry,
@@ -110,7 +110,7 @@ class CustomerActionTest extends TestCase
             'days' => 2,
             'hours' => 4,
             'grace_request_token' => '33333333-3333-4333-8333-333333333333',
-        ])->assertRedirect();
+        ])->assertRedirect()->assertSessionHasNoErrors();
 
         $this->assertSame(
             2,
@@ -152,7 +152,7 @@ class CustomerActionTest extends TestCase
             'days' => 2,
             'hours' => 3,
             'grace_request_token' => '44444444-4444-4444-8444-444444444444',
-        ])->assertRedirect();
+        ])->assertRedirect()->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('billing_infos', [
             'customer_bill_unique_id' => $customer->customer_unique_id,
