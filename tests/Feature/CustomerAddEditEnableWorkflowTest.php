@@ -441,6 +441,7 @@ class CustomerAddEditEnableWorkflowTest extends TestCase
             'status' => 'pending',
         ]);
     }
+
     public function test_livewire_enable_keeps_expired_prepaid_expiry_when_extra_grace_is_active(): void
     {
         $customer = $this->createCustomer('LIVEWIRE-PREPAID-GRACE-ENABLE', 'disable');
@@ -492,5 +493,4 @@ class CustomerAddEditEnableWorkflowTest extends TestCase
             (string) BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)->value('auto_disable_date')
         );
     }
-
 }
