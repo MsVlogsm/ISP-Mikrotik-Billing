@@ -402,6 +402,10 @@ class ScheduledTasksController extends Controller
                 $billing = $customer->billing;
                 $pppUser = $customer->pppUser;
 
+                if ($billing->extra_date && Carbon::parse($billing->extra_date, $tz)->gt(Carbon::now($tz))) {
+                    return;
+                }
+
                 $monthlyRent = $billing->monthly_rent;
                 $additionalCharge = $billing->additional_charge;
                 $vat = $billing->vat;
@@ -491,6 +495,11 @@ class ScheduledTasksController extends Controller
                         return;
                     }
 
+                    if ($latestCustomer->billing->extra_date
+                        && Carbon::parse($latestCustomer->billing->extra_date, $tz)->gt(Carbon::now($tz))) {
+                        return;
+                    }
+
                     if ($latestCustomer->billing->billing_type === 'prepaid') {
                         $latestExpiry = $latestCustomer->billing->auto_disable_date;
                         if (! $latestExpiry && $latestCustomer->connection_date) {
@@ -535,16 +544,46 @@ class ScheduledTasksController extends Controller
                                 true
                             );
 
-                            // A prepaid renewal may complete during the router call.
-                            // Restore Enable instead of committing a stale Disable locally.
-                            $latestAfterRouterWrite = CustomersInfo::with('billing')
-                                ->whereKey($customer->getKey())
-                                ->first();
-                            if ($latestAfterRouterWrite
-                                && $latestAfterRouterWrite->status === 'active'
-                                && $latestAfterRouterWrite->billing?->billing_type === 'prepaid'
-                                && $latestAfterRouterWrite->billing->auto_disable_date
-                                && Carbon::parse($latestAfterRouterWrite->billing->auto_disable_date, $tz)->startOfDay()->gt($today)) {
+                            // Grace or prepaid renewal may complete while the router write is in flight.
+                            $latestAfterRouterWrite = null;
+                            $restoreEnable = false;
+                            $disableCommitted = false;
+
+                            DB::transaction(function () use ($customer, $today, $tz, &$latestAfterRouterWrite, &$restoreEnable, &$disableCommitted) {
+                                $latestAfterRouterWrite = CustomersInfo::with('billing')
+                                    ->whereKey($customer->getKey())
+                                    ->lockForUpdate()
+                                    ->first();
+
+                                if (! $latestAfterRouterWrite
+                                    || $latestAfterRouterWrite->status !== 'active'
+                                    || ! $latestAfterRouterWrite->billing) {
+                                    return;
+                                }
+
+                                $graceStillActive = $latestAfterRouterWrite->billing->extra_date
+                                    && Carbon::parse($latestAfterRouterWrite->billing->extra_date, $tz)->gt(Carbon::now($tz));
+                                $prepaidRenewed = $latestAfterRouterWrite->billing->billing_type === 'prepaid'
+                                    && $latestAfterRouterWrite->billing->auto_disable_date
+                                    && Carbon::parse($latestAfterRouterWrite->billing->auto_disable_date, $tz)->startOfDay()->gt($today);
+
+                                if ($graceStillActive || $prepaidRenewed) {
+                                    $restoreEnable = true;
+                                    return;
+                                }
+
+                                $latestAfterRouterWrite->status = 'disable';
+                                $latestAfterRouterWrite->disable_count = (int) $latestAfterRouterWrite->disable_count + 1;
+                                $latestAfterRouterWrite->save();
+
+                                if ($latestAfterRouterWrite->ppp_user_id) {
+                                    PPPSecrets::where('id', $latestAfterRouterWrite->ppp_user_id)->update(['status' => 'disable']);
+                                }
+
+                                $disableCommitted = true;
+                            });
+
+                            if ($restoreEnable) {
                                 try {
                                     app(MikrotikController::class)->enablePPPSecret(
                                         $customer->customer_unique_id,
@@ -561,13 +600,20 @@ class ScheduledTasksController extends Controller
                                     }
                                     PPPSecrets::where('id', $customer->ppp_user_id)->update(['status' => 'active']);
                                 } catch (\Throwable $restoreError) {
-                                    app(\App\Services\MikrotikPendingActionQueue::class)->queue(
-                                        $customer->customer_unique_id,
-                                        $router->router_name,
-                                        $pppUser->username,
-                                        'enable'
-                                    );
-                                    \Log::warning('Renewed prepaid customer was re-enabled after a concurrent auto-disable.', [
+                                    try {
+                                        app(\App\Services\MikrotikPendingActionQueue::class)->queue(
+                                            $customer->customer_unique_id,
+                                            $router->router_name,
+                                            $pppUser->username,
+                                            'enable'
+                                        );
+                                    } catch (\Throwable $queueError) {
+                                        \Log::critical('Could not queue customer re-enable after concurrent grace or prepaid renewal.', [
+                                            'customer_unique_id' => $customer->customer_unique_id,
+                                            'error' => $queueError->getMessage(),
+                                        ]);
+                                    }
+                                    \Log::warning('Customer was re-enabled after a concurrent grace extension or prepaid renewal.', [
                                         'customer_unique_id' => $customer->customer_unique_id,
                                         'error' => $restoreError->getMessage(),
                                     ]);
@@ -575,23 +621,17 @@ class ScheduledTasksController extends Controller
                                 return;
                             }
 
+                            if (! $disableCommitted || ! $latestAfterRouterWrite) {
+                                return;
+                            }
+
+                            $customer = $latestAfterRouterWrite;
                             if ($disableStatus === 'fallback') {
                                 $fallbackIDs[] = $customer->customer_unique_id.' ('.$pppUser->username.')';
                             }
 
-                            // If we reached here, it's successful
+                            // If we reached here, the disable state was committed atomically.
                             $successfulID = $customer->customer_unique_id.' ('.$pppUser->username.')'.($disableStatus === 'hard' ? ' [hard disabled]' : '');
-                            $customer->update([
-                                'status' => 'disable',
-                                'disable_count' => $customer->disable_count + 1,
-                            ]);
-
-                            if ($customer->ppp_user_id) {
-                                PPPSecrets::where('id', $customer->ppp_user_id)->update([
-                                    'status' => 'disable',
-                                ]);
-                            }
-
                             if ($template) {
                                 if ($template->is_active) {
                                     $message = str_replace(
