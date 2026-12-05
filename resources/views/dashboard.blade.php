@@ -35,7 +35,7 @@ $expiring=\App\Models\BillingInfo::join('customers_infos','billing_infos.custome
 <div class="dashboard-priority-metrics" aria-label="Priority customer status summary">
 <a class="dashboard-card tone-blue" href="{{ route('broadband-customers') }}"><span class="dashboard-card-icon"><i class="bi bi-people-fill"></i></span><span class="dashboard-card-copy"><span class="dashboard-card-label">Total Customers</span><strong class="dashboard-card-value">{{ number_format($customersData['total']??0) }}</strong><small class="dashboard-card-sub">All customer records</small></span></a>
 <a class="dashboard-card tone-green" href="{{ route('customers.index') }}"><span class="dashboard-card-icon"><i class="bi bi-person-check-fill"></i></span><span class="dashboard-card-copy"><span class="dashboard-card-label">Enabled Customers</span><strong class="dashboard-card-value">{{ number_format($activeCustomerTotal??0) }}</strong><small class="dashboard-card-sub">Customer status is active</small></span></a>
-<a class="dashboard-card tone-cyan" href="{{ route('customers.index') }}"><span class="dashboard-card-icon"><i class="bi bi-wifi"></i></span><span class="dashboard-card-copy"><span class="dashboard-card-label">Online Customers</span><strong class="dashboard-card-value">{{ number_format($online) }}</strong><small class="dashboard-card-sub">Active customers with a matching live MikroTik PPP session</small></span></a>
+<a class="dashboard-card tone-cyan" href="{{ route('customers.index') }}"><span class="dashboard-card-icon"><i class="bi bi-wifi"></i></span><span class="dashboard-card-copy"><span class="dashboard-card-label">Online Customers</span><strong class="dashboard-card-value" data-dashboard-live-value="online-customers">{{ number_format($online) }}</strong><small class="dashboard-card-sub">Active customers with a matching live MikroTik PPP session</small></span></a>
 <a class="dashboard-card tone-red" href="{{ route('broadband-customers', ['status' => 'disabled']) }}"><span class="dashboard-card-icon"><i class="bi bi-shield-lock-fill"></i></span><span class="dashboard-card-copy"><span class="dashboard-card-label">Disabled Customers</span><strong class="dashboard-card-value">{{ number_format($lockedDisabled??0) }}</strong><small class="dashboard-card-sub">Disabled or temporary disabled</small></span></a>
 <a class="dashboard-card tone-amber" href="{{ route('broadband-customers') }}"><span class="dashboard-card-icon"><i class="bi bi-hourglass-split"></i></span><span class="dashboard-card-copy"><span class="dashboard-card-label">Pending Customers</span><strong class="dashboard-card-value">{{ number_format($customersData['pending']??0) }}</strong><small class="dashboard-card-sub">Waiting for activation</small></span></a>
 <a class="dashboard-card tone-purple" href="{{ route('broadband-customers', ['status' => 'free']) }}"><span class="dashboard-card-icon"><i class="bi bi-gift-fill"></i></span><span class="dashboard-card-copy"><span class="dashboard-card-label">Free Customers</span><strong class="dashboard-card-value">{{ number_format($customersData['free']??0) }}</strong><small class="dashboard-card-sub">Free plan / free status</small></span></a>
@@ -62,8 +62,8 @@ $expiring=\App\Models\BillingInfo::join('customers_infos','billing_infos.custome
 <a class="dashboard-card tone-green" data-card-key="total_customers" href="{{ route('broadband-customers') }}"><span class="dashboard-card-icon"><i class="bi bi-person-check-fill"></i></span><span class="dashboard-card-copy"><span class="dashboard-card-label">Active Customers</span><strong class="dashboard-card-value">{{ number_format($total) }}</strong><small class="dashboard-card-sub">Company {{ number_format($company) }} • Reseller {{ number_format($reseller) }}</small></span><i class="bi bi-arrow-up-right dashboard-card-open"></i></a>
 <a class="dashboard-card tone-red" data-card-key="open_tickets" href="{{ route('xlink.support-center') }}"><span class="dashboard-card-icon"><i class="bi bi-ticket-perforated-fill"></i></span><span class="dashboard-card-copy"><span class="dashboard-card-label">Open Tickets</span><strong class="dashboard-card-value">{{ number_format($openTickets) }}</strong><small class="dashboard-card-sub">Open and processing support items</small></span><i class="bi bi-arrow-up-right dashboard-card-open"></i></a>
 <a class="dashboard-card tone-green" data-card-key="online_now" href="{{ route('broadband-online-customers') }}"><span class="dashboard-card-icon"><i class="bi bi-wifi"></i></span><span class="dashboard-card-copy"><span class="dashboard-card-label">Active PPPoE Accounts</span><strong class="dashboard-card-value">{{ number_format($pppoeReady) }}</strong><small class="dashboard-card-sub">Enabled PPP secrets (account readiness)</small></span><i class="bi bi-arrow-up-right dashboard-card-open"></i></a>
-<a class="dashboard-card tone-blue" data-card-key="live_ppp_sessions" href="{{ route('mikrotik-sync') }}"><span class="dashboard-card-icon"><i class="bi bi-broadcast-pin"></i></span><span class="dashboard-card-copy"><span class="dashboard-card-label">Live PPPoE Sessions</span><strong class="dashboard-card-value">{{ $livePpp === null ? 'Unavailable' : number_format((int) $livePpp) }}</strong><small class="dashboard-card-sub">Read-only telemetry • {{ (int)($livePppTelemetry['successful_routers']??0) }}/{{ (int)($livePppTelemetry['router_count']??0) }} routers • 30s cache</small></span><i class="bi bi-arrow-up-right dashboard-card-open"></i></a>
-<a class="dashboard-card tone-slate" data-card-key="offline_now" href="{{ route('device-watcher') }}"><span class="dashboard-card-icon"><i class="bi bi-wifi-off"></i></span><span class="dashboard-card-copy"><span class="dashboard-card-label">Offline Now</span><strong class="dashboard-card-value">{{ $offlineNow === null ? 'Unavailable' : number_format((int) $offlineNow) }}</strong><small class="dashboard-card-sub">Active PPPoE accounts without a live session • requires all routers online in poll</small></span><i class="bi bi-arrow-up-right dashboard-card-open"></i></a>
+<a class="dashboard-card tone-blue" data-card-key="live_ppp_sessions" href="{{ route('mikrotik-sync') }}"><span class="dashboard-card-icon"><i class="bi bi-broadcast-pin"></i></span><span class="dashboard-card-copy"><span class="dashboard-card-label">Live PPPoE Sessions</span><strong class="dashboard-card-value" data-dashboard-live-value="pppoe-sessions">{{ $livePpp === null ? 'Unavailable' : number_format((int) $livePpp) }}</strong><small class="dashboard-card-sub" data-dashboard-live-meta="pppoe-sessions">Read-only telemetry • {{ (int)($livePppTelemetry['successful_routers']??0) }}/{{ (int)($livePppTelemetry['router_count']??0) }} routers • 30s auto-refresh</small></span><i class="bi bi-arrow-up-right dashboard-card-open"></i></a>
+<a class="dashboard-card tone-slate" data-card-key="offline_now" href="{{ route('device-watcher') }}"><span class="dashboard-card-icon"><i class="bi bi-wifi-off"></i></span><span class="dashboard-card-copy"><span class="dashboard-card-label">Offline Now</span><strong class="dashboard-card-value" data-dashboard-live-value="offline-customers">{{ $offlineNow === null ? 'Unavailable' : number_format((int) $offlineNow) }}</strong><small class="dashboard-card-sub">Active PPPoE accounts without a live session • requires all routers online in poll</small></span><i class="bi bi-arrow-up-right dashboard-card-open"></i></a>
 <a class="dashboard-card tone-amber" data-card-key="hotspot_stock" href="{{ route('hotspot-cards') }}"><span class="dashboard-card-icon"><i class="bi bi-ticket-perforated"></i></span><span class="dashboard-card-copy"><span class="dashboard-card-label">Hotspot Card Stock</span><strong class="dashboard-card-value">{{ number_format($hotspotCardStock??0) }}</strong><small class="dashboard-card-sub">Unused • Active</small></span><i class="bi bi-arrow-up-right dashboard-card-open"></i></a>
 <a class="dashboard-card tone-emerald" data-card-key="ap_health" href="{{ route('network-inventory.access-points') }}"><span class="dashboard-card-icon"><i class="bi bi-broadcast-pin"></i></span><span class="dashboard-card-copy"><span class="dashboard-card-label">Access Point Health</span><strong class="dashboard-card-value">{{ number_format($deviceStats['aps_online']??0).' / '.number_format($deviceStats['aps_total']??0) }}</strong><small class="dashboard-card-sub">Online AP / total AP</small></span><i class="bi bi-arrow-up-right dashboard-card-open"></i></a>
 <a class="dashboard-card tone-emerald" data-card-key="olt_health" href="{{ route('network-inventory.olt') }}"><span class="dashboard-card-icon"><i class="bi bi-hdd-network"></i></span><span class="dashboard-card-copy"><span class="dashboard-card-label">OLT Health</span><strong class="dashboard-card-value">{{ number_format($deviceStats['olts_online']??0).' / '.number_format($deviceStats['olts_total']??0) }}</strong><small class="dashboard-card-sub">Online OLT / total OLT</small></span><i class="bi bi-arrow-up-right dashboard-card-open"></i></a>
@@ -134,7 +134,7 @@ $expiring=\App\Models\BillingInfo::join('customers_infos','billing_infos.custome
 <section class="dashboard-panel dashboard-masonry-item panel-new-connections"><header><div><span>Subscriber Growth</span><h3>New Connection Graph</h3></div></header><div class="dashboard-chart-shell"><canvas id="newConnectionChart"></canvas></div></section>
 <section class="dashboard-panel dashboard-masonry-item panel-revenue"><header><div><span>Income Mix</span><h3>Monthly Collection Analysis</h3></div></header><div class="dashboard-chart-shell"><canvas id="revenueMixChart"></canvas></div><div class="revenue-summary"><span><i class="broadband"></i>Broadband <strong>{{number_format($monthCollectionPppoe??0,2)}} ৳</strong></span><span><i class="hotspot"></i>Hotspot <strong>{{number_format($monthCollectionHotspot??0,2)}} ৳</strong></span></div></section>
 <section class="dashboard-panel dashboard-masonry-item panel-recent"><header><div><span>Ledger Activity</span><h3>Recent Transactions</h3></div><div class="d-flex gap-1"><a href="{{route('ledger-summary')}}">Broadband</a><a href="{{route('hotspot-ledger')}}">Hotspot</a></div></header><div class="table-responsive"><table class="table table-hover align-middle mb-0 dashboard-recent-table"><thead><tr><th>Customer / Source</th><th>Type</th><th class="text-end">Amount</th></tr></thead><tbody>@forelse($recentTransactions as $tx)<tr><td><div class="fw-semibold">{{optional($tx->customer)->customer_name??$tx->customer_collection_unique_id}}</div><div class="small text-secondary">{{$tx->collection_date}}</div></td><td><span class="badge text-bg-success">{{$tx->payment_type??'collection'}}</span></td><td class="text-end fw-bold">{{number_format((float)$tx->collection_amount,2)}} ৳</td></tr>@empty<tr><td colspan="3" class="text-center text-secondary py-4">No recent transaction found.</td></tr>@endforelse</tbody></table></div></section>
-<section class="dashboard-panel dashboard-masonry-item panel-operations panel-span-full"><header><div><span>MikroTik Telemetry</span><h3>Live PPPoE by Router</h3></div><span class="small text-secondary">Last successful API/SSH read</span></header><div class="operation-grid">@forelse(($livePppTelemetry['routers']??[]) as $routerName => $router)<div><i class="bi bi-router"></i><span>{{ $routerName }}</span><strong>{{ ($router['status']??'unavailable') === 'ok' ? number_format((int)$router['count']) : 'Unavailable' }}</strong><small class="d-block text-secondary">{{ ($router['synced_at']??null) ? \Carbon\Carbon::parse($router['synced_at'])->format('Y-m-d H:i:s') : 'No successful sync yet' }}</small></div>@empty<div class="text-secondary">No router telemetry configured.</div>@endforelse</div></section>
+<section class="dashboard-panel dashboard-masonry-item panel-operations panel-span-full"><header><div><span>MikroTik Telemetry</span><h3>Live PPPoE by Router</h3></div><span id="dashboardTelemetryStatus" class="small text-secondary" role="status" aria-live="polite">Last successful API/SSH read • auto-refresh 30s</span></header><div class="operation-grid" id="dashboardRouterTelemetry" data-endpoint="{{ route('dashboard.live-telemetry') }}">@forelse(($livePppTelemetry['routers']??[]) as $routerName => $router)<div><i class="bi bi-router"></i><span>{{ $routerName }}</span><strong>{{ ($router['status']??'unavailable') === 'ok' ? number_format((int)$router['count']) : 'Unavailable' }}</strong><small class="d-block text-secondary">{{ ($router['synced_at']??null) ? \Carbon\Carbon::parse($router['synced_at'])->format('Y-m-d H:i:s') : 'No successful sync yet' }}</small></div>@empty<div class="text-secondary">No router telemetry configured.</div>@endforelse</div></section>
 <section class="dashboard-panel dashboard-masonry-item panel-operations panel-span-full"><header><div><span>System Status</span><h3>Operational Overview</h3></div></header><div class="operation-grid"><a href="{{route('device-watcher')}}"><i class="bi bi-router"></i><span>Routers</span><strong>{{($deviceStats['routers_online']??0)}} / {{($deviceStats['routers_total']??0)}}</strong></a><a href="{{ route('xlink.support-center') }}"><i class="bi bi-ticket"></i><span>Open Tickets</span><strong>{{ number_format($openTickets) }}</strong></a><a href="{{ route('support-center.kyc') }}"><i class="bi bi-person-vcard"></i><span>Pending KYC</span><strong>{{ number_format($pendingKyc) }}</strong></a><a href="{{ route('xlink.mobile-banking') }}"><i class="bi bi-phone"></i><span>MFS Pending</span><strong>{{ number_format($mfsPending) }}</strong></a></div></section>
 </div></div>
 @push('scripts')
@@ -148,6 +148,87 @@ $revenueValues=json_encode([(float)($monthCollectionPppoe??0),(float)($monthColl
 document.addEventListener('DOMContentLoaded',function(){
 const clock=document.getElementById('dashboardLocalClock');
 const renderClock=()=>{if(!clock)return;const now=new Date();clock.textContent=new Intl.DateTimeFormat('en-BD',{weekday:'short',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true,timeZone:'Asia/Dhaka'}).format(now)+' BST';};renderClock();window.setInterval(renderClock,1000);
+
+const telemetryGrid=document.getElementById('dashboardRouterTelemetry');
+if(telemetryGrid){
+    const telemetryStatus=document.getElementById('dashboardTelemetryStatus');
+    const onlineCustomersValue=document.querySelector('[data-dashboard-live-value="online-customers"]');
+    const pppoeSessionsValue=document.querySelector('[data-dashboard-live-value="pppoe-sessions"]');
+    const pppoeSessionsMeta=document.querySelector('[data-dashboard-live-meta="pppoe-sessions"]');
+    const offlineCustomersValue=document.querySelector('[data-dashboard-live-value="offline-customers"]');
+    const formatNumber=value=>Number(value??0).toLocaleString('en-BD');
+    const formatTime=value=>{
+        const date=value?new Date(value):null;
+        return date&&!Number.isNaN(date.getTime())
+            ? new Intl.DateTimeFormat('en-BD',{month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true,timeZone:'Asia/Dhaka'}).format(date)
+            : 'time unavailable';
+    };
+    const formatAge=value=>{
+        const timestamp=value?new Date(value).getTime():NaN;
+        if(!Number.isFinite(timestamp))return 'unknown age';
+        const seconds=Math.max(0,Math.floor((Date.now()-timestamp)/1000));
+        if(seconds<60)return seconds+'s ago';
+        if(seconds<3600)return Math.floor(seconds/60)+'m ago';
+        const hours=Math.floor(seconds/3600);
+        const minutes=Math.floor((seconds%3600)/60);
+        return minutes?hours+'h '+minutes+'m ago':hours+'h ago';
+    };
+    const renderRouters=routers=>{
+        const items=Object.entries(routers||{}).map(([name,router])=>{
+            const item=document.createElement('div');
+            const icon=document.createElement('i');
+            icon.className='bi bi-router';
+            const label=document.createElement('span');
+            label.textContent=name;
+            const count=document.createElement('strong');
+            count.textContent=router.status==='ok'&&router.count!==null?formatNumber(router.count):'Unavailable';
+            const synced=document.createElement('small');
+            synced.className='d-block text-secondary';
+            synced.textContent=router.synced_at
+                ? 'Last success '+formatTime(router.synced_at)+' · '+formatAge(router.synced_at)
+                : 'No successful sync yet';
+            item.append(icon,label,count,synced);
+            return item;
+        });
+        if(!items.length){
+            const empty=document.createElement('div');
+            empty.className='text-secondary';
+            empty.textContent='No router telemetry configured.';
+            items.push(empty);
+        }
+        telemetryGrid.replaceChildren(...items);
+    };
+    const renderTelemetry=data=>{
+        const successful=Number(data.successful_routers??0);
+        const totalRouters=Number(data.router_count??0);
+        if(onlineCustomersValue)onlineCustomersValue.textContent=formatNumber(data.online_customers??0);
+        if(pppoeSessionsValue)pppoeSessionsValue.textContent=data.total===null||data.total===undefined?'Unavailable':formatNumber(data.total);
+        if(pppoeSessionsMeta)pppoeSessionsMeta.textContent='Read-only telemetry • '+successful+'/'+totalRouters+' routers • 30s auto-refresh';
+        if(offlineCustomersValue)offlineCustomersValue.textContent=data.offline_customers===null||data.offline_customers===undefined?'Unavailable':formatNumber(data.offline_customers);
+        if(telemetryStatus){
+            const state=successful<1?'Unavailable':(successful===totalRouters?'Live':'Partial');
+            telemetryStatus.textContent=state+' • '+successful+'/'+totalRouters+' routers • Checked '+formatTime(data.checked_at)+' ('+formatAge(data.checked_at)+')';
+        }
+        renderRouters(data.routers);
+    };
+    let telemetryRequestInFlight=false;
+    const refreshTelemetry=async()=>{
+        if(document.hidden||telemetryRequestInFlight)return;
+        telemetryRequestInFlight=true;
+        try{
+            const response=await fetch(telemetryGrid.dataset.endpoint,{method:'GET',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}});
+            if(!response.ok)throw new Error('HTTP '+response.status);
+            renderTelemetry(await response.json());
+        }catch(error){
+            if(telemetryStatus)telemetryStatus.textContent='Refresh failed • displaying last received values';
+        }finally{
+            telemetryRequestInFlight=false;
+        }
+    };
+    window.setInterval(refreshTelemetry,30000);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshTelemetry();});
+}
+
 const deck=document.querySelector('.dashboard-card-deck');const expand=document.getElementById('dashboardExpandMetrics');
 if(deck&&expand){const cards=Array.from(deck.querySelectorAll('.dashboard-card'));const visibleCount=15;const apply=(showAll)=>{cards.forEach((card,index)=>{card.hidden=!showAll&&index>=visibleCount;});expand.setAttribute('aria-expanded',String(showAll));expand.querySelector('span').textContent=showAll?'Show fewer metrics':'Expand metrics';const count=cards.length-visibleCount;const badge=expand.querySelector('.dashboard-metric-count');if(badge)badge.textContent=showAll?'Collapse':'+'+Math.max(0,count);};apply(false);expand.addEventListener('click',()=>apply(expand.getAttribute('aria-expanded')!=='true'));}
 const m=(id,c)=>{const e=document.getElementById(id);if(e&&window.Chart)new Chart(e,c)};
