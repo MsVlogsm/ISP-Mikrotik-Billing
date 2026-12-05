@@ -6,6 +6,7 @@ use App\Services\Olt\Adapters\VsolSnmpReadOnlyAdapter;
 use App\Services\Olt\Adapters\MultiVendorSnmpReadOnlyAdapter;
 use App\Services\Olt\OltReadOnlyAdapterManager;
 use App\Services\UndoChangeRecorder;
+use App\Services\SystemAuditRecorder;
 
 use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -216,5 +217,11 @@ class AppServiceProvider extends ServiceProvider
         Event::listen('eloquent.saved: *', [$undoRecorder, 'recordSaved']);
         Event::listen('eloquent.deleting: *', [$undoRecorder, 'captureBeforeDelete']);
         Event::listen('eloquent.deleted: *', [$undoRecorder, 'recordDeleted']);
+
+        $auditRecorder = $this->app->make(SystemAuditRecorder::class);
+        Event::listen('eloquent.saving: *', [$auditRecorder, 'captureBefore']);
+        Event::listen('eloquent.saved: *', [$auditRecorder, 'recordSaved']);
+        Event::listen('eloquent.deleting: *', [$auditRecorder, 'captureBeforeDelete']);
+        Event::listen('eloquent.deleted: *', [$auditRecorder, 'recordDeleted']);
     }
 }
