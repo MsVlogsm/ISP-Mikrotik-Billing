@@ -8,9 +8,11 @@ use Filament\Panel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Laravel\Sanctum\HasApiTokens;
 
 class PPPSecrets extends Authenticatable implements FilamentUser, HasAvatar
 {
+    use HasApiTokens;
     use HasFactory;
 
     protected $fillable = [
