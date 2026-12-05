@@ -12,10 +12,10 @@
             <div class="dropdown-menu border font-base start-0 mt-2 py-0 overflow-hidden w-100">
                 <div class="scrollbar list py-3" style="max-height: 24rem;">
                     <h6 class="dropdown-header fw-medium text-uppercase px-x1 fs-11 pt-0 pb-2">{{ __('Recently Browsed') }}</h6>
-                    <a class="dropdown-item fs-10 px-x1 py-1 hover-primary" href="app/events/event-detail.html">
+                    <a class="dropdown-item fs-10 px-x1 py-1 hover-primary" href="{{ route('network-events') }}">
                         <div class="d-flex align-items-center">
                             <span class="fas fa-circle me-2 text-300 fs-11"></span>
-                            <div class="fw-normal title">Pages <span class="fas fa-chevron-right mx-1 text-500 fs-11"></span> Events</div>
+                            <div class="fw-normal title">Pages <span class="fas fa-chevron-right mx-1 text-500 fs-11"></span> Network Events &amp; Alerts</div>
                         </div>
                     </a>
                     <hr class="text-200 dark__text-900" />
@@ -25,14 +25,14 @@
                             <div class="flex-1 fs-10 title">{{ __('All customers list') }}</div>
                         </div>
                     </a>
-                    <a class="dropdown-item px-x1 py-1 fs-9" href="app/events/event-detail.html">
+                    <a class="dropdown-item px-x1 py-1 fs-9" href="{{ route('network-events') }}">
                         <div class="d-flex align-items-center"><span class="badge fw-medium text-decoration-none me-2 badge-subtle-success">events:</span>
-                            <div class="flex-1 fs-10 title">{{ __('Latest events in current month') }}</div>
+                            <div class="flex-1 fs-10 title">{{ __('Network events and alerts') }}</div>
                         </div>
                     </a>
-                    <a class="dropdown-item px-x1 py-1 fs-9" href="app/e-commerce/product/product-grid.html">
+                    <a class="dropdown-item px-x1 py-1 fs-9" href="{{ route('stock-inventory.products') }}">
                         <div class="d-flex align-items-center"><span class="badge fw-medium text-decoration-none me-2 badge-subtle-info">products:</span>
-                            <div class="flex-1 fs-10 title">{{ __('Most popular products') }}</div>
+                            <div class="flex-1 fs-10 title">{{ __('Products and stock levels') }}</div>
                         </div>
                     </a>
                     {{-- if need --}}

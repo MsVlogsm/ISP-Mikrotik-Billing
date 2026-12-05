@@ -449,4 +449,69 @@ class DashboardController extends Controller
             'recentTransactions', 'newConnections', 'hotspotCustomers', 'hotspotCardStock', 'attendanceTotal', 'attendanceToday', 'deviceStats', 'monthCollectionPppoe', 'monthCollectionHotspot', 'todayPppoe', 'todayHotspot', 'weekPppoe', 'weekHotspot'
         ));
     }
+
+    /**
+     * Return the read-only live session metrics used by the dashboard.
+     */
+    public function liveTelemetry()
+    {
+        abort_unless(auth()->check() && ! auth()->user()->hasRole('Reseller'), 403);
+
+        $livePppTelemetry = [
+            'status' => 'unavailable', 'total' => null, 'successful_routers' => 0,
+            'router_count' => 0, 'routers' => [], 'checked_at' => null,
+        ];
+
+        try {
+            $livePppTelemetry = app(\App\Http\Controllers\MikrotikController::class)->getLivePppTelemetry();
+        } catch (\Throwable $e) {
+            \Log::debug('Dashboard live PPP session read failed: '.$e->getMessage());
+        }
+
+        $activeCustomers = CustomersInfo::where('status', 'active');
+        $onlineCompany = (clone $activeCustomers)->whereNull('reseller_id')->whereHas('pppUser', fn ($query) => $query->where('status', 'active'))->count();
+        $onlineReseller = (clone $activeCustomers)->whereNotNull('reseller_id')->whereHas('pppUser', fn ($query) => $query->where('status', 'active'))->count();
+
+        $onlineSessionFilter = app(\App\Services\OnlineCustomerSessionFilter::class);
+        $onlineSessionSnapshot = $onlineSessionFilter->fromTelemetry($livePppTelemetry);
+        $onlineSessionSnapshot['users_by_router'] = $onlineSessionFilter->addDisconnectedRouterAliases(
+            $onlineSessionSnapshot['users_by_router'],
+            $onlineSessionSnapshot['successful_routers']
+        );
+        $onlineNow = $onlineSessionFilter->apply(
+            CustomersInfo::query(),
+            $onlineSessionSnapshot['users_by_router'],
+            $onlineSessionSnapshot['successful_routers']
+        )->count();
+
+        $telemetryRouterCount = (int) ($livePppTelemetry['router_count'] ?? 0);
+        $telemetrySuccessfulRouterCount = (int) ($livePppTelemetry['successful_routers'] ?? 0);
+        $livePppSessions = $livePppTelemetry['total'] ?? null;
+        $offlineNow = $livePppSessions !== null
+            && $telemetryRouterCount > 0
+            && $telemetrySuccessfulRouterCount === $telemetryRouterCount
+                ? max(0, ($onlineCompany + $onlineReseller) - $onlineNow)
+                : null;
+
+        $routers = [];
+        foreach (($livePppTelemetry['routers'] ?? []) as $routerName => $router) {
+            $routers[(string) $routerName] = [
+                'status' => $router['status'] ?? 'unavailable',
+                'count' => ($router['status'] ?? null) === 'ok' ? (int) ($router['count'] ?? 0) : null,
+                'synced_at' => $router['synced_at'] ?? null,
+            ];
+        }
+
+        return response()->json([
+            'status' => $livePppTelemetry['status'] ?? 'unavailable',
+            'total' => $livePppSessions,
+            'successful_routers' => $telemetrySuccessfulRouterCount,
+            'router_count' => $telemetryRouterCount,
+            'online_customers' => $onlineNow,
+            'offline_customers' => $offlineNow,
+            'checked_at' => $livePppTelemetry['checked_at'] ?? null,
+            'routers' => $routers,
+        ]);
+    }
+
 }
