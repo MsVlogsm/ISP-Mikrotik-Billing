@@ -192,6 +192,63 @@
                             @endif
                         </div>
                         
+                        @php
+                            $auditContext = $selectedLog->properties['audit'] ?? [];
+                            $auditActor = $auditContext['actor'] ?? [];
+                            $auditRequest = $auditContext['request'] ?? [];
+                            $auditSubject = $auditContext['subject'] ?? [];
+                        @endphp
+                        @if(!empty($auditContext))
+                            <div class="col-12">
+                                <div class="bg-light border rounded-3 p-3">
+                                    <h6 class="fw-bold mb-3 text-success">{{ __('Access & Request Context') }}</h6>
+                                    <div class="row g-3 small">
+                                        <div class="col-md-4">
+                                            <span class="d-block text-muted fw-semibold mb-1">{{ __('Access User') }}</span>
+                                            <span class="fw-bold text-dark">{{ $auditActor['name'] ?? __('System / Background Worker') }}</span>
+                                            @if(!empty($auditActor['email']))
+                                                <span class="d-block text-muted">{{ $auditActor['email'] }}</span>
+                                            @endif
+                                            @if(!empty($auditActor['roles']))
+                                                <span class="d-block text-muted">{{ implode(', ', $auditActor['roles']) }}</span>
+                                            @endif
+                                            <span class="d-block text-muted">{{ $auditActor['type'] ?? '' }} #{{ $auditActor['id'] ?? '—' }}</span>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <span class="d-block text-muted fw-semibold mb-1">{{ __('IP Address') }}</span>
+                                            <span class="text-dark">{{ $auditRequest['ip'] ?? '—' }}</span>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <span class="d-block text-muted fw-semibold mb-1">{{ __('Request ID') }}</span>
+                                            <span class="text-dark text-break">{{ $auditRequest['request_id'] ?? '—' }}</span>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <span class="d-block text-muted fw-semibold mb-1">{{ __('HTTP Request') }}</span>
+                                            <span class="text-dark">{{ $auditRequest['method'] ?? '—' }} {{ $auditRequest['path'] ?? '—' }}</span>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <span class="d-block text-muted fw-semibold mb-1">{{ __('Route') }}</span>
+                                            <span class="text-dark">{{ $auditRequest['route_name'] ?? '—' }}</span>
+                                        </div>
+                                        <div class="col-12">
+                                            <span class="d-block text-muted fw-semibold mb-1">{{ __('Livewire Actions') }}</span>
+                                            <span class="text-dark text-break">{{ !empty($auditRequest['livewire_actions']) ? implode(', ', $auditRequest['livewire_actions']) : '—' }}</span>
+                                        </div>
+                                        <div class="col-12">
+                                            <span class="d-block text-muted fw-semibold mb-1">{{ __('Browser / User Agent') }}</span>
+                                            <span class="text-dark text-break">{{ $auditRequest['user_agent'] ?? '—' }}</span>
+                                        </div>
+                                        @if(!empty($auditSubject['label']))
+                                            <div class="col-12">
+                                                <span class="d-block text-muted fw-semibold mb-1">{{ __('Record Label') }}</span>
+                                                <span class="text-dark">{{ $auditSubject['label'] }}</span>
+                                            </div>
+                                        @endif
+                                    </div>
+                                </div>
+                            </div>
+                        @endif
+
                         <div class="col-12">
                             <hr class="my-3 text-muted opacity-25">
                             <h6 class="fw-bold mb-2 text-success">{{ __('Properties / Metadata') }}</h6>
