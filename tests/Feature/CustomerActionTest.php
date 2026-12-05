@@ -111,10 +111,13 @@ class CustomerActionTest extends TestCase
             'grace_request_token' => '33333333-3333-4333-8333-333333333333',
         ])->assertRedirect()->assertSessionHas('success');
 
-        $this->assertDatabaseCount('activity_log', 2);
-        $this->assertDatabaseHas('activity_log', [
-            'description' => 'Customer extra grace applied',
-        ]);
+        $this->assertSame(
+            2,
+            DB::table('activity_log')
+                ->where('description', 'Customer extra grace applied')
+                ->where('properties->customer_unique_id', $customer->customer_unique_id)
+                ->count()
+        );
     }
 
     public function test_cash_credit_action_page_renders_for_an_authorized_customer(): void
