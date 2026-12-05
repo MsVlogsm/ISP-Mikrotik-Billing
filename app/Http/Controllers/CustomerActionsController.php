@@ -378,9 +378,17 @@ class CustomerActionsController extends Controller
                 $duplicateGraceToday = DB::table('activity_log')
                     ->where('description', 'Customer extra grace applied')
                     ->where('properties->customer_unique_id', $uid)
-                    ->where('properties->grace_days', (int) $data['days'])
-                    ->where('properties->grace_hours', (int) $data['hours'])
                     ->whereDate('created_at', now()->toDateString())
+                    ->where(function ($query) use ($data) {
+                        $query->where(function ($sameDuration) use ($data) {
+                            $sameDuration->where('properties->grace_days', (int) $data['days'])
+                                ->where('properties->grace_hours', (int) $data['hours']);
+                        })
+                            // Older activity entries did not store the duration; block
+                            // same-day grants conservatively when the original duration is unknown.
+                            ->orWhereNull('properties->grace_days')
+                            ->orWhereNull('properties->grace_hours');
+                    })
                     ->exists();
 
                 $duplicateRequest = DB::table('activity_log')
