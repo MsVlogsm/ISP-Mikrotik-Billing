@@ -146,14 +146,8 @@ class SystemAuditRecorder
         $context = $this->snapshots[$model];
         unset($this->snapshots[$model]);
 
-        if ($model->exists) {
-            [$before, $after] = $this->changedValues($context['before'], $model->getAttributes());
-            $before = $this->safeValues($before);
-            $after = $this->safeValues($after);
-        } else {
-            $before = $this->safeValues($context['before']);
-            $after = [];
-        }
+        $before = $this->safeValues($context['before']);
+        $after = $model->exists ? $this->safeValues($model->getAttributes()) : [];
 
         $this->writeActivity($model, $context, 'deleted', $before, $after);
     }
