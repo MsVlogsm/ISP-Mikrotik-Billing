@@ -32,16 +32,17 @@
 
 <div class="card">
     <div class="card-body">
-        <h5>Posted Collection Transactions</h5>
+        <h5>Posted Collection Transactions <span class="badge bg-primary-subtle text-primary">{{ $rows->count() }} collections</span></h5>
         <div class="table-responsive">
             <table class="table table-sm align-middle">
                 <thead><tr>
-                    <th>Date</th><th>Customer</th><th>Status</th><th>Method</th><th>Reference</th>
+                    <th>SL</th><th>Date</th><th>Customer</th><th>Status</th><th>Method</th><th>Reference</th>
                     <th class="text-end">Amount</th>
                 </tr></thead>
                 <tbody>
                 @forelse($rows as $r)
                     <tr>
+                        <td>{{ $loop->iteration }}</td>
                         <td>{{ optional($r->collection_date)->format('Y-m-d') ?? $r->collection_date }}</td>
                         <td>{{ optional($r->customer)->customer_name ?? $r->customer_collection_unique_id }}</td>
                         <td><span class="badge bg-success-subtle text-success">Paid</span></td>
@@ -52,7 +53,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="text-center text-muted">No paid collection found for this period.</td></tr>
+                    <tr><td colspan="7" class="text-center text-muted">No paid collection found for this period.</td></tr>
                 @endforelse
                 </tbody>
             </table>
