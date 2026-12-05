@@ -369,9 +369,98 @@ class CustomerActionsController extends Controller
         } elseif ($action==='grace') {
             $data=$request->validate(['days'=>['required','integer','min:0','max:90'],'hours'=>['required','integer','min:0','max:23'],'note'=>['nullable','string','max:1000']]);
             abort_if((int)$data['days']===0 && (int)$data['hours']===0,422,'Grace duration must be greater than zero.');
-            $bill=BillingInfo::where('customer_bill_unique_id',$uid)->firstOrFail();
-            $base=$bill->extra_date ? \Carbon\Carbon::parse($bill->extra_date) : now(); if($base->lt(now())) $base=now();
-            $bill->extra_date=$base->addDays((int)$data['days'])->addHours((int)$data['hours']); $bill->save();
+            $ppp = $customer->pppUser;
+            $shouldEnable = false;
+
+            DB::transaction(function () use ($uid, $data, $ppp, &$shouldEnable) {
+                $bill = BillingInfo::where('customer_bill_unique_id', $uid)->lockForUpdate()->firstOrFail();
+                $base = $bill->extra_date ? Carbon::parse($bill->extra_date) : now();
+                if ($base->lt(now())) {
+                    $base = now();
+                }
+                $bill->extra_date = $base->addDays((int) $data['days'])->addHours((int) $data['hours']);
+                $bill->save();
+
+                $lockedCustomer = CustomersInfo::where('customer_unique_id', $uid)->lockForUpdate()->first();
+                if (! $lockedCustomer) {
+                    return;
+                }
+
+                $pendingDisable = $ppp && filled($ppp->router_name) && filled($ppp->username)
+                    && DB::table('mikrotik_pending_actions')
+                        ->where('customer_unique_id', $uid)
+                        ->where('router_name', $ppp->router_name)
+                        ->where('username', $ppp->username)
+                        ->where('action', 'disable')
+                        ->where('status', 'pending')
+                        ->exists();
+
+                if ($lockedCustomer->status === 'disable' || $pendingDisable) {
+                    if ($lockedCustomer->status === 'disable') {
+                        $lockedCustomer->status = 'active';
+                        $lockedCustomer->disable_count = 0;
+                        $lockedCustomer->save();
+                    }
+
+                    if ($ppp && filled($ppp->router_name) && filled($ppp->username)) {
+                        app(\App\Services\MikrotikPendingActionQueue::class)->supersedePending(
+                            $uid,
+                            $ppp->router_name,
+                            $ppp->username,
+                            'enable'
+                        );
+                    }
+
+                    if ($lockedCustomer->ppp_user_id) {
+                        \App\Models\PPPSecrets::whereKey($lockedCustomer->ppp_user_id)->update(['status' => 'active']);
+                    }
+
+                    $shouldEnable = true;
+                }
+            });
+
+            $routerSyncPending = false;
+            if ($shouldEnable && $ppp && filled($ppp->router_name) && filled($ppp->username)) {
+                $routerConnected = RouterList::where('router_name', $ppp->router_name)
+                    ->where('action', 'connected')
+                    ->exists();
+
+                if ($routerConnected) {
+                    try {
+                        app(MikrotikController::class)->enablePPPSecret($uid, $ppp->router_name, $ppp->username);
+                    } catch (\Throwable $routerError) {
+                        $routerSyncPending = true;
+                        Log::warning('Customer was enabled locally after extra grace; MikroTik activation will be retried.', [
+                            'customer_unique_id' => $uid,
+                            'router' => $ppp->router_name,
+                            'username' => $ppp->username,
+                            'error' => $routerError->getMessage(),
+                        ]);
+                    }
+                } else {
+                    $routerSyncPending = true;
+                }
+
+                if ($routerSyncPending) {
+                    try {
+                        app(\App\Services\MikrotikPendingActionQueue::class)->queue(
+                            $uid,
+                            $ppp->router_name,
+                            $ppp->username,
+                            'enable'
+                        );
+                    } catch (\Throwable $queueError) {
+                        Log::critical('Could not queue MikroTik activation after extra grace.', [
+                            'customer_unique_id' => $uid,
+                            'router' => $ppp->router_name,
+                            'username' => $ppp->username,
+                            'error' => $queueError->getMessage(),
+                        ]);
+                    }
+                    session()->flash('warning', 'Extra grace was applied and the customer was enabled locally. MikroTik activation is queued until the router is available.');
+                }
+            }
+
             activity()->causedBy(auth()->user())->withProperties(['customer_unique_id'=>$uid,'note'=>$data['note']??null])->log('Customer extra grace applied');
         } elseif ($action==='sms') {
             $data=$request->validate(['template_id'=>['nullable','integer','exists:sms_templates,id'],'message'=>['nullable','string','max:1000','required_without:template_id']]);
