@@ -441,4 +441,56 @@ class CustomerAddEditEnableWorkflowTest extends TestCase
             'status' => 'pending',
         ]);
     }
+    public function test_livewire_enable_keeps_expired_prepaid_expiry_when_extra_grace_is_active(): void
+    {
+        $customer = $this->createCustomer('LIVEWIRE-PREPAID-GRACE-ENABLE', 'disable');
+        $expiry = today()->subDay()->toDateString();
+        $extraDate = now()->addDays(5)->toDateTimeString();
+
+        BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)
+            ->update([
+                'auto_disable_date' => $expiry,
+                'extra_date' => $extraDate,
+            ]);
+
+        Livewire::test(CustomerList::class)
+            ->call('enableCustomer', encrypt($customer->customer_unique_id))
+            ->assertDispatched('customer-action-done');
+
+        $this->assertDatabaseHas('customers_infos', [
+            'id' => $customer->id,
+            'status' => 'active',
+        ]);
+        $this->assertSame(
+            $expiry,
+            (string) BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)->value('auto_disable_date')
+        );
+        $this->assertSame(
+            $extraDate,
+            (string) BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)->value('extra_date')
+        );
+    }
+
+    public function test_livewire_enable_blocks_expired_prepaid_customer_without_active_extra_grace(): void
+    {
+        $customer = $this->createCustomer('LIVEWIRE-PREPAID-EXPIRED-ENABLE', 'disable');
+        $expiry = today()->subDay()->toDateString();
+
+        BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)
+            ->update(['auto_disable_date' => $expiry, 'extra_date' => null]);
+
+        Livewire::test(CustomerList::class)
+            ->call('enableCustomer', encrypt($customer->customer_unique_id))
+            ->assertDispatched('customer-action-done');
+
+        $this->assertDatabaseHas('customers_infos', [
+            'id' => $customer->id,
+            'status' => 'disable',
+        ]);
+        $this->assertSame(
+            $expiry,
+            (string) BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)->value('auto_disable_date')
+        );
+    }
+
 }
