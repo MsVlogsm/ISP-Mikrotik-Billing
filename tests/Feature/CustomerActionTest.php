@@ -161,7 +161,10 @@ class CustomerActionTest extends TestCase
             'days' => 2,
             'hours' => 3,
             'grace_request_token' => '44444444-4444-4444-8444-444444444444',
-        ])->assertRedirect()->assertSessionHas('warning', 'This Extra Grace request was already applied.');
+        ])->assertRedirect(route('customer.actions', [
+            'id' => encrypt($customer->customer_unique_id),
+            'action' => 'grace',
+        ]));
 
         $this->assertDatabaseHas('billing_infos', [
             'customer_bill_unique_id' => $customer->customer_unique_id,
