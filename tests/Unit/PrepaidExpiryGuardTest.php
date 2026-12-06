@@ -85,6 +85,20 @@ class PrepaidExpiryGuardTest extends TestCase
         $billing->save();
     }
 
+    public function test_existing_prepaid_customer_cannot_change_to_postpaid_and_clear_expiry(): void
+    {
+        $billing = $this->existingPrepaidBilling();
+        $billing->billing_type = 'postpaid';
+        $billing->auto_disable_date = null;
+
+        try {
+            $billing->save();
+            $this->fail('Changing an existing prepaid customer to postpaid must not bypass expiry enforcement.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('billing_type', $exception->errors());
+        }
+    }
+
     public function test_payment_service_rejects_extension_outside_a_transaction(): void
     {
         $billing = $this->existingPrepaidBilling();

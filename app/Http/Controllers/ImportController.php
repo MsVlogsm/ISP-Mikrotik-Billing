@@ -26,7 +26,7 @@ class ImportController extends Controller
 
             try {
                 // Read data from the Excel file using SimpleExcelReader
-                $importData = SimpleExcelReader::create($file->getRealPath())->getRows()->toArray();
+                $importData = SimpleExcelReader::create($file->getRealPath(), strtolower($file->getClientOriginalExtension()))->getRows()->toArray();
                 $data = $importData;
             } catch (\Exception $e) {
                 return redirect()->back()->withErrors('Error processing file. Please verify the file and try again.');
@@ -50,7 +50,7 @@ class ImportController extends Controller
         $skippedUsernames = [];
 
         try {
-            $reader = SimpleExcelReader::create($filePath);
+            $reader = SimpleExcelReader::create($filePath, strtolower($file->getClientOriginalExtension()));
             $rows = $reader->getRows();
 
             foreach ($rows as $row) {

@@ -136,6 +136,54 @@ class CustomerAddEditEnableWorkflowTest extends TestCase
         );
     }
 
+    public function test_edit_form_cannot_change_prepaid_customer_to_postpaid_to_bypass_expiry(): void
+    {
+        $customer = $this->createCustomer('EDIT-PREPAID-TYPE-BYPASS', 'active');
+        $expiry = now()->addDays(15)->toDateString();
+        BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)
+            ->update(['auto_disable_date' => $expiry]);
+        OfficialInfo::create([
+            'customer_office_unique_id' => $customer->customer_unique_id,
+            'billing_type' => 'prepaid',
+            'connection_type' => 'fiber',
+            'connectivity_type' => 'shared',
+            'client_type' => 'home',
+            'connected_by' => $this->superAdmin->id,
+        ]);
+
+        Livewire::test(EditCustomer::class, ['customerId' => encrypt($customer->customer_unique_id)])
+            ->set('fields.billing.billing_type', 'postpaid')
+            ->set('fields.pppUser.auto_disable_date', '')
+            ->call('saveEditForm')
+            ->assertHasErrors(['billing_type']);
+
+        $billing = BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)->firstOrFail();
+        $this->assertSame('prepaid', $billing->billing_type);
+        $this->assertSame($expiry, \Carbon\Carbon::parse($billing->auto_disable_date)->toDateString());
+    }
+
+    public function test_inline_edit_cannot_change_existing_prepaid_billing_type(): void
+    {
+        $customer = $this->createCustomer('EDIT-PREPAID-INLINE-TYPE-BYPASS', 'active');
+        OfficialInfo::create([
+            'customer_office_unique_id' => $customer->customer_unique_id,
+            'billing_type' => 'prepaid',
+            'connection_type' => 'fiber',
+            'connectivity_type' => 'shared',
+            'client_type' => 'home',
+            'connected_by' => $this->superAdmin->id,
+        ]);
+
+        Livewire::test(EditCustomer::class, ['customerId' => encrypt($customer->customer_unique_id)])
+            ->call('updateCustomer', 'official.billing_type', 'postpaid')
+            ->assertHasErrors(['billing_type']);
+
+        $this->assertDatabaseHas('billing_infos', [
+            'customer_bill_unique_id' => $customer->customer_unique_id,
+            'billing_type' => 'prepaid',
+        ]);
+    }
+
     public function test_customer_type_dropdown_includes_free_for_new_and_existing_customers(): void
     {
         Livewire::test(NewCustomer::class)

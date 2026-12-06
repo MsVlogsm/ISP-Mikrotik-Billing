@@ -373,4 +373,90 @@ class CustomerActionTest extends TestCase
             'action' => 'disable',
         ]);
     }
+    private function customerWithPrepaidBilling(string $id, string $expiry): CustomersInfo
+    {
+        $customer = CustomersInfo::create([
+            'customer_unique_id' => $id,
+            'customer_name' => 'Prepaid '.$id,
+            'status' => 'active',
+        ]);
+
+        BillingInfo::create([
+            'customer_bill_unique_id' => $id,
+            'billing_type' => 'prepaid',
+            'auto_disable' => true,
+            'auto_disable_date' => $expiry,
+            'monthly_rent' => 500,
+            'total_amount' => 500,
+            'due_amount' => 500,
+            'paid_amount' => 0,
+        ]);
+
+        return $customer;
+    }
+
+    public function test_owner_admin_tool_cannot_extend_prepaid_expiry_without_payment(): void
+    {
+        $oldExpiry = now()->addDays(10)->toDateString();
+        $newExpiry = now()->addDays(40)->toDateString();
+        $customer = $this->customerWithPrepaidBilling('ACTION-OWNER-UNPAID-EXPIRY', $oldExpiry);
+
+        $this->post(route('customer.actions.handle', [
+            'id' => encrypt($customer->customer_unique_id),
+            'action' => 'owner',
+        ]), [
+            'billing_date' => $newExpiry,
+        ])->assertRedirect()->assertSessionHasErrors(['auto_disable_date']);
+
+        $billing = BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)->firstOrFail();
+        $this->assertSame($oldExpiry, \Carbon\Carbon::parse($billing->auto_disable_date)->toDateString());
+        $this->assertDatabaseMissing('collection_summaries', [
+            'customer_collection_unique_id' => $customer->customer_unique_id,
+            'payment_status' => 'paid',
+        ]);
+    }
+
+    public function test_billing_date_admin_tool_cannot_extend_prepaid_expiry_with_zero_charge(): void
+    {
+        $oldExpiry = now()->addDays(10)->toDateString();
+        $newExpiry = now()->addDays(40)->toDateString();
+        $customer = $this->customerWithPrepaidBilling('ACTION-BILLING-DATE-UNPAID', $oldExpiry);
+
+        $this->post(route('customer.actions.handle', [
+            'id' => encrypt($customer->customer_unique_id),
+            'action' => 'billing-date',
+        ]), [
+            'expiry_date' => $newExpiry,
+            'charge' => 0,
+        ])->assertRedirect()->assertSessionHasErrors(['auto_disable_date']);
+
+        $billing = BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)->firstOrFail();
+        $this->assertSame($oldExpiry, \Carbon\Carbon::parse($billing->auto_disable_date)->toDateString());
+        $this->assertDatabaseMissing('collection_summaries', [
+            'customer_collection_unique_id' => $customer->customer_unique_id,
+            'payment_status' => 'paid',
+        ]);
+    }
+
+    public function test_prepaid_recharge_rejects_extend_only_without_payment(): void
+    {
+        $oldExpiry = now()->addDays(10)->toDateString();
+        $customer = $this->customerWithPrepaidBilling('ACTION-RECHARGE-EXTEND-ONLY', $oldExpiry);
+
+        $this->post(route('customer.actions.handle', [
+            'id' => encrypt($customer->customer_unique_id),
+            'action' => 'recharge',
+        ]), [
+            'months' => 1,
+            'payment_mode' => 'extend_only',
+        ])->assertRedirect()->assertSessionHasErrors(['payment_mode']);
+
+        $billing = BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)->firstOrFail();
+        $this->assertSame($oldExpiry, \Carbon\Carbon::parse($billing->auto_disable_date)->toDateString());
+        $this->assertDatabaseMissing('collection_summaries', [
+            'customer_collection_unique_id' => $customer->customer_unique_id,
+            'payment_status' => 'paid',
+        ]);
+    }
+
 }
