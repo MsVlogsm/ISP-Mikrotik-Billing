@@ -1,15 +1,15 @@
 <?php
 
-namespace App\\Http\\Controllers;
+namespace App\Http\Controllers;
 
-use App\\Models\\CollectionSummary;
-use App\\Models\\CustomersInfo;
-use App\\Models\\PPPSecrets;
-use Illuminate\\Http\\JsonResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Carbon;
-use Illuminate\\Support\\Facades\\Auth;
-use Laravel\\Sanctum\\PersonalAccessToken;
+use App\Models\CollectionSummary;
+use App\Models\CustomersInfo;
+use App\Models\PPPSecrets;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class CustomerPortalApiController extends Controller
 {
