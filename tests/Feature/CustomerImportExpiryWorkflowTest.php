@@ -79,7 +79,7 @@ class CustomerImportExpiryWorkflowTest extends TestCase
         $csv = "PPPoE Username,Customer Unique ID,Customer Name\n"
             ."import-legacy-expiry-user,IMPORT-LEGACY-NEW,Legacy Import Updated\n";
 
-        $this->post(route('import'), [
+        $this->from(route('import.form'))->post(route('import'), [
             'file' => UploadedFile::fake()->createWithContent('customers.csv', $csv),
         ])->assertRedirect(route('import.form'))->assertSessionHas('success');
 
