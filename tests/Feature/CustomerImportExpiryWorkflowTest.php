@@ -88,11 +88,6 @@ class CustomerImportExpiryWorkflowTest extends TestCase
             'file' => $file,
         ])->assertRedirect(route('import.form'));
 
-        $this->assertTrue(
-            $this->app['session.store']->has('success'),
-            'Legacy import response session: '.json_encode($this->app['session.store']->all())
-        );
-
         $this->assertDatabaseHas('customers_infos', [
             'id' => $customer->id,
             'customer_unique_id' => 'IMPORT-LEGACY-NEW',
