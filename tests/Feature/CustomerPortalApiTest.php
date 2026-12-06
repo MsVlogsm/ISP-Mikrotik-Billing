@@ -1,13 +1,13 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Models\\CollectionSummary;
-use App\\Models\\CustomersInfo;
-use App\\Models\\PPPSecrets;
-use App\\Models\\User;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Tests\\TestCase;
+use App\Models\CollectionSummary;
+use App\Models\CustomersInfo;
+use App\Models\PPPSecrets;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
 
 class CustomerPortalApiTest extends TestCase
 {
