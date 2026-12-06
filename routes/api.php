@@ -6,10 +6,20 @@ use App\Http\Controllers\Payment\WebhookPaymentController;
 use App\Http\Controllers\ApiV1Controller;
 use App\Http\Controllers\ApiV1AuthController;
 use App\Http\Controllers\CustomerPortalApiController;
+use App\Http\Controllers\MobileAppAuthController;
 
 Route::get('/user', function (Request $request) {
     return $request->user();
 })->middleware('auth:sanctum');
+
+// One Android application; the matched account determines admin or client mode.
+Route::prefix('mobile/v1')->name('api.mobile.v1.')->group(function () {
+    Route::post('/auth/login', [MobileAppAuthController::class, 'login'])
+        ->middleware('throttle:6,1')->name('auth.login');
+    Route::middleware(['auth:sanctum', 'throttle:60,1'])->post(
+        '/auth/logout', [MobileAppAuthController::class, 'logout']
+    )->name('auth.logout');
+});
 
 Route::post('/payment/bkash/ipn', [WebhookPaymentController::class, 'handleBkashIpn']);
 Route::middleware('auth:sanctum')->post('/payment/mfs/sms-receiver', [WebhookPaymentController::class, 'handleSmsReceiver']);
@@ -24,6 +34,13 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('/auth/me', [ApiV1AuthController::class, 'me'])->name('auth.me');
         Route::post('/auth/logout', [ApiV1AuthController::class, 'logout'])->name('auth.logout');
         Route::get('/customers', [ApiV1Controller::class, 'customers'])->name('customers.index');
+        Route::get('/network/routers', [ApiV1Controller::class, 'routers'])->name('network.routers');
+        Route::get('/network/olts', [ApiV1Controller::class, 'olts'])->name('network.olts');
+        Route::get('/network/onus', [ApiV1Controller::class, 'onus'])->name('network.onus');
+        Route::get('/network/traffic', [ApiV1Controller::class, 'networkTraffic'])->name('network.traffic');
+        Route::post('/network/olts/{device}/diagnostics', [ApiV1Controller::class, 'diagnoseOlt'])->name('network.olts.diagnostics');
+        Route::get('/customer-package-change-requests', [ApiV1Controller::class, 'packageChangeRequests'])->name('customer-package-change-requests.index');
+        Route::patch('/customer-package-change-requests/{changeRequest}', [ApiV1Controller::class, 'updatePackageChangeRequest'])->name('customer-package-change-requests.update');
         Route::post('/payments', [ApiV1Controller::class, 'createPayment'])->middleware('throttle:30,1')->name('payments.store');
     });
 });
@@ -35,8 +52,14 @@ Route::prefix('portal/v1')->name('api.portal.v1.')->group(function () {
         ->name('auth.login');
 
     Route::middleware(['auth:sanctum', 'throttle:60,1'])->group(function () {
+        Route::get('/packages', [CustomerPortalApiController::class, 'packages'])->name('packages.index');
+        Route::get('/package-change-requests', [CustomerPortalApiController::class, 'packageChangeRequests'])->name('package-change-requests.index');
+        Route::post('/package-change-requests', [CustomerPortalApiController::class, 'createPackageChangeRequest'])->middleware('throttle:10,1')->name('package-change-requests.store');
+        Route::get('/payment-submissions', [CustomerPortalApiController::class, 'paymentSubmissions'])->name('payment-submissions.index');
+        Route::post('/payment-submissions', [CustomerPortalApiController::class, 'submitPayment'])->middleware('throttle:10,1')->name('payment-submissions.store');
         Route::get('/dashboard', [CustomerPortalApiController::class, 'dashboard'])->name('dashboard');
         Route::get('/payments', [CustomerPortalApiController::class, 'payments'])->name('payments.index');
+        Route::get('/traffic', [CustomerPortalApiController::class, 'traffic'])->name('traffic');
         Route::post('/auth/logout', [CustomerPortalApiController::class, 'logout'])->name('auth.logout');
     });
 });
