@@ -84,9 +84,14 @@ class CustomerImportExpiryWorkflowTest extends TestCase
         $this->assertCount(1, $rows);
         $this->assertSame('import-legacy-expiry-user', $rows[0]['PPPoE Username'] ?? null);
 
-        $this->from(route('import.form'))->post(route('import'), [
+        $response = $this->from(route('import.form'))->post(route('import'), [
             'file' => $file,
-        ])->assertRedirect(route('import.form'))->assertSessionHas('success');
+        ])->assertRedirect(route('import.form'));
+
+        $this->assertTrue(
+            $response->session()->has('success'),
+            'Legacy import response session: '.json_encode($response->session()->all())
+        );
 
         $this->assertDatabaseHas('customers_infos', [
             'id' => $customer->id,
