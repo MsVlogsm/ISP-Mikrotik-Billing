@@ -7,6 +7,7 @@ use App\Models\CustomersInfo;
 use App\Models\PPPSecrets;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Tests\TestCase;
 
 class CustomerPortalApiTest extends TestCase
@@ -99,6 +100,8 @@ class CustomerPortalApiTest extends TestCase
             ->assertJsonPath('success', true);
 
         $this->assertDatabaseMissing('personal_access_tokens', ['id' => $tokenId]);
+
+        Auth::forgetGuards();
 
         $this->withToken($plainTextToken)
             ->getJson('/api/portal/v1/dashboard')
