@@ -159,7 +159,7 @@ class CustomerAddEditEnableWorkflowTest extends TestCase
 
         $billing = BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)->firstOrFail();
         $this->assertSame('prepaid', $billing->billing_type);
-        $this->assertSame($expiry, \\Carbon\\Carbon::parse($billing->auto_disable_date)->toDateString());
+        $this->assertSame($expiry, \Carbon\Carbon::parse($billing->auto_disable_date)->toDateString());
     }
 
     public function test_inline_edit_cannot_change_existing_prepaid_billing_type(): void
