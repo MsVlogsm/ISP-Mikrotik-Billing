@@ -9,6 +9,7 @@ use App\Http\Controllers\CustomerPortalApiController;
 use App\Http\Controllers\MobileAppAuthController;
 use App\Http\Controllers\MobileAppReleaseController;
 use App\Http\Controllers\MobileSupportController;
+use App\Http\Controllers\MobileSupportCenterController;
 use App\Http\Middleware\UseAppAuthorizationHeader;
 
 Route::get('/user', function (Request $request) {
@@ -30,8 +31,15 @@ Route::prefix('mobile/v1')->name('api.mobile.v1.')->group(function () {
         Route::post('/support/tickets', [MobileSupportController::class, 'createTicket'])->middleware('throttle:10,1')->name('support.tickets.store');
         Route::get('/support/tickets/{ticket}/messages', [MobileSupportController::class, 'messages'])->name('support.messages.index');
         Route::post('/support/tickets/{ticket}/messages', [MobileSupportController::class, 'sendMessage'])->middleware('throttle:20,1')->name('support.messages.store');
-        Route::post('/support/calls', [MobileSupportController::class, 'startCall'])->middleware('throttle:6,1')->name('support.calls.store');
+        Route::post('/support/calls', [MobileSupportController::class, 'startCall'])->middleware('throttle:support-calls')->name('support.calls.store');
         Route::get('/support/calls/incoming', [MobileSupportController::class, 'incomingCalls'])->name('support.calls.incoming');
+        Route::get('/support/calls/overview', [MobileSupportCenterController::class, 'overview'])->name('support.calls.overview');
+        Route::get('/support/calls/history', [MobileSupportCenterController::class, 'history'])->name('support.calls.history');
+        Route::get('/support/calls/agents', [MobileSupportCenterController::class, 'agents'])->name('support.calls.agents');
+        Route::patch('/support/agents/presence', [MobileSupportCenterController::class, 'setPresence'])->name('support.agents.presence');
+        Route::get('/support/callbacks', [MobileSupportCenterController::class, 'callbacks'])->name('support.callbacks.index');
+        Route::post('/support/callbacks', [MobileSupportCenterController::class, 'requestCallback'])->middleware('throttle:support-callbacks')->name('support.callbacks.store');
+        Route::patch('/support/callbacks/{callback}', [MobileSupportCenterController::class, 'updateCallback'])->name('support.callbacks.update');
         Route::get('/support/calls/{call}', [MobileSupportController::class, 'callStatus'])->name('support.calls.show');
         Route::patch('/support/calls/{call}', [MobileSupportController::class, 'updateCall'])->name('support.calls.update');
         Route::get('/support/calls/{call}/token', [MobileSupportController::class, 'callToken'])->name('support.calls.token');
@@ -70,7 +78,7 @@ Route::prefix('portal/v1')->name('api.portal.v1.')->group(function () {
         ->middleware('throttle:6,1')
         ->name('auth.login');
 
-    Route::middleware(['auth:sanctum', 'throttle:60,1'])->group(function () {
+    Route::middleware([UseAppAuthorizationHeader::class, 'auth:sanctum', 'throttle:60,1'])->group(function () {
         Route::get('/packages', [CustomerPortalApiController::class, 'packages'])->name('packages.index');
         Route::get('/package-change-requests', [CustomerPortalApiController::class, 'packageChangeRequests'])->name('package-change-requests.index');
         Route::post('/package-change-requests', [CustomerPortalApiController::class, 'createPackageChangeRequest'])->middleware('throttle:10,1')->name('package-change-requests.store');
@@ -82,6 +90,7 @@ Route::prefix('portal/v1')->name('api.portal.v1.')->group(function () {
         Route::post('/auth/logout', [CustomerPortalApiController::class, 'logout'])->name('auth.logout');
     });
 });
+
 
 // iPilot API v2: client-credential token exchange and scoped read-only resources.
 Route::prefix('v2')->name('api.v2.')->group(function () {

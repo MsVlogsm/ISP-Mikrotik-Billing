@@ -3,11 +3,16 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
 
 return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasTable('mobile_app_releases')) {
+            return;
+        }
+
         Schema::create('mobile_app_releases', function (Blueprint $table) {
             $table->id();
             $table->string('track', 20);
@@ -30,6 +35,11 @@ return new class extends Migration
 
     public function down(): void
     {
+        if (Schema::hasTable('mobile_app_releases')
+            && DB::table('mobile_app_releases')->exists()) {
+            return;
+        }
+
         Schema::dropIfExists('mobile_app_releases');
     }
 };
