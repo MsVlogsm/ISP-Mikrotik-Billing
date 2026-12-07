@@ -8,9 +8,12 @@ use App\Services\Olt\OltReadOnlyAdapterManager;
 use App\Services\UndoChangeRecorder;
 use App\Services\SystemAuditRecorder;
 
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -50,6 +53,14 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        RateLimiter::for('support-calls', function (Request $request) {
+            return Limit::perMinute(6)->by($request->user()?->getAuthIdentifier() ?: $request->ip());
+        });
+
+        RateLimiter::for('support-callbacks', function (Request $request) {
+            return Limit::perMinute(6)->by($request->user()?->getAuthIdentifier() ?: $request->ip());
+        });
+
         // Keep one public domain and generate URLs using the active public port.
         $requestHost = request()->getHost();
         $requestPort = (int) request()->getPort();

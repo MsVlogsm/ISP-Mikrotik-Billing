@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class SupportCall extends Model
 {
@@ -11,6 +13,16 @@ class SupportCall extends Model
         'recipient_type', 'recipient_id', 'status', 'accepted_by_type',
         'accepted_by_id', 'started_at', 'answered_at', 'ended_at', 'expires_at',
     ];
+
+    public function ticket(): BelongsTo
+    {
+        return $this->belongsTo(SupportTicket::class, 'support_ticket_id');
+    }
+
+    public function callbacks(): HasMany
+    {
+        return $this->hasMany(SupportCallCallback::class, 'support_call_id');
+    }
 
     protected function casts(): array
     {

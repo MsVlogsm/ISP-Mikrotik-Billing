@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\CustomersInfo;
 use App\Models\PPPSecrets;
 use App\Models\SupportCall;
+use App\Models\SupportAgentPresence;
 use App\Models\SupportTicket;
 use App\Models\SupportTicketMessage;
 use App\Models\User;
@@ -19,7 +20,7 @@ class MobileSupportController extends Controller
 
     private function identity(Request $request): array
     {
-        $user = $request->user();
+        $user = $request->user('sanctum');
         if ($user instanceof PPPSecrets) {
             $customer = $user->customer()->first();
             abort_unless($customer, 403, 'This PPPoE account is not linked to a customer.');
@@ -250,6 +251,13 @@ class MobileSupportController extends Controller
             'expires_at' => now()->addMinutes(2),
         ]);
 
+        if ($identity['type'] === 'staff') {
+            SupportAgentPresence::query()->updateOrCreate(
+                ['user_id' => $identity['id']],
+                ['status' => 'busy', 'current_call_id' => $call->id, 'last_seen_at' => now()]
+            );
+        }
+
         return response()->json(['success' => true, 'data' => $this->callPayload($call)], 201);
     }
 
@@ -267,9 +275,14 @@ class MobileSupportController extends Controller
 
     private function callPayload(SupportCall $call): array
     {
+        $call->loadMissing('ticket.customer');
+
         return [
             'id' => $call->id,
             'ticket_id' => $call->support_ticket_id,
+            'ticket_no' => $call->ticket?->ticket_no,
+            'customer_id' => $call->ticket?->customer?->customer_unique_id,
+            'customer_name' => $call->ticket?->customer?->customer_name,
             'initiator_type' => $call->initiator_type,
             'initiator_id' => $call->initiator_id,
             'recipient_type' => $call->recipient_type,
@@ -330,12 +343,31 @@ class MobileSupportController extends Controller
                 'answered_at' => now(),
                 'recipient_id' => $identity['id'],
             ])->save();
+            if ($identity['type'] === 'staff') {
+                SupportAgentPresence::query()->updateOrCreate(
+                    ['user_id' => $identity['id']],
+                    ['status' => 'busy', 'current_call_id' => $call->id, 'last_seen_at' => now()]
+                );
+            }
         } elseif ($action === 'decline') {
             abort_unless($call->recipient_type === $identity['type'] && $call->status === 'ringing', 403);
             $call->forceFill(['status' => 'rejected', 'ended_at' => now(), 'recipient_id' => $identity['id']])->save();
         } else {
             abort_unless(in_array($call->status, ['ringing', 'accepted'], true), 409);
             $call->forceFill(['status' => 'ended', 'ended_at' => now()])->save();
+        }
+
+        if ($identity['type'] === 'staff' && $action !== 'accept') {
+            SupportAgentPresence::query()->updateOrCreate(
+                ['user_id' => $identity['id']],
+                ['status' => 'online', 'current_call_id' => null, 'last_seen_at' => now()]
+            );
+        } elseif ($action === 'end' && $call->accepted_by_type === 'staff' && $call->accepted_by_id) {
+            SupportAgentPresence::query()->where('user_id', $call->accepted_by_id)->update([
+                'status' => 'online',
+                'current_call_id' => null,
+                'last_seen_at' => now(),
+            ]);
         }
 
         return response()->json(['success' => true, 'data' => $this->callPayload($call->refresh())]);

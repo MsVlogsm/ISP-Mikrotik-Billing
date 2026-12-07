@@ -377,6 +377,7 @@ Route::middleware([
                     ['Devices Inventory','xlink.devices-inventory','bi-hdd-network'],
                     ['Stock Inventory','xlink.stock-inventory','bi-box-seam'],
                     ['Communication Center','xlink.communication-center','bi-chat-dots'],
+                    ['Support Call Centre','xlink.support-call-centre','bi-telephone'],
                     ['Support Center','xlink.support-center','bi-headset'],
                     ['Team & Access','xlink.team-access','bi-people'],
                     ['System Settings','xlink.system-settings','bi-gear'],
@@ -1247,6 +1248,8 @@ Route::middleware([
                 'recentNotifications','recentConversations'
             ) + ['tab'=>'dashboard']);
         })->name('xlink.communication-center');
+        Route::get('/support-call-centre', [\App\Http\Controllers\SupportCallCenterController::class, 'index'])->name('xlink.support-call-centre');
+        Route::patch('/support-call-centre/callbacks/{callback}', [\App\Http\Controllers\SupportCallCenterController::class, 'updateCallback'])->name('support-call-centre.callbacks.update');
         Route::get('/communication-center/chat', function () {
             $tickets = \App\Models\SupportTicket::with('customer')->latest()->paginate(20)->withQueryString();
             return view('xlink.communication-center', ['tab'=>'chat','tickets'=>$tickets]);

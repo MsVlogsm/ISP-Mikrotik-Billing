@@ -470,6 +470,7 @@
                     <div class="d-flex align-items-center"><span class="nav-link-icon"><i class="bi bi-life-preserver"></i></span><span class="nav-link-text ps-1">{{ __('Support Center') }}</span></div>
                 </a>
                 <div class="collapse ps-4" id="supportCenterMenu">
+                    <a wire:navigate.hover class="nav-link" href="{{ route('xlink.support-call-centre') }}">{{ __('Support Call Centre') }}</a>
                     <a wire:navigate.hover class="nav-link" href="{{ route('xlink.support-center') }}">{{ __('Overview') }}</a>
                     <a wire:navigate.hover class="nav-link" href="{{ route('support-center.tickets') }}">{{ __('Ticket List') }}</a>
                     <a wire:navigate.hover class="nav-link" href="{{ route('support-center.create-ticket') }}">{{ __('Add Ticket') }}</a>

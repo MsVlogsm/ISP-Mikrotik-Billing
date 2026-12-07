@@ -3,6 +3,7 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
 
 return new class extends Migration
 {
@@ -41,6 +42,11 @@ return new class extends Migration
 
     public function down(): void
     {
+        if ((Schema::hasTable('support_calls') && DB::table('support_calls')->exists())
+            || (Schema::hasTable('support_ticket_messages') && DB::table('support_ticket_messages')->exists())) {
+            return;
+        }
+
         Schema::dropIfExists('support_calls');
         Schema::dropIfExists('support_ticket_messages');
     }
