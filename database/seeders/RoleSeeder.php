@@ -15,6 +15,8 @@ class RoleSeeder extends Seeder
         Role::firstOrCreate(['name' => 'Super Admin', 'guard_name' => 'web']);
         $admin = Role::firstOrCreate(['name' => 'Admin', 'guard_name' => 'web']);
         $productManager = Role::firstOrCreate(['name' => 'Manager', 'guard_name' => 'web']);
+        Role::firstOrCreate(['name' => 'NOC', 'guard_name' => 'web']);
+        Role::firstOrCreate(['name' => 'Support', 'guard_name' => 'web']);
 
         $admin->givePermissionTo([
             'create-user',

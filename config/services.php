@@ -68,6 +68,12 @@ return [
         'mode' => env('STRIPE_MODE', 'test'),
     ],
 
+    'livekit' => [
+        'url' => env('LIVEKIT_URL'),
+        'api_key' => env('LIVEKIT_API_KEY'),
+        'api_secret' => env('LIVEKIT_API_SECRET'),
+    ],
+
     'android_api' => [
         // Keep payment writes disabled until a trusted backend verifies provider transactions.
         'payment_writes_enabled' => env('ANDROID_API_PAYMENT_WRITES_ENABLED', false),

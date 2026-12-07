@@ -6,10 +6,37 @@ use App\Http\Controllers\Payment\WebhookPaymentController;
 use App\Http\Controllers\ApiV1Controller;
 use App\Http\Controllers\ApiV1AuthController;
 use App\Http\Controllers\CustomerPortalApiController;
+use App\Http\Controllers\MobileAppAuthController;
+use App\Http\Controllers\MobileAppReleaseController;
+use App\Http\Controllers\MobileSupportController;
+use App\Http\Middleware\UseAppAuthorizationHeader;
 
 Route::get('/user', function (Request $request) {
     return $request->user();
 })->middleware('auth:sanctum');
+
+// One Android application; the matched account determines admin or client mode.
+Route::prefix('mobile/v1')->name('api.mobile.v1.')->group(function () {
+    Route::get('/app-updates/check', [MobileAppReleaseController::class, 'check'])
+        ->middleware('throttle:60,1')->name('app-updates.check');
+    Route::get('/app-updates/{release}/download', [MobileAppReleaseController::class, 'download'])
+        ->middleware('throttle:20,1')->name('app-updates.download');
+    Route::post('/auth/login', [MobileAppAuthController::class, 'login'])
+        ->middleware('throttle:6,1')->name('auth.login');
+
+    Route::middleware([UseAppAuthorizationHeader::class, 'auth:sanctum', 'throttle:60,1'])->group(function () {
+        Route::post('/auth/logout', [MobileAppAuthController::class, 'logout'])->name('auth.logout');
+        Route::get('/support/tickets', [MobileSupportController::class, 'tickets'])->name('support.tickets.index');
+        Route::post('/support/tickets', [MobileSupportController::class, 'createTicket'])->middleware('throttle:10,1')->name('support.tickets.store');
+        Route::get('/support/tickets/{ticket}/messages', [MobileSupportController::class, 'messages'])->name('support.messages.index');
+        Route::post('/support/tickets/{ticket}/messages', [MobileSupportController::class, 'sendMessage'])->middleware('throttle:20,1')->name('support.messages.store');
+        Route::post('/support/calls', [MobileSupportController::class, 'startCall'])->middleware('throttle:6,1')->name('support.calls.store');
+        Route::get('/support/calls/incoming', [MobileSupportController::class, 'incomingCalls'])->name('support.calls.incoming');
+        Route::get('/support/calls/{call}', [MobileSupportController::class, 'callStatus'])->name('support.calls.show');
+        Route::patch('/support/calls/{call}', [MobileSupportController::class, 'updateCall'])->name('support.calls.update');
+        Route::get('/support/calls/{call}/token', [MobileSupportController::class, 'callToken'])->name('support.calls.token');
+    });
+});
 
 Route::post('/payment/bkash/ipn', [WebhookPaymentController::class, 'handleBkashIpn']);
 Route::middleware('auth:sanctum')->post('/payment/mfs/sms-receiver', [WebhookPaymentController::class, 'handleSmsReceiver']);
@@ -20,10 +47,19 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         ->middleware('throttle:6,1')
         ->name('auth.login');
 
-    Route::middleware(['auth:sanctum', 'throttle:60,1'])->group(function () {
+    Route::middleware([UseAppAuthorizationHeader::class, 'auth:sanctum', 'throttle:60,1'])->group(function () {
+        Route::get('/mobile-app/releases', [MobileAppReleaseController::class, 'index'])->name('mobile-app.releases.index');
+        Route::post('/mobile-app/releases', [MobileAppReleaseController::class, 'publish'])->middleware('throttle:5,1')->name('mobile-app.releases.publish');
         Route::get('/auth/me', [ApiV1AuthController::class, 'me'])->name('auth.me');
         Route::post('/auth/logout', [ApiV1AuthController::class, 'logout'])->name('auth.logout');
         Route::get('/customers', [ApiV1Controller::class, 'customers'])->name('customers.index');
+        Route::get('/network/routers', [ApiV1Controller::class, 'routers'])->name('network.routers');
+        Route::get('/network/olts', [ApiV1Controller::class, 'olts'])->name('network.olts');
+        Route::get('/network/onus', [ApiV1Controller::class, 'onus'])->name('network.onus');
+        Route::get('/network/traffic', [ApiV1Controller::class, 'networkTraffic'])->name('network.traffic');
+        Route::post('/network/olts/{device}/diagnostics', [ApiV1Controller::class, 'diagnoseOlt'])->name('network.olts.diagnostics');
+        Route::get('/customer-package-change-requests', [ApiV1Controller::class, 'packageChangeRequests'])->name('customer-package-change-requests.index');
+        Route::patch('/customer-package-change-requests/{changeRequest}', [ApiV1Controller::class, 'updatePackageChangeRequest'])->name('customer-package-change-requests.update');
         Route::post('/payments', [ApiV1Controller::class, 'createPayment'])->middleware('throttle:30,1')->name('payments.store');
     });
 });
@@ -35,8 +71,14 @@ Route::prefix('portal/v1')->name('api.portal.v1.')->group(function () {
         ->name('auth.login');
 
     Route::middleware(['auth:sanctum', 'throttle:60,1'])->group(function () {
+        Route::get('/packages', [CustomerPortalApiController::class, 'packages'])->name('packages.index');
+        Route::get('/package-change-requests', [CustomerPortalApiController::class, 'packageChangeRequests'])->name('package-change-requests.index');
+        Route::post('/package-change-requests', [CustomerPortalApiController::class, 'createPackageChangeRequest'])->middleware('throttle:10,1')->name('package-change-requests.store');
+        Route::get('/payment-submissions', [CustomerPortalApiController::class, 'paymentSubmissions'])->name('payment-submissions.index');
+        Route::post('/payment-submissions', [CustomerPortalApiController::class, 'submitPayment'])->middleware('throttle:10,1')->name('payment-submissions.store');
         Route::get('/dashboard', [CustomerPortalApiController::class, 'dashboard'])->name('dashboard');
         Route::get('/payments', [CustomerPortalApiController::class, 'payments'])->name('payments.index');
+        Route::get('/traffic', [CustomerPortalApiController::class, 'traffic'])->name('traffic');
         Route::post('/auth/logout', [CustomerPortalApiController::class, 'logout'])->name('auth.logout');
     });
 });

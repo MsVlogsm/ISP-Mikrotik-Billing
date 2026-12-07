@@ -54,9 +54,14 @@ class ApiV1AuthController extends Controller
         $deviceName = trim((string) ($validated['device_name'] ?? 'Android app'));
         $deviceName = preg_replace('/[^A-Za-z0-9 ._:-]/', '', $deviceName) ?: 'Android app';
 
+        $abilities = ['api:customers:read'];
+        if ($user->hasRole('Super Admin') || $user->hasAnyPermission(['network-inventory', 'mikrotik-setup'])) {
+            $abilities[] = 'network:read';
+        }
+
         $issuedToken = $user->createToken(
             'xlink-android: '.$deviceName,
-            ['api:customers:read'],
+            $abilities,
             $expiresAt
         );
 
@@ -65,7 +70,7 @@ class ApiV1AuthController extends Controller
             'token_type' => 'Bearer',
             'access_token' => $issuedToken->plainTextToken,
             'expires_at' => $expiresAt->toIso8601String(),
-            'abilities' => ['api:customers:read'],
+            'abilities' => $abilities,
             'user' => [
                 'id' => $user->getKey(),
                 'name' => $user->name,
@@ -86,13 +91,21 @@ class ApiV1AuthController extends Controller
             ], 401);
         }
 
+        $user = $request->user();
+        if (! ($user instanceof User) || ! $user->hasAnyRole(['Super Admin', 'Admin', 'Manager'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This endpoint is for approved staff accounts only.',
+            ], 403);
+        }
+
         return response()->json([
             'success' => true,
             'user' => [
-                'id' => $request->user()->getKey(),
-                'name' => $request->user()->name,
-                'email' => $request->user()->email,
-                'roles' => $request->user()->getRoleNames()->values(),
+                'id' => $user->getKey(),
+                'name' => $user->name,
+                'email' => $user->email,
+                'roles' => $user->getRoleNames()->values(),
             ],
             'abilities' => $token->abilities ?? [],
             'expires_at' => $token->expires_at?->toIso8601String(),
