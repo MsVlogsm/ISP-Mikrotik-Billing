@@ -8,6 +8,7 @@ use App\Models\SupportCall;
 use App\Models\SupportTicket;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -18,9 +19,9 @@ class MobileSupportApiTest extends TestCase
     public function test_customer_can_open_a_complaint_and_exchange_chat_messages_with_support(): void
     {
         [$customerAccount, $customer] = $this->createCustomer('mobile-support-client', 'SUPPORT-CID-001');
-        $customerToken = $customerAccount->createToken('mobile-support-client', ['customer:portal'])->plainTextToken;
+        Sanctum::actingAs($customerAccount, ['customer:portal']);
 
-        $created = $this->withToken($customerToken)
+        $created = $this
             ->postJson('/api/mobile/v1/support/tickets', [
                 'subject' => 'Internet connection problem',
                 'category' => 'Connection',
@@ -32,8 +33,8 @@ class MobileSupportApiTest extends TestCase
 
         $ticketId = $created->json('data.id');
 
-        $this->withToken($customerToken)
-            ->getJson('/api/mobile/v1/support/tickets')
+        Sanctum::actingAs($customerAccount, ['customer:portal']);
+        $this->getJson('/api/mobile/v1/support/tickets')
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $ticketId);
@@ -43,24 +44,23 @@ class MobileSupportApiTest extends TestCase
             'password' => bcrypt('support-password'),
         ]);
         $staff->assignRole(Role::findOrCreate('Support', 'web'));
-        $staffToken = $staff->createToken('mobile-support-staff', ['api:customers:read', 'support:manage'])->plainTextToken;
-
-        $this->withToken($staffToken)
+        Sanctum::actingAs($staff, ['api:customers:read', 'support:manage']);
+        $this
             ->postJson('/api/mobile/v1/support/tickets/'.$ticketId.'/messages', [
                 'message' => 'Support has received your complaint.',
             ])
             ->assertCreated()
             ->assertJsonPath('data.sender_type', 'staff');
 
-        $this->withToken($customerToken)
-            ->postJson('/api/mobile/v1/support/tickets/'.$ticketId.'/messages', [
+        Sanctum::actingAs($customerAccount, ['customer:portal']);
+        $this->postJson('/api/mobile/v1/support/tickets/'.$ticketId.'/messages', [
                 'message' => 'Thank you. The issue is still happening.',
             ])
             ->assertCreated()
             ->assertJsonPath('data.sender_type', 'customer');
 
-        $this->withToken($customerToken)
-            ->getJson('/api/mobile/v1/support/tickets/'.$ticketId.'/messages')
+        Sanctum::actingAs($customerAccount, ['customer:portal']);
+        $this->getJson('/api/mobile/v1/support/tickets/'.$ticketId.'/messages')
             ->assertOk()
             ->assertJsonCount(3, 'data')
             ->assertJsonPath('data.1.message', 'Support has received your complaint.');
@@ -70,10 +70,8 @@ class MobileSupportApiTest extends TestCase
     {
         [$firstAccount] = $this->createCustomer('mobile-support-owner', 'SUPPORT-CID-OWNER');
         [$secondAccount] = $this->createCustomer('mobile-support-other', 'SUPPORT-CID-OTHER');
-        $ownerToken = $firstAccount->createToken('support-owner', ['customer:portal'])->plainTextToken;
-        $otherToken = $secondAccount->createToken('support-other', ['customer:portal'])->plainTextToken;
-
-        $ticket = $this->withToken($ownerToken)
+        Sanctum::actingAs($firstAccount, ['customer:portal']);
+        $ticket = $this
             ->postJson('/api/mobile/v1/support/tickets', [
                 'subject' => 'Private customer complaint',
                 'message' => 'This is visible only to the account owner and support staff.',
@@ -81,8 +79,8 @@ class MobileSupportApiTest extends TestCase
             ->assertCreated()
             ->json('data');
 
-        $this->withToken($otherToken)
-            ->getJson('/api/mobile/v1/support/tickets/'.$ticket['id'].'/messages')
+        Sanctum::actingAs($secondAccount, ['customer:portal']);
+        $this->getJson('/api/mobile/v1/support/tickets/'.$ticket['id'].'/messages')
             ->assertNotFound();
     }
 
@@ -108,9 +106,8 @@ class MobileSupportApiTest extends TestCase
     public function test_customer_can_start_a_support_call_and_staff_can_accept_it(): void
     {
         [$customerAccount] = $this->createCustomer('mobile-call-client', 'SUPPORT-CALL-CID');
-        $customerToken = $customerAccount->createToken('mobile-call-client', ['customer:portal'])->plainTextToken;
-
-        $ticket = $this->withToken($customerToken)
+        Sanctum::actingAs($customerAccount, ['customer:portal']);
+        $ticket = $this
             ->postJson('/api/mobile/v1/support/tickets', [
                 'subject' => 'Call request',
                 'message' => 'Please call me about this connection issue.',
@@ -118,7 +115,8 @@ class MobileSupportApiTest extends TestCase
             ->assertCreated()
             ->json('data');
 
-        $call = $this->withToken($customerToken)
+        Sanctum::actingAs($customerAccount, ['customer:portal']);
+        $call = $this
             ->postJson('/api/mobile/v1/support/calls', ['ticket_id' => $ticket['id']])
             ->assertCreated()
             ->assertJsonPath('data.status', 'ringing')
@@ -126,21 +124,20 @@ class MobileSupportApiTest extends TestCase
 
         $staff = User::factory()->create();
         $staff->assignRole(Role::findOrCreate('NOC', 'web'));
-        $staffToken = $staff->createToken('mobile-call-noc', ['support:manage'])->plainTextToken;
-
-        $this->withToken($staffToken)
+        Sanctum::actingAs($staff, ['support:manage']);
+        $this
             ->getJson('/api/mobile/v1/support/calls/incoming')
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $call['id']);
 
-        $this->withToken($staffToken)
-            ->patchJson('/api/mobile/v1/support/calls/'.$call['id'], ['action' => 'accept'])
+        Sanctum::actingAs($staff, ['support:manage']);
+        $this->patchJson('/api/mobile/v1/support/calls/'.$call['id'], ['action' => 'accept'])
             ->assertOk()
             ->assertJsonPath('data.status', 'accepted');
 
-        $this->withToken($customerToken)
-            ->getJson('/api/mobile/v1/support/calls/'.$call['id'])
+        Sanctum::actingAs($customerAccount, ['customer:portal']);
+        $this->getJson('/api/mobile/v1/support/calls/'.$call['id'])
             ->assertOk()
             ->assertJsonPath('data.status', 'accepted');
 
@@ -155,22 +152,21 @@ class MobileSupportApiTest extends TestCase
     {
         [$customerAccount] = $this->createCustomer('mobile-call-owner', 'SUPPORT-CALL-OWNER');
         [$otherAccount] = $this->createCustomer('mobile-call-visitor', 'SUPPORT-CALL-VISITOR');
-        $ownerToken = $customerAccount->createToken('call-owner', ['customer:portal'])->plainTextToken;
-        $otherToken = $otherAccount->createToken('call-other', ['customer:portal'])->plainTextToken;
-
-        $ticket = $this->withToken($ownerToken)
+        Sanctum::actingAs($customerAccount, ['customer:portal']);
+        $ticket = $this
             ->postJson('/api/mobile/v1/support/tickets', [
                 'subject' => 'Private call',
                 'message' => 'Support only.',
             ])->json('data');
 
-        $call = $this->withToken($ownerToken)
+        Sanctum::actingAs($customerAccount, ['customer:portal']);
+        $call = $this
             ->postJson('/api/mobile/v1/support/calls', ['ticket_id' => $ticket['id']])
             ->assertCreated()
             ->json('data');
 
-        $this->withToken($otherToken)
-            ->getJson('/api/mobile/v1/support/calls/'.$call['id'])
+        Sanctum::actingAs($otherAccount, ['customer:portal']);
+        $this->getJson('/api/mobile/v1/support/calls/'.$call['id'])
             ->assertNotFound();
     }
 
