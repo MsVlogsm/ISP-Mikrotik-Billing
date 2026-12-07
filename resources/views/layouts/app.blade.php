@@ -29,6 +29,7 @@
     @filamentStyles
     <link rel="stylesheet" href="{{ asset('css/filament/filament/app.css') }}">
     <link rel="stylesheet" href="{{ asset('css/xlink-dark-mode-readability.css') }}?v={{ filemtime(public_path('css/xlink-dark-mode-readability.css')) }}">
+    <link rel="stylesheet" href="{{ asset('xlink-dashboard/xlink-admin-shell-refresh.css') }}">
     @livewireStyles
     <!-- ===============================================-->
     <!--    Stylesheets-->
