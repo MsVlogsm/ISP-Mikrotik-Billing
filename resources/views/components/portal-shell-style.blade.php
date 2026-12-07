@@ -246,3 +246,120 @@ html[data-bs-theme="dark"] .fi-ta-header-cell {
     }
 }
 </style>
+
+<style>
+/* Filament 5.12 — X-Link customer portal component hooks */
+:root {
+    --xlink-portal-canvas: #f4f7fb;
+    --xlink-portal-surface: #ffffff;
+    --xlink-portal-text: #182230;
+    --xlink-portal-muted: #64748b;
+    --xlink-portal-border: #e2e8f0;
+    --xlink-portal-accent: #1d9bf0;
+}
+html[data-bs-theme="dark"] {
+    --xlink-portal-canvas: #000000;
+    --xlink-portal-surface: #16181c;
+    --xlink-portal-text: #e7e9ea;
+    --xlink-portal-muted: #a8b0b8;
+    --xlink-portal-border: #2f3336;
+}
+body.fi-body .fi-main,
+body.fi-body .fi-main-ctn {
+    background: var(--xlink-portal-canvas) !important;
+    color: var(--xlink-portal-text);
+}
+body.fi-body .fi-sidebar-item-btn {
+    min-height: 2.65rem;
+    margin: 2px 0;
+    padding: .58rem .75rem;
+    border: 1px solid transparent;
+    border-radius: .65rem;
+    color: #d5dfeb;
+    font-size: .86rem;
+    font-weight: 600;
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+body.fi-body .fi-sidebar-item-btn:hover,
+body.fi-body .fi-sidebar-item-btn:focus-visible {
+    border-color: #2b4057;
+    background: #17283b;
+    color: #ffffff;
+}
+body.fi-body .fi-sidebar-item.fi-active > .fi-sidebar-item-btn,
+body.fi-body .fi-sidebar-item-btn[aria-current="page"] {
+    border-color: rgba(29, 155, 240, .32);
+    background: rgba(29, 155, 240, .18);
+    color: #ffffff;
+    box-shadow: inset 3px 0 #1d9bf0;
+}
+body.fi-body .fi-sidebar-item-label {
+    font-weight: 600;
+}
+body.fi-body .fi-sidebar-group-btn {
+    min-height: 2.2rem;
+}
+body.fi-body .fi-sidebar-group-label {
+    color: #92a6bc;
+    font-size: .68rem;
+    font-weight: 800;
+    letter-spacing: .08em;
+}
+
+body.fi-body .fi-topbar {
+    min-height: 4.15rem;
+    border-bottom: 1px solid var(--xlink-portal-border);
+    background: color-mix(in srgb, var(--xlink-portal-surface) 94%, transparent);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, .035);
+    backdrop-filter: blur(12px);
+}
+body.fi-body .fi-page-header-heading {
+    color: var(--xlink-portal-text);
+    font-size: 1.3rem;
+    font-weight: 800;
+    letter-spacing: -.025em;
+}
+body.fi-body :is(.fi-section, .fi-wi, .portal-card) {
+    border: 1px solid var(--xlink-portal-border);
+    border-radius: 1rem;
+    background: var(--xlink-portal-surface);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, .055);
+}
+body.fi-body .fi-section-header {
+    border-bottom: 1px solid var(--xlink-portal-border);
+}
+body.fi-body .fi-section-header-heading,
+body.fi-body .fi-wi-header-heading {
+    color: var(--xlink-portal-text);
+    font-weight: 750;
+}
+body.fi-body .fi-ta-header-cell {
+    color: var(--xlink-portal-muted);
+    font-size: .72rem;
+    font-weight: 750;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+body.fi-body .fi-ta-cell {
+    vertical-align: middle;
+}
+body.fi-body :is(.fi-input-wrp, .fi-fo-field-wrp) {
+    border-color: var(--xlink-portal-border);
+    border-radius: .65rem;
+}
+body.fi-body :is(.fi-btn, .fi-icon-btn) {
+    border-radius: .6rem;
+    font-weight: 650;
+}
+body.fi-body :is(.fi-pagination, .fi-ta-pagination) {
+    color: var(--xlink-portal-muted);
+}
+body.fi-body .fi-sidebar-sub-group-items {
+    margin-left: .35rem;
+    border-left: 1px solid rgba(148, 163, 184, .2);
+}
+body.fi-body :is(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid rgba(29, 155, 240, .42);
+    outline-offset: 2px;
+}
+</style>

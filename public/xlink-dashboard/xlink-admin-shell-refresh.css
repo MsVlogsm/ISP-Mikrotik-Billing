@@ -208,3 +208,141 @@ html[data-bs-theme="dark"] body.fi-body .content .text-600 {
         transition: none !important;
     }
 }
+
+/* Shared workspace controls and secondary surfaces */
+body.fi-body .content .card .card-footer {
+    border-top: 1px solid var(--xlink-shell-border);
+    background: color-mix(in srgb, var(--xlink-shell-surface) 92%, var(--xlink-shell-canvas));
+    color: var(--xlink-shell-muted);
+}
+body.fi-body .content .card .card-title {
+    color: var(--xlink-shell-text);
+    font-weight: 750;
+    letter-spacing: -.012em;
+}
+body.fi-body .content .form-label,
+body.fi-body .content .col-form-label {
+    color: var(--xlink-shell-text);
+    font-size: .82rem;
+    font-weight: 650;
+}
+body.fi-body .content .form-text,
+body.fi-body .content .help-block {
+    color: var(--xlink-shell-muted);
+    font-size: .76rem;
+}
+body.fi-body .content :is(.form-control, .form-select):focus {
+    border-color: #1d9bf0;
+    box-shadow: 0 0 0 .2rem rgba(29, 155, 240, .16);
+}
+body.fi-body .content .btn {
+    min-height: 2.25rem;
+    padding: .48rem .85rem;
+    font-weight: 650;
+    letter-spacing: -.005em;
+}
+body.fi-body .content .btn.btn-sm {
+    min-height: 2rem;
+    padding: .35rem .65rem;
+    font-size: .78rem;
+}
+body.fi-body .content .btn.btn-lg {
+    min-height: 2.75rem;
+    padding: .65rem 1.1rem;
+}
+
+body.fi-body .content :is(.dropdown-menu, .modal-content, .offcanvas, .popover) {
+    border: 1px solid var(--xlink-shell-border);
+    border-radius: .85rem;
+    background: var(--xlink-shell-surface);
+    color: var(--xlink-shell-text);
+    box-shadow: var(--xlink-shell-shadow);
+}
+body.fi-body .content :is(.modal-header, .modal-footer, .offcanvas-header) {
+    border-color: var(--xlink-shell-border);
+}
+body.fi-body .content .dropdown-item {
+    border-radius: .45rem;
+}
+body.fi-body .content .dropdown-item:focus,
+body.fi-body .content .dropdown-item:hover {
+    background: color-mix(in srgb, var(--xlink-shell-surface) 86%, var(--xlink-shell-canvas));
+    color: var(--xlink-shell-text);
+}
+body.fi-body .content .alert {
+    border-radius: .75rem;
+}
+body.fi-body .content .nav-tabs {
+    border-bottom-color: var(--xlink-shell-border);
+    gap: .2rem;
+}
+body.fi-body .content .nav-tabs .nav-link {
+    border-radius: .65rem .65rem 0 0;
+    color: var(--xlink-shell-muted);
+    font-weight: 600;
+}
+body.fi-body .content .nav-tabs .nav-link.active {
+    border-color: var(--xlink-shell-border) var(--xlink-shell-border) var(--xlink-shell-surface);
+    background: var(--xlink-shell-surface);
+    color: var(--xlink-shell-text);
+}
+body.fi-body .content .pagination .page-link {
+    border-color: var(--xlink-shell-border);
+    background: var(--xlink-shell-surface);
+    color: var(--xlink-shell-text);
+}
+body.fi-body .content .pagination .page-item.active .page-link {
+    border-color: #1d9bf0;
+    background: #1d9bf0;
+    color: #fff;
+}
+
+body.fi-body .content :is(.dataTables_wrapper, .dt-container) {
+    color: var(--xlink-shell-text);
+}
+body.fi-body .content :is(.dataTables_wrapper, .dt-container) :is(input, select) {
+    min-height: 2.25rem;
+    border: 1px solid var(--xlink-shell-border);
+    border-radius: .55rem;
+    background: var(--xlink-shell-surface);
+    color: var(--xlink-shell-text);
+    padding: .35rem .65rem;
+}
+body.fi-body .content :is(.dataTables_wrapper, .dt-container) :is(.dataTables_info, .dt-info) {
+    color: var(--xlink-shell-muted);
+    font-size: .78rem;
+}
+body.fi-body .content :is(.dataTables_wrapper, .dt-container) .pagination {
+    margin-bottom: 0;
+}
+body.fi-body .content .table-responsive {
+    border-radius: .85rem;
+    -webkit-overflow-scrolling: touch;
+}
+body.fi-body .content .table > :not(caption) > * > * {
+    vertical-align: middle;
+}
+body.fi-body .content .breadcrumb {
+    color: var(--xlink-shell-muted);
+    font-size: .78rem;
+}
+body.fi-body .content .breadcrumb-item.active {
+    color: var(--xlink-shell-text);
+}
+body.fi-body .content .badge {
+    font-weight: 650;
+    letter-spacing: .005em;
+}
+@media (max-width: 767.98px) {
+    body.fi-body .content :is(.form-control, .form-select, .btn) {
+        min-height: 2.75rem;
+    }
+    body.fi-body .content .card .card-footer {
+        padding: .75rem .9rem;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    body.fi-body .content :is(.btn, .dropdown-item, .page-link) {
+        transition: none !important;
+    }
+}
