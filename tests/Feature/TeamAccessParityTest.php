@@ -23,7 +23,7 @@ class TeamAccessParityTest extends TestCase
     {
         $routes = [
             'xlink.team-access','staff-team','attendance','attendance-report','attendance-settings',
-            'attendance-leave','attendance-payroll','staff-conveyance','user-activity','team-access.demo',
+            'attendance-leave','attendance-payroll','staff-conveyance','user-activity',
         ];
 
         foreach ($routes as $name) {

@@ -170,7 +170,7 @@ class DashboardController extends Controller
             $systemOverview = [];
         }
 
-        // Reference-aligned KPI metrics. These are derived from live application data, not demo snapshot values.
+        // Reference-aligned KPI metrics. These are derived from live application data, not placeholder snapshot values.
         $today = Carbon::today();
         $monthStart = Carbon::now()->startOfMonth();
         $monthEnd = Carbon::now()->endOfMonth();

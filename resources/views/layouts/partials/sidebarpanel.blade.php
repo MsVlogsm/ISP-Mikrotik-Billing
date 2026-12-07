@@ -510,7 +510,6 @@
                         <a wire:navigate.hover class="nav-link" href="{{ route('attendance-leave') }}">{{ __('Leave Management') }}</a>
                         <a wire:navigate.hover class="nav-link" href="{{ route('attendance-payroll') }}">{{ __('Payroll & Salary') }}</a>
                         <a wire:navigate.hover class="nav-link" href="{{ route('attendance-settings') }}">{{ __('Attendance Settings') }}</a>
-                        <a wire:navigate.hover class="nav-link" href="{{ route('team-access.demo') }}">{{ __('Demo Module') }}</a>
                     </div>
                     @elseif($menuId === 'systemSettingsMenu')
                     <div class="collapse ps-4" id="{{ $menuId }}">

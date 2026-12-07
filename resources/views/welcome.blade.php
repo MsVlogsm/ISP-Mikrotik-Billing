@@ -533,7 +533,7 @@
 						<div id="team-list" class="owl-carousel">
 							<div>
 								<div class="block wow fadeInLeft" data-wow-delay=".9s">
-									<img src="img\team-demo.png" alt="">
+									<img src="{{ asset('images/team-placeholder.png') }}" alt="">
 									<div class="team-overlay">
 										<h3>ROBERT SMITH <span>{{ __('Product Designer') }}</span></h3>
 										<span class="icon"><i class="ion-quote"></i></span>
@@ -543,7 +543,7 @@
 							</div>
 							<div>
 								<div class="block wow fadeInLeft" data-wow-delay=".9s">
-									<img src="img\team-demo.png" alt="">
+									<img src="{{ asset('images/team-placeholder.png') }}" alt="">
 									<div class="team-overlay">
 										<h3>ROBERT SMITH <span>{{ __('Product Designer') }}</span></h3>
 										<span class="icon"><i class="ion-quote"></i></span>
@@ -553,7 +553,7 @@
 							</div>
 							<div>
 								<div class="block wow fadeInLeft" data-wow-delay=".9s">
-									<img src="img\team-demo.png" alt="">
+									<img src="{{ asset('images/team-placeholder.png') }}" alt="">
 									<div class="team-overlay">
 										<h3>ROBERT SMITH <span>{{ __('Product Designer') }}</span></h3>
 										<span class="icon"><i class="ion-quote"></i></span>
@@ -563,7 +563,7 @@
 							</div>
 							<div>
 								<div class="block wow fadeInLeft" data-wow-delay=".9s">
-									<img src="img\team-demo.png" alt="">
+									<img src="{{ asset('images/team-placeholder.png') }}" alt="">
 									<div class="team-overlay">
 										<h3>ROBERT SMITH <span>{{ __('Product Designer') }}</span></h3>
 										<span class="icon"><i class="ion-quote"></i></span>

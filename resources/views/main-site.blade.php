@@ -738,7 +738,7 @@
                                     <div class="swiper-slide p-1">
                                         <div class="block wow fadeInLeft w-100 h-100 d-flex flex-column"
                                             data-wow-delay=".3s">
-                                            <img src="{{ isset($member['image']) && $member['image'] ? site_image($member['image']) : asset('images/team-demo.png') }}"
+                                            <img src="{{ isset($member['image']) && $member['image'] ? site_image($member['image']) : asset('images/team-placeholder.png') }}"
                                                 alt="{{ $member['name'] ?? '' }}">
                                             <div class="team-overlay">
                                                 <h3>{{ strtoupper($member['name'] ?? '') }}
@@ -961,7 +961,7 @@
                                             <div class="media w-100 wow fadeInLeft" data-wow-delay=".3s">
                                                 <div class="media-left">
                                                     <a href="#">
-                                                        <img src="{{ !empty($testimonial['image']) ? site_image($testimonial['image']) : asset('images/team-demo.png') }}"
+                                                        <img src="{{ !empty($testimonial['image']) ? site_image($testimonial['image']) : asset('images/team-placeholder.png') }}"
                                                             alt="{{ $testimonial['name'] ?? '' }}">
                                                     </a>
                                                 </div>
@@ -981,7 +981,7 @@
                                         <div class="swiper-slide h-auto d-flex">
                                             <div class="media w-100 wow fadeInLeft" data-wow-delay=".3s">
                                                 <div class="media-left">
-                                                    <a href="#"><img src="{{ asset('images/team-demo.png') }}"
+                                                    <a href="#"><img src="{{ asset('images/team-placeholder.png') }}"
                                                             alt=""></a>
                                                 </div>
                                                 <div class="media-body">

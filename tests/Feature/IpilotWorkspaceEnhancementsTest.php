@@ -42,9 +42,9 @@ class IpilotWorkspaceEnhancementsTest extends TestCase
             'map_latitude' => '23.8103',
             'map_longitude' => '90.4125',
             'map_zoom' => 12,
-            'woosmap_public_key' => 'public-demo-key',
-            'woosmap_private_key' => 'private-demo-key',
-            'google_maps_api_key' => 'google-demo-key',
+            'woosmap_public_key' => 'public-fixture-key',
+            'woosmap_private_key' => 'private-fixture-key',
+            'google_maps_api_key' => 'google-fixture-key',
             'default_notification_channel' => 'sms',
             'fallback_notification_channel' => 'whatsapp',
             'daily_billing_cutoff_time_pppoe' => '00:30',
@@ -94,15 +94,15 @@ class IpilotWorkspaceEnhancementsTest extends TestCase
 
         $privateCipher = MainSiteData::getValue('ipilot_woosmap_private_key');
         $googleCipher = MainSiteData::getValue('ipilot_google_maps_api_key');
-        $this->assertNotSame('private-demo-key', $privateCipher);
-        $this->assertNotSame('google-demo-key', $googleCipher);
-        $this->assertSame('private-demo-key', Crypt::decryptString($privateCipher));
-        $this->assertSame('google-demo-key', Crypt::decryptString($googleCipher));
+        $this->assertNotSame('private-fixture-key', $privateCipher);
+        $this->assertNotSame('google-fixture-key', $googleCipher);
+        $this->assertSame('private-fixture-key', Crypt::decryptString($privateCipher));
+        $this->assertSame('google-fixture-key', Crypt::decryptString($googleCipher));
 
         $this->get(route('ipilot.app-settings'))
             ->assertOk()
-            ->assertDontSee('private-demo-key')
-            ->assertDontSee('google-demo-key');
+            ->assertDontSee('private-fixture-key')
+            ->assertDontSee('google-fixture-key');
     }
 
     public function test_application_settings_reject_invalid_map_coordinates_and_service_schemes(): void

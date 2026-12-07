@@ -1,0 +1,158 @@
+/* X-Link Billing dashboard surface refresh — visual overrides only */
+.dashboard-shell {
+    --db-gap: 12px;
+    --db-radius: 14px;
+    --db-panel-bg: var(--bs-body-bg);
+    --db-panel-border: var(--bs-border-color);
+    --db-shadow: 0 1px 3px rgba(15, 23, 42, .055);
+}
+.dashboard-controlbar {
+    gap: 16px;
+    margin-bottom: 14px;
+    padding: 14px 16px;
+    border: 1px solid var(--db-panel-border);
+    border-radius: 14px;
+    background: var(--db-panel-bg);
+    box-shadow: var(--db-shadow);
+}
+.dashboard-controlbar h2 {
+    font-size: 1.35rem;
+    font-weight: 800;
+    letter-spacing: -.025em;
+}
+.dashboard-kicker {
+    letter-spacing: .09em;
+}
+.dashboard-priority-metrics,
+.dashboard-card-deck {
+    gap: 12px;
+}
+.dashboard-card {
+    min-height: 112px;
+    padding: 15px 16px;
+    border: 1px solid var(--db-panel-border) !important;
+    border-radius: 14px !important;
+    box-shadow: var(--db-shadow) !important;
+    transition: transform 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+.dashboard-card:hover {
+    transform: translateY(-1px);
+    border-color: color-mix(in srgb, var(--brand-accent, #1d9bf0) 38%, var(--db-panel-border)) !important;
+    box-shadow: 0 7px 18px rgba(15, 23, 42, .08) !important;
+}
+.dashboard-card-icon {
+    width: 44px;
+    height: 44px;
+    flex-basis: 44px;
+    border-radius: 12px;
+}
+.dashboard-card-label {
+    font-size: .78rem;
+    font-weight: 750;
+    line-height: 1.35;
+}
+.dashboard-card-value {
+    font-size: 1.55rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.035em;
+}
+.dashboard-card-sub {
+    font-size: .7rem;
+    line-height: 1.4;
+}
+.dashboard-panel {
+    border-radius: 14px;
+    box-shadow: var(--db-shadow);
+}
+.dashboard-panel > header {
+    padding: 14px 16px;
+}
+.dashboard-panel > header h3 {
+    font-weight: 750;
+    letter-spacing: -.01em;
+}
+.dashboard-chart-shell {
+    padding: 14px 16px;
+}
+.dashboard-recent-table {
+    font-size: .79rem;
+}
+.dashboard-recent-table th,
+.dashboard-recent-table td {
+    padding: .65rem .8rem;
+}
+.dashboard-controlbar :is(button, a):focus-visible,
+.dashboard-card:focus-visible,
+.dashboard-panel a:focus-visible {
+    outline: 2px solid var(--brand-accent, #1d9bf0);
+    outline-offset: 3px;
+}
+html[data-bs-theme="dark"] .dashboard-shell {
+    --db-panel-bg: #16181c;
+    --db-panel-border: #2f3336;
+    --db-shadow: none;
+}
+html[data-bs-theme="dark"] .dashboard-controlbar,
+html[data-bs-theme="dark"] .dashboard-panel {
+    background: #16181c;
+    border-color: #2f3336;
+}
+html[data-bs-theme="dark"] .dashboard-card {
+    border-color: #2f3336 !important;
+    box-shadow: none !important;
+}
+html[data-bs-theme="dark"] .dashboard-card:hover {
+    border-color: rgba(29, 155, 240, .5) !important;
+    box-shadow: 0 0 0 1px rgba(29, 155, 240, .12) !important;
+}
+html[data-bs-theme="dark"] .dashboard-panel > header {
+    border-bottom-color: #2f3336;
+}
+@media (max-width: 991.98px) {
+    .dashboard-controlbar {
+        padding: 12px 14px;
+    }
+    .dashboard-card {
+        min-height: 104px;
+        padding: 13px;
+    }
+}
+@media (max-width: 575.98px) {
+    .dashboard-shell {
+        --db-gap: 8px;
+    }
+    .dashboard-priority-metrics,
+    .dashboard-card-deck {
+        gap: 8px;
+    }
+    .dashboard-controlbar {
+        align-items: flex-start;
+        gap: 8px;
+        padding: 11px 12px;
+    }
+    .dashboard-controlbar h2 {
+        font-size: 1.15rem;
+    }
+    .dashboard-card {
+        min-height: 94px;
+        padding: 10px !important;
+    }
+    .dashboard-card-icon {
+        width: 38px;
+        height: 38px;
+        flex-basis: 38px;
+        border-radius: 10px;
+    }
+    .dashboard-card-value {
+        font-size: 1.25rem;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .dashboard-card {
+        transition: none !important;
+    }
+    .dashboard-card:hover {
+        transform: none !important;
+    }
+}

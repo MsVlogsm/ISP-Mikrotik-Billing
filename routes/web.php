@@ -1392,7 +1392,6 @@ Route::middleware([
         Route::post('/staff-conveyance/claim', [\App\Http\Controllers\TeamAccessController::class, 'submitClaim'])->name('staff-conveyance.claim');
         Route::put('/staff-conveyance/claim/{claim}', [\App\Http\Controllers\TeamAccessController::class, 'reviewClaim'])->name('staff-conveyance.claim.review');
         Route::get('/user-activity', fn () => redirect()->route('admin.activity-logs'))->name('user-activity');
-        Route::get('/team-access/demo', [\App\Http\Controllers\TeamAccessController::class, 'demo'])->name('team-access.demo');
                 // Company settings hub and the operational values already consumed by billing jobs.
         Route::get('/company-settings', function () {
             return view('xlink.company-settings');
