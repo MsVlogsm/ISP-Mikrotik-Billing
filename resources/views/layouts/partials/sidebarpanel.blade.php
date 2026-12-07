@@ -56,7 +56,7 @@
             @endcanany
 
             {{-- ── Billing & Payments ── --}}
-            @canany(['payment-collection', 'payment-collection-edit', 'payment-collection-invoice', 'payment-history',
+            @canany(['payment-collection', 'payment-submissions', 'payment-collection-edit', 'payment-collection-invoice', 'payment-history',
                 'payment-collection-report', 'collection-list', 'without-collection-list', 'amount-collection'])
                 <li class="nav-item">
                     <div class="row navbar-vertical-label-wrapper mt-3 mb-2">
@@ -74,6 +74,15 @@
                             </div>
                         </a>
                     @endcan
+@can('payment-submissions')
+    <a wire:navigate.hover wire:current="active" class="nav-link" href="{{ route('payment-submissions.index') }}"
+                            role="button">
+                            <div class="d-flex align-items-center">
+                                <span class="nav-link-icon"><i class="bi bi-cash-coin"></i></span>
+                                <span class="nav-link-text ps-1">{{ __('Manual Payment Submission') }}</span>
+                            </div>
+                        </a>
+@endcan
                     @can('payment-collection-edit')
                         <a wire:navigate.hover wire:current="active" class="nav-link" href="{{ route('collection-edit') }}"
                             role="button">

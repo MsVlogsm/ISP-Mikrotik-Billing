@@ -148,6 +148,26 @@ class MobileSupportApiTest extends TestCase
         ]);
     }
 
+    public function test_support_call_rate_limit_is_independent_from_support_polling(): void
+    {
+        [$customerAccount] = $this->createCustomer('mobile-call-rate-limit', 'SUPPORT-CALL-RATE-LIMIT');
+        Sanctum::actingAs($customerAccount, ['customer:portal']);
+        $ticket = $this->postJson('/api/mobile/v1/support/tickets', [
+            'subject' => 'Rate limit separation',
+            'message' => 'Polling must not consume the support call limit.',
+        ])->assertCreated()->json('data');
+
+        for ($i = 0; $i < 4; $i++) {
+            Sanctum::actingAs($customerAccount, ['customer:portal']);
+            $this->getJson('/api/mobile/v1/support/calls/incoming')->assertOk();
+        }
+
+        Sanctum::actingAs($customerAccount, ['customer:portal']);
+        $this->postJson('/api/mobile/v1/support/calls', ['ticket_id' => $ticket['id']])
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'ringing');
+    }
+
     public function test_support_calls_cannot_be_accessed_by_unrelated_accounts(): void
     {
         [$customerAccount] = $this->createCustomer('mobile-call-owner', 'SUPPORT-CALL-OWNER');
