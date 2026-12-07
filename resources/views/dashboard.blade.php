@@ -5,6 +5,7 @@
 <link rel="stylesheet" href="{{ asset('xlink-dashboard/layout-fixes.css') }}">
 <link rel="stylesheet" href="{{ asset('xlink-dashboard/report-ux.css') }}">
 <link rel="stylesheet" href="{{ asset('xlink-dashboard/ui-polish-20260826.css') }}">
+<link rel="stylesheet" href="{{ asset('xlink-dashboard/xlink-ui-refresh.css') }}">
 <style>
 .dashboard-priority-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--db-gap);margin:0 0 18px}
 .dashboard-priority-metrics .dashboard-card{margin:0;min-width:0}
