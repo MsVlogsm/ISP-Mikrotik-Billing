@@ -78,7 +78,7 @@ Route::prefix('portal/v1')->name('api.portal.v1.')->group(function () {
         ->middleware('throttle:6,1')
         ->name('auth.login');
 
-    Route::middleware(['auth:sanctum', 'throttle:60,1'])->group(function () {
+    Route::middleware([UseAppAuthorizationHeader::class, 'auth:sanctum', 'throttle:60,1'])->group(function () {
         Route::get('/packages', [CustomerPortalApiController::class, 'packages'])->name('packages.index');
         Route::get('/package-change-requests', [CustomerPortalApiController::class, 'packageChangeRequests'])->name('package-change-requests.index');
         Route::post('/package-change-requests', [CustomerPortalApiController::class, 'createPackageChangeRequest'])->middleware('throttle:10,1')->name('package-change-requests.store');
@@ -90,6 +90,7 @@ Route::prefix('portal/v1')->name('api.portal.v1.')->group(function () {
         Route::post('/auth/logout', [CustomerPortalApiController::class, 'logout'])->name('auth.logout');
     });
 });
+
 
 // iPilot API v2: client-credential token exchange and scoped read-only resources.
 Route::prefix('v2')->name('api.v2.')->group(function () {

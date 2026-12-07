@@ -58,6 +58,9 @@ class ApiV1AuthController extends Controller
         if ($user->hasRole('Super Admin') || $user->hasAnyPermission(['network-inventory', 'mikrotik-setup'])) {
             $abilities[] = 'network:read';
         }
+        if ($user->hasRole('Super Admin') || $user->hasAnyPermission(['manage-purchase-requests'])) {
+            $abilities[] = 'customer:package-requests:manage';
+        }
 
         $issuedToken = $user->createToken(
             'xlink-android: '.$deviceName,

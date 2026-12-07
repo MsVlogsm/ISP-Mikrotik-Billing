@@ -25,6 +25,7 @@ class RoleSeeder extends Seeder
             'create-web-content',
             'edit-web-content',
             'delete-web-content',
+            'payment-submissions',
         ]);
 
         $productManager->givePermissionTo([

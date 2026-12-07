@@ -39,7 +39,7 @@
                 </li>
             @endcanany
 
-            @canany(['payment-collection', 'payment-collection-edit', 'payment-collection-invoice', 'payment-history',
+            @canany(['payment-collection', 'payment-submissions', 'payment-collection-edit', 'payment-collection-invoice', 'payment-history',
                 'payment-collection-report', 'collection-list', 'without-collection-list', 'amount-collection'])
                 <li class="nav-item dropdown">
                     <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown"
@@ -53,6 +53,10 @@
                                 <a wire:navigate.hover wire:current="active" class="dropdown-item link-600 fw-medium"
                                     href="{{ route('payment-collection') }}">{{ __('Payment Collection') }}</a>
                             @endcan
+@can('payment-submissions')
+    <a wire:navigate.hover wire:current="active" class="dropdown-item link-600 fw-medium"
+                                    href="{{ route('payment-submissions.index') }}">{{ __('Manual Payment Submission') }}</a>
+@endcan
                             @can('payment-collection-edit')
                                 <a wire:navigate.hover wire:current="active" class="dropdown-item link-600 fw-medium"
                                     href="{{ route('collection-edit') }}">{{ __('Collection Edit') }}</a>
