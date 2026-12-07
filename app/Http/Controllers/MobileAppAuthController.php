@@ -78,7 +78,7 @@ class MobileAppAuthController extends Controller
             ], 401);
         }
 
-        if (! $user->hasAnyRole(['Super Admin', 'Admin', 'Manager'])) {
+        if (! $user->hasAnyRole(['Super Admin', 'Admin', 'Manager', 'NOC', 'Support'])) {
             return response()->json([
                 'success' => false,
                 'message' => 'This account is not permitted to use the X-Link admin app.',
@@ -100,6 +100,8 @@ class MobileAppAuthController extends Controller
         if ($user->hasRole('Super Admin') || $user->hasAnyPermission(['manage-purchase-requests'])) {
             $abilities[] = 'customer:package-requests:manage';
         }
+
+        $abilities[] = 'support:manage';
 
         $expiresAt = now()->addHours(12);
         $issuedToken = $user->createToken(
