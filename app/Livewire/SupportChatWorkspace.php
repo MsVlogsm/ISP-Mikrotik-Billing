@@ -1,0 +1,220 @@
+<?php
+
+namespace App\Livewire;
+
+use App\Models\SupportTicket;
+use App\Models\SupportTicketMessage;
+use App\Models\SupportTicketTemplate;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Component;
+use Livewire\WithFileUploads;
+
+class SupportChatWorkspace extends Component
+{
+    use WithFileUploads;
+
+    private const STAFF_ROLES = ['Super Admin', 'Admin', 'Manager', 'NOC', 'Support'];
+
+    public string $search = '';
+    public string $statusFilter = 'active';
+    public ?int $activeTicketId = null;
+    public string $reply = '';
+    public string $quickReply = '';
+    public $attachment = null;
+
+    public function mount(): void
+    {
+        $this->authorizeChat();
+        $this->activeTicketId = $this->ticketQuery()->value('id');
+    }
+
+    private function authorizeChat(): void
+    {
+        abort_unless(auth()->user()?->hasAnyRole(self::STAFF_ROLES), 403);
+    }
+
+    private function ticketQuery()
+    {
+        $query = SupportTicket::query()->with(['customer', 'assignee'])->latest('updated_at');
+
+        if ($this->statusFilter === 'active') {
+            $query->whereIn('status', ['new', 'open', 'pending', 'in_progress']);
+        } elseif ($this->statusFilter !== 'all') {
+            $query->where('status', $this->statusFilter);
+        }
+
+        if (trim($this->search) !== '') {
+            $term = trim($this->search);
+            $query->where(function ($q) use ($term) {
+                $q->where('ticket_no', 'like', '%'.$term.'%')
+                    ->orWhere('subject', 'like', '%'.$term.'%')
+                    ->orWhere('customer_unique_id', 'like', '%'.$term.'%')
+                    ->orWhereHas('customer', fn ($customer) => $customer->where('customer_name', 'like', '%'.$term.'%'));
+            });
+        }
+
+        return $query;
+    }
+
+    private function activeTicket(): SupportTicket
+    {
+        $this->authorizeChat();
+
+        return SupportTicket::query()->with(['customer', 'assignee'])->findOrFail($this->activeTicketId);
+    }
+
+    public function selectTicket(int $ticketId): void
+    {
+        $this->authorizeChat();
+        SupportTicket::query()->findOrFail($ticketId);
+        $this->activeTicketId = $ticketId;
+        $this->reset(['reply', 'attachment', 'quickReply']);
+    }
+
+    public function updatedQuickReply(): void
+    {
+        if ($this->quickReply !== '') {
+            $this->reply = $this->quickReply;
+        }
+    }
+
+    public function refreshConversation(): void
+    {
+        $this->authorizeChat();
+        if ($this->activeTicketId) {
+            SupportTicket::query()->findOrFail($this->activeTicketId);
+        }
+    }
+
+    public function sendReply(): void
+    {
+        $this->authorizeChat();
+        $ticket = $this->activeTicket();
+        $messageText = trim($this->reply);
+
+        if ($messageText === '' && ! $this->attachment) {
+            $this->addError('reply', 'Write a reply or attach a file.');
+            return;
+        }
+
+        $this->validate([
+            'reply' => ['nullable', 'string', 'max:5000'],
+            'attachment' => ['nullable', 'file', 'mimes:jpg,jpeg,png,gif,webp,pdf,txt', 'max:5120'],
+        ]);
+
+        $attachmentPath = null;
+        if ($this->attachment) {
+            $attachmentPath = $this->attachment->store('support-chat/'.$ticket->id, 'local');
+        }
+
+        try {
+            DB::transaction(function () use ($ticket, $messageText, $attachmentPath): void {
+                $message = SupportTicketMessage::query()->create([
+                    'support_ticket_id' => $ticket->id,
+                    'sender_type' => 'staff',
+                    'sender_id' => auth()->id(),
+                    'message' => $messageText ?: 'Shared an attachment.',
+                    'attachment_path' => $attachmentPath,
+                    'attachment_mime' => $this->attachment?->getMimeType(),
+                    'attachment_size' => $this->attachment?->getSize(),
+                ]);
+
+                $ticket->forceFill([
+                    'admin_reply' => $messageText ?: 'Shared an attachment.',
+                    'replied_at' => now(),
+                    'replied_by' => auth()->user()->name,
+                    'status' => 'in_progress',
+                ])->save();
+            });
+        } catch (\Throwable $exception) {
+            if ($attachmentPath) {
+                Storage::disk('local')->delete($attachmentPath);
+            }
+
+            throw $exception;
+        }
+
+        $this->reset(['reply', 'attachment', 'quickReply']);
+        session()->flash('chat_message', 'Reply sent.');
+    }
+
+    public function setTicketStatus(string $status): void
+    {
+        $this->authorizeChat();
+        abort_unless(in_array($status, ['new', 'open', 'pending', 'in_progress', 'resolved', 'closed'], true), 422);
+
+        $ticket = $this->activeTicket();
+        $ticket->update(['status' => $status]);
+        session()->flash('chat_message', 'Conversation status updated.');
+    }
+
+    public function downloadAttachment(int $messageId)
+    {
+        $this->authorizeChat();
+        $message = SupportTicketMessage::query()
+            ->where('support_ticket_id', $this->activeTicketId)
+            ->findOrFail($messageId);
+
+        abort_unless($message->attachment_path && Storage::disk('local')->exists($message->attachment_path), 404);
+
+        return Storage::disk('local')->download($message->attachment_path, basename($message->attachment_path));
+    }
+
+    public function render()
+    {
+        $this->authorizeChat();
+
+        $tickets = $this->ticketQuery()->limit(80)->get();
+        if ($this->activeTicketId && ! $tickets->contains('id', $this->activeTicketId)) {
+            $ticketExists = SupportTicket::query()->whereKey($this->activeTicketId)->exists();
+            if (! $ticketExists) {
+                $this->activeTicketId = $tickets->first()?->id;
+            }
+        }
+
+        $activeTicket = $this->activeTicketId
+            ? SupportTicket::with(['customer', 'assignee'])->find($this->activeTicketId)
+            : null;
+
+        $messages = collect();
+        if ($activeTicket) {
+            $messages = SupportTicketMessage::query()
+                ->where('support_ticket_id', $activeTicket->id)
+                ->latest('id')
+                ->limit(150)
+                ->get()
+                ->reverse()
+                ->values();
+
+            $staffIds = $messages->where('sender_type', 'staff')->pluck('sender_id')->unique();
+            $staffNames = User::query()->whereIn('id', $staffIds)->pluck('name', 'id');
+
+            $messages->each(function (SupportTicketMessage $message) use ($staffNames): void {
+                $message->sender_label = $message->sender_type === 'staff'
+                    ? ($staffNames[$message->sender_id] ?? 'Support staff')
+                    : 'Customer';
+            });
+        }
+
+        $quickReplies = SupportTicketTemplate::query()
+            ->where('active', true)
+            ->where('type', 'complain')
+            ->orderBy('sort_order')
+            ->get()
+            ->map(fn (SupportTicketTemplate $template) => [
+                'name' => $template->name,
+                'message' => $template->staff_message_template ?: ($template->staff_message ?: $template->description_template),
+            ])
+            ->filter(fn ($template) => filled($template['message']))
+            ->values();
+
+        return view('livewire.support-chat-workspace', [
+            'tickets' => $tickets,
+            'activeTicket' => $activeTicket,
+            'messages' => $messages,
+            'quickReplies' => $quickReplies,
+        ])->layout('layouts.app');
+    }
+}
