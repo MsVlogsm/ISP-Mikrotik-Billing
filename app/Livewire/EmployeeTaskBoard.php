@@ -198,6 +198,7 @@ class EmployeeTaskBoard extends Component
 
     public function setTab(string $tab): void
     {
+        $this->authorizeBoard();
         abort_unless(in_array($tab, ['board', 'updates', 'reports'], true), 422);
         $this->activeTab = $tab;
     }
