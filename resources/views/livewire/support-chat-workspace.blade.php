@@ -60,11 +60,44 @@
                         </div>
                     </div>
                     <div class="card-body">
-                        <div class="d-flex flex-wrap gap-3 small text-muted mb-3">
-                            <span>Priority: {{ ucfirst($activeTicket->priority) }}</span>
-                            <span>Assigned: {{ $activeTicket->assignee?->name ?: 'Unassigned' }}</span>
-                            <span>Status: {{ ucfirst(str_replace('_', ' ', $activeTicket->status)) }}</span>
-                        </div>
+                        <form wire:submit="saveTicketDetails" class="border rounded-3 p-3 mb-3">
+                            <div class="row g-2 align-items-end">
+                                <div class="col-md-4">
+                                    <label class="form-label small">Status</label>
+                                    <select class="form-select form-select-sm" wire:model="ticketStatus">
+                                        @foreach (['new', 'open', 'pending', 'in_progress', 'resolved', 'closed'] as $status)
+                                            <option value="{{ $status }}">{{ ucfirst(str_replace('_', ' ', $status)) }}</option>
+                                        @endforeach
+                                    </select>
+                                    @error('ticketStatus')<div class="text-danger small">{{ $message }}</div>@enderror
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small">Priority</label>
+                                    <select class="form-select form-select-sm" wire:model="ticketPriority">
+                                        @foreach (['low', 'normal', 'high', 'urgent'] as $level)
+                                            <option value="{{ $level }}">{{ ucfirst($level) }}</option>
+                                        @endforeach
+                                    </select>
+                                    @error('ticketPriority')<div class="text-danger small">{{ $message }}</div>@enderror
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small">Assigned Employee</label>
+                                    <select class="form-select form-select-sm" wire:model="ticketAssigneeId">
+                                        <option value="">Unassigned</option>
+                                        @foreach ($assignableEmployees as $employee)
+                                            <option value="{{ $employee->id }}">{{ $employee->name }}</option>
+                                        @endforeach
+                                    </select>
+                                    @error('ticketAssigneeId')<div class="text-danger small">{{ $message }}</div>@enderror
+                                </div>
+                                <div class="col-md-2">
+                                    <button type="submit" class="btn btn-sm btn-primary w-100" wire:loading.attr="disabled" wire:target="saveTicketDetails">Save Status</button>
+                                </div>
+                            </div>
+                            @if ($activeTicket->customer)
+                                <a class="btn btn-sm btn-outline-secondary mt-2" href="{{ route('customer.details', encrypt($activeTicket->customer_unique_id)) }}">Open Customer Profile</a>
+                            @endif
+                        </form>
                         @if (filled($activeTicket->description))
                             <div class="border rounded-3 p-3 mb-3 bg-light">
                                 <div class="small text-muted fw-semibold mb-1">Original Customer Complaint</div>
@@ -107,13 +140,51 @@
                             @error('reply')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
                             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
                                 <div>
-                                    <input type="file" class="form-control form-control-sm" wire:model="attachment" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.txt">
+                                    <input type="file" class="form-control form-control-sm" wire:model="attachment" accept="image/*,audio/*,application/pdf,video/mp4">
                                     @error('attachment')<div class="text-danger small">{{ $message }}</div>@enderror
                                     <div class="small text-muted mt-1">Images, PDF or TXT · up to 5 MB. Messages are saved to the ticket thread; no SMS is sent automatically.</div>
                                 </div>
                                 <button type="submit" class="btn btn-primary" wire:loading.attr="disabled" wire:target="sendReply,attachment">Send Reply</button>
                             </div>
                         </form>
+
+                        <div class="border rounded-3 p-3 mt-4">
+                            <div class="fw-semibold mb-1">Assign Field Job</div>
+                            <div class="small text-muted mb-3">Create an employee task linked to this support ticket and customer.</div>
+                            <form wire:submit="assignFieldJob" class="row g-2">
+                                <div class="col-md-4">
+                                    <label class="form-label small">Assign Technician</label>
+                                    <select class="form-select form-select-sm" wire:model="fieldEmployeeId" required>
+                                        <option value="">Select employee</option>
+                                        @foreach ($assignableEmployees as $employee)
+                                            <option value="{{ $employee->id }}">{{ $employee->name }}</option>
+                                        @endforeach
+                                    </select>
+                                    @error('fieldEmployeeId')<div class="text-danger small">{{ $message }}</div>@enderror
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="form-label small">Priority</label>
+                                    <select class="form-select form-select-sm" wire:model="fieldPriority">
+                                        @foreach (['low', 'normal', 'high', 'urgent'] as $level)
+                                            <option value="{{ $level }}">{{ ucfirst($level) }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small">Visit Date &amp; Time</label>
+                                    <input type="datetime-local" class="form-control form-control-sm" wire:model="fieldScheduledAt">
+                                    @error('fieldScheduledAt')<div class="text-danger small">{{ $message }}</div>@enderror
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small">Visit Notes</label>
+                                    <input type="text" class="form-control form-control-sm" wire:model="fieldNotes" maxlength="2000" placeholder="Location / issue / instructions" required>
+                                    @error('fieldNotes')<div class="text-danger small">{{ $message }}</div>@enderror
+                                </div>
+                                <div class="col-12 text-end">
+                                    <button type="submit" class="btn btn-sm btn-outline-primary" wire:loading.attr="disabled" wire:target="assignFieldJob">Assign Field Job</button>
+                                </div>
+                            </form>
+                        </div>
                     </div>
                 @else
                     <div class="card-body text-center text-muted py-5">Select a conversation to view its messages and respond.</div>
