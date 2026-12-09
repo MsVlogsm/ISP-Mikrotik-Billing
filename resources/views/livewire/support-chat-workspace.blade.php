@@ -65,6 +65,13 @@
                             <span>Assigned: {{ $activeTicket->assignee?->name ?: 'Unassigned' }}</span>
                             <span>Status: {{ ucfirst(str_replace('_', ' ', $activeTicket->status)) }}</span>
                         </div>
+                        @if (filled($activeTicket->description))
+                            <div class="border rounded-3 p-3 mb-3 bg-light">
+                                <div class="small text-muted fw-semibold mb-1">Original Customer Complaint</div>
+                                <div style="white-space:pre-wrap">{{ $activeTicket->description }}</div>
+                                <div class="small text-muted mt-2">{{ $activeTicket->created_at?->format('d M Y, h:i A') }}</div>
+                            </div>
+                        @endif
                         <div class="border rounded-3 p-3 mb-3" style="height: 430px; overflow-y:auto; background:var(--bs-tertiary-bg,#f8fafc)">
                             @forelse ($messages as $message)
                                 <div class="mb-3 d-flex {{ $message->sender_type === 'staff' ? 'justify-content-end' : 'justify-content-start' }}">
