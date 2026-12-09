@@ -68,6 +68,12 @@ return [
         'mode' => env('STRIPE_MODE', 'test'),
     ],
 
+    'firebase' => [
+        'project_id' => env('FIREBASE_PROJECT_ID'),
+        'client_email' => env('FIREBASE_CLIENT_EMAIL'),
+        'private_key' => env('FIREBASE_PRIVATE_KEY'),
+    ],
+
     'livekit' => [
         'url' => env('LIVEKIT_URL'),
         'api_key' => env('LIVEKIT_API_KEY'),

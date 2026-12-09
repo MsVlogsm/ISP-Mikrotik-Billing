@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\MainSiteData;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 
 class NetworkAutomationPolicy
 {
@@ -15,7 +16,14 @@ class NetworkAutomationPolicy
             'enabled' => true,
             'reminders_enabled' => true,
             'reminder_sms' => true,
+            'reminder_email' => false,
+            'reminder_push' => false,
+            'reminder_voice' => false,
             'reminder_days_before' => 2,
+            'secondary_reminder_enabled' => false,
+            'secondary_reminder_days_before' => 0,
+            'include_payment_link' => false,
+            'payment_link_hours' => 48,
             // Exact expiry date at 00:00 preserves the existing scheduler behavior.
             'suspension_timing' => 'exact_expiry',
             'fixed_suspend_time' => '23:59',
@@ -27,11 +35,13 @@ class NetworkAutomationPolicy
         $stored = MainSiteData::getValue(self::SETTING_KEY, []);
         $policy = array_replace(self::defaults(), is_array($stored) ? $stored : []);
 
-        foreach (['enabled', 'reminders_enabled', 'reminder_sms'] as $field) {
+        foreach (['enabled', 'reminders_enabled', 'reminder_sms', 'reminder_email', 'reminder_push', 'reminder_voice', 'secondary_reminder_enabled', 'include_payment_link'] as $field) {
             $policy[$field] = filter_var($policy[$field], FILTER_VALIDATE_BOOLEAN);
         }
 
         $policy['reminder_days_before'] = max(0, min(30, (int) $policy['reminder_days_before']));
+        $policy['secondary_reminder_days_before'] = max(0, min(30, (int) $policy['secondary_reminder_days_before']));
+        $policy['payment_link_hours'] = max(1, min(168, (int) $policy['payment_link_hours']));
 
         if (! in_array($policy['suspension_timing'], ['exact_expiry', 'fixed_hour', 'expiry_end_of_day'], true)) {
             $policy['suspension_timing'] = 'exact_expiry';
@@ -50,7 +60,14 @@ class NetworkAutomationPolicy
             'enabled' => (bool) ($values['enabled'] ?? false),
             'reminders_enabled' => (bool) ($values['reminders_enabled'] ?? false),
             'reminder_sms' => (bool) ($values['reminder_sms'] ?? false),
+            'reminder_email' => (bool) ($values['reminder_email'] ?? false),
+            'reminder_push' => (bool) ($values['reminder_push'] ?? false),
+            'reminder_voice' => (bool) ($values['reminder_voice'] ?? false),
             'reminder_days_before' => max(0, min(30, (int) ($values['reminder_days_before'] ?? 2))),
+            'secondary_reminder_enabled' => (bool) ($values['secondary_reminder_enabled'] ?? false),
+            'secondary_reminder_days_before' => max(0, min(30, (int) ($values['secondary_reminder_days_before'] ?? 0))),
+            'include_payment_link' => (bool) ($values['include_payment_link'] ?? false),
+            'payment_link_hours' => max(1, min(168, (int) ($values['payment_link_hours'] ?? 48))),
             'suspension_timing' => in_array(($values['suspension_timing'] ?? ''), ['exact_expiry', 'fixed_hour', 'expiry_end_of_day'], true)
                 ? $values['suspension_timing']
                 : 'exact_expiry',
@@ -60,6 +77,7 @@ class NetworkAutomationPolicy
         ];
 
         MainSiteData::setValue(self::SETTING_KEY, $policy);
+        Cache::forget('main_site_data_active');
 
         return $policy;
     }

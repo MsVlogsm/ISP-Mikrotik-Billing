@@ -5,9 +5,12 @@ namespace Tests\Feature;
 use App\Models\CustomersInfo;
 use App\Models\PPPSecrets;
 use App\Models\SupportCall;
+use App\Models\SupportChatAutomation;
+use App\Models\PushNotificationToken;
 use App\Models\SupportTicket;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
 use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -64,6 +67,118 @@ class MobileSupportApiTest extends TestCase
             ->assertOk()
             ->assertJsonCount(3, 'data')
             ->assertJsonPath('data.1.message', 'Support has received your complaint.');
+    }
+
+    public function test_mobile_ticket_creation_runs_first_message_and_keyword_automations(): void
+    {
+        [$customerAccount] = $this->createCustomer('mobile-chat-automation', 'SUPPORT-AUTO-CID');
+        SupportChatAutomation::query()->create([
+            'name' => 'First customer acknowledgement',
+            'trigger_type' => 'first_customer_message',
+            'response_text' => 'Thanks for contacting support.',
+            'priority' => 10,
+            'active' => true,
+        ]);
+        SupportChatAutomation::query()->create([
+            'name' => 'Unstable connection guidance',
+            'trigger_type' => 'keyword',
+            'keyword' => 'unstable',
+            'response_text' => 'We will run a line-quality check.',
+            'priority' => 20,
+            'active' => true,
+        ]);
+
+        Sanctum::actingAs($customerAccount, ['customer:portal']);
+        $ticket = $this->postJson('/api/mobile/v1/support/tickets', [
+            'subject' => 'Internet connection problem',
+            'message' => 'My internet connection is unstable.',
+        ])->assertCreated()->json('data');
+
+        $this->assertDatabaseHas('support_ticket_messages', [
+            'support_ticket_id' => $ticket['id'],
+            'sender_type' => 'system',
+            'message' => 'Thanks for contacting support.',
+        ]);
+        $this->assertDatabaseHas('support_ticket_messages', [
+            'support_ticket_id' => $ticket['id'],
+            'sender_type' => 'system',
+            'message' => 'We will run a line-quality check.',
+        ]);
+        $this->assertDatabaseCount('support_chat_automation_runs', 2);
+    }
+
+    public function test_customer_can_register_push_token_update_typing_and_authorize_private_ticket_channel(): void
+    {
+        [$customerAccount] = $this->createCustomer('mobile-realtime-client', 'SUPPORT-REALTIME-CID');
+        Sanctum::actingAs($customerAccount, ['customer:portal']);
+
+        $ticket = $this->postJson('/api/mobile/v1/support/tickets', [
+            'subject' => 'Realtime support check',
+            'message' => 'Please check my connection.',
+        ])->assertCreated()->json('data');
+
+        $token = str_repeat('fcm-test-token-', 4);
+        Sanctum::actingAs($customerAccount, ['customer:portal']);
+        $this->postJson('/api/portal/v1/push-tokens', [
+            'token' => $token,
+            'platform' => 'android',
+        ])->assertCreated()->assertJsonPath('data.registered', true);
+
+        $this->assertDatabaseHas('push_notification_tokens', [
+            'token_hash' => hash('sha256', $token),
+            'tokenable_id' => $customerAccount->id,
+            'tokenable_type' => $customerAccount->getMorphClass(),
+            'active' => true,
+        ]);
+
+        $storedToken = PushNotificationToken::query()
+            ->where('token_hash', hash('sha256', $token))
+            ->value('token');
+        $this->assertNotSame($token, $storedToken);
+        $this->assertSame($token, Crypt::decryptString($storedToken));
+
+        Sanctum::actingAs($customerAccount, ['customer:portal']);
+        $this->patchJson('/api/mobile/v1/support/tickets/'.$ticket['id'].'/typing', [
+            'is_typing' => true,
+        ])->assertOk()->assertJsonPath('data.is_typing', true);
+
+        $this->assertDatabaseHas('support_chat_typing_states', [
+            'support_ticket_id' => $ticket['id'],
+            'user_type' => 'customer',
+            'user_id' => $customerAccount->id,
+            'is_typing' => true,
+        ]);
+
+        $this->assertInstanceOf(PPPSecrets::class, $customerAccount);
+        $this->assertSame('SUPPORT-REALTIME-CID', $customerAccount->customer()->value('customer_unique_id'));
+        $this->assertSame('SUPPORT-REALTIME-CID', SupportTicket::query()->findOrFail($ticket['id'])->customer_unique_id);
+
+        config()->set('broadcasting.default', 'reverb');
+        config()->set('broadcasting.connections.reverb.key', 'xlink-test-key');
+        config()->set('broadcasting.connections.reverb.secret', 'xlink-test-secret');
+        config()->set('broadcasting.connections.reverb.app_id', 'xlink-test-app');
+        config()->set('broadcasting.connections.reverb.options.host', '127.0.0.1');
+        config()->set('broadcasting.connections.reverb.options.port', 8080);
+        config()->set('broadcasting.connections.reverb.options.scheme', 'http');
+        config()->set('broadcasting.connections.reverb.options.useTLS', false);
+        require base_path('routes/channels.php');
+
+        Sanctum::actingAs($customerAccount, ['customer:portal']);
+        $broadcastAuth = $this->postJson('/api/mobile/v1/broadcasting/auth', [
+            'socket_id' => '1234.5678',
+            'channel_name' => 'private-support-ticket.'.$ticket['id'],
+        ]);
+        $broadcastAuth->assertOk()->assertJsonStructure(['auth']);
+
+        Sanctum::actingAs($customerAccount, ['customer:portal']);
+        $this->deleteJson('/api/portal/v1/push-tokens', ['token' => $token])
+            ->assertOk()
+            ->assertJsonPath('data.unregistered', true);
+
+        $this->assertDatabaseMissing('push_notification_tokens', [
+            'token_hash' => hash('sha256', $token),
+            'tokenable_id' => $customerAccount->id,
+        ]);
     }
 
     public function test_customer_cannot_read_another_customers_support_ticket(): void
@@ -189,6 +304,70 @@ class MobileSupportApiTest extends TestCase
         Sanctum::actingAs($otherAccount, ['customer:portal']);
         $this->getJson('/api/mobile/v1/support/calls/'.$call['id'])
             ->assertNotFound();
+    }
+
+    public function test_support_staff_session_can_authorize_private_ticket_channel(): void
+    {
+        $staff = User::factory()->create();
+        $staff->assignRole(Role::findOrCreate('Support', 'web'));
+        $ticket = SupportTicket::query()->create([
+            'ticket_no' => 'TKT-STAFF-CHANNEL',
+            'customer_unique_id' => 'SUPPORT-STAFF-CHANNEL-CID',
+            'subject' => 'Private channel test',
+            'description' => 'Support staff should receive ticket updates.',
+            'priority' => 'normal',
+            'status' => 'open',
+            'ticket_type' => 'complain',
+        ]);
+
+        config()->set('broadcasting.default', 'reverb');
+        config()->set('broadcasting.connections.reverb.key', 'xlink-test-key');
+        config()->set('broadcasting.connections.reverb.secret', 'xlink-test-secret');
+        config()->set('broadcasting.connections.reverb.app_id', 'xlink-test-app');
+        config()->set('broadcasting.connections.reverb.options.host', '127.0.0.1');
+        config()->set('broadcasting.connections.reverb.options.port', 8080);
+        config()->set('broadcasting.connections.reverb.options.scheme', 'http');
+        config()->set('broadcasting.connections.reverb.options.useTLS', false);
+        require base_path('routes/channels.php');
+
+        $response = $this->actingAs($staff, 'web')
+            ->postJson('/broadcasting/auth', [
+                'socket_id' => '1234.5678',
+                'channel_name' => 'private-support-ticket.'.$ticket->id,
+            ]);
+        $response->assertOk()
+            ->assertJsonStructure(['auth']);
+    }
+
+    public function test_customer_cannot_authorize_private_channel_for_another_customer_ticket(): void
+    {
+        [$ownerAccount] = $this->createCustomer('mobile-private-channel-owner', 'PRIVATE-CHANNEL-OWNER');
+        [$otherAccount] = $this->createCustomer('mobile-private-channel-other', 'PRIVATE-CHANNEL-OTHER');
+        $ticket = SupportTicket::query()->create([
+            'ticket_no' => 'TKT-PRIVATE-CHANNEL-OWNER',
+            'customer_unique_id' => 'PRIVATE-CHANNEL-OWNER',
+            'subject' => 'Owner-only support ticket',
+            'description' => 'Only the owner should receive realtime updates.',
+            'priority' => 'normal',
+            'status' => 'open',
+            'ticket_type' => 'complain',
+        ]);
+
+        config()->set('broadcasting.default', 'reverb');
+        config()->set('broadcasting.connections.reverb.key', 'xlink-test-key');
+        config()->set('broadcasting.connections.reverb.secret', 'xlink-test-secret');
+        config()->set('broadcasting.connections.reverb.app_id', 'xlink-test-app');
+        config()->set('broadcasting.connections.reverb.options.host', '127.0.0.1');
+        config()->set('broadcasting.connections.reverb.options.port', 8080);
+        config()->set('broadcasting.connections.reverb.options.scheme', 'http');
+        config()->set('broadcasting.connections.reverb.options.useTLS', false);
+        require base_path('routes/channels.php');
+
+        Sanctum::actingAs($otherAccount, ['customer:portal']);
+        $this->postJson('/api/mobile/v1/broadcasting/auth', [
+            'socket_id' => '1234.5678',
+            'channel_name' => 'private-support-ticket.'.$ticket->id,
+        ])->assertForbidden();
     }
 
     private function createCustomer(string $username, string $customerId): array

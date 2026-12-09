@@ -12,6 +12,8 @@ use App\Models\SalesQuery;
 use App\Models\SupportTicket;
 use App\Models\SupportTicketTemplate;
 use App\Models\SupportTicketMessage;
+use App\Events\SupportTicketMessageSent;
+use App\Services\SupportChatAutomationService;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -232,7 +234,7 @@ class SupportCenterController extends Controller
         $storedAttachments = [];
 
         try {
-            DB::transaction(function () use ($data, $customer, $attachments, &$storedAttachments): void {
+            $ticket = DB::transaction(function () use ($data, $customer, $attachments, &$storedAttachments): SupportTicket {
                 $ticket = SupportTicket::create($data);
 
                 foreach ($attachments as $file) {
@@ -256,6 +258,8 @@ class SupportCenterController extends Controller
                     "status" => "new",
                     "type" => "Support Ticket",
                 ]);
+
+                return $ticket;
             });
         } catch (\Throwable $exception) {
             if ($storedAttachments) {
@@ -264,6 +268,13 @@ class SupportCenterController extends Controller
 
             throw $exception;
         }
+
+        app(SupportChatAutomationService::class)->ticketCreated($ticket);
+        SupportTicketMessage::query()->where('support_ticket_id', $ticket->id)
+            ->where('sender_type', 'staff')
+            ->whereNotNull('attachment_path')
+            ->get()
+            ->each(fn (SupportTicketMessage $message) => event(new SupportTicketMessageSent($message)));
 
         return redirect()->route("support-center.tickets")->with("support_message","Support ticket {$data["ticket_no"]} created successfully.");
     }

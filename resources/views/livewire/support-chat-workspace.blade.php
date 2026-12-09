@@ -1,4 +1,4 @@
-<div class="container-fluid px-1" wire:poll.5s="refreshConversation">
+<div class="container-fluid px-1" wire:poll.30s="refreshConversation">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
             <div class="text-uppercase text-muted small fw-semibold">Support Centre</div>
@@ -105,6 +105,9 @@
                                 <div class="small text-muted mt-2">{{ $activeTicket->created_at?->format('d M Y, h:i A') }}</div>
                             </div>
                         @endif
+                        @if (count($typingUsers))
+                            <div class="small text-primary mb-2"><i class="bi bi-three-dots me-1"></i>{{ implode(', ', $typingUsers) }} {{ count($typingUsers) === 1 ? 'is' : 'are' }} typing…</div>
+                        @endif
                         <div class="border rounded-3 p-3 mb-3" style="height: 430px; overflow-y:auto; background:var(--bs-tertiary-bg,#f8fafc)">
                             @forelse ($messages as $message)
                                 <div class="mb-3 d-flex {{ $message->sender_type === 'staff' ? 'justify-content-end' : 'justify-content-start' }}">
@@ -136,7 +139,11 @@
                         </div>
                         <form wire:submit="sendReply">
                             <label class="form-label">Reply to Customer</label>
-                            <textarea class="form-control" rows="4" wire:model="reply" maxlength="5000" placeholder="Type a support reply…"></textarea>
+                            <textarea class="form-control" rows="4" wire:model="reply" maxlength="5000"
+                                x-data="{typingTimer:null, stopTimer:null}"
+                                x-on:input="clearTimeout(typingTimer); clearTimeout(stopTimer); typingTimer=setTimeout(() => $wire.setTyping(true), 450); stopTimer=setTimeout(() => $wire.setTyping(false), 4500)"
+                                x-on:blur="$wire.setTyping(false)"
+                                placeholder="Type a support reply…"></textarea>
                             @error('reply')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
                             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
                                 <div>
@@ -193,3 +200,45 @@
         </div>
     </div>
 </div>
+@script
+<script>
+    let activeSupportTicketChannel = null;
+    let activeSupportTicketId = null;
+
+    const subscribeToSupportTicket = (ticketId) => {
+        if (!window.Echo || !ticketId) {
+            return;
+        }
+
+        const normalizedTicketId = String(ticketId);
+        if (normalizedTicketId === activeSupportTicketId) {
+            return;
+        }
+
+        if (activeSupportTicketChannel) {
+            window.Echo.leave(activeSupportTicketChannel);
+        }
+
+        activeSupportTicketId = normalizedTicketId;
+        activeSupportTicketChannel = 'support-ticket.' + normalizedTicketId;
+
+        window.Echo.private(activeSupportTicketChannel)
+            .listen('.support-ticket.message', (payload) => {
+                if (String(payload.ticket_id) === activeSupportTicketId) {
+                    $wire.handleBroadcastMessage(payload);
+                }
+            })
+            .listen('.support-ticket.typing', (payload) => {
+                if (String(payload.ticket_id) === activeSupportTicketId) {
+                    $wire.handleTypingUpdate(payload);
+                }
+            });
+    };
+
+    subscribeToSupportTicket($wire.activeTicketId);
+
+    $wire.$on('support-ticket-selected', (event) => {
+        subscribeToSupportTicket(event.ticketId);
+    });
+</script>
+@endscript

@@ -5,6 +5,9 @@ namespace App\Livewire;
 use App\Models\SupportTicket;
 use App\Models\SupportTicketMessage;
 use App\Models\SupportTicketTemplate;
+use App\Models\SupportChatTypingState;
+use App\Events\SupportTicketMessageSent;
+use App\Events\SupportTicketTypingUpdated;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -32,6 +35,7 @@ class SupportChatWorkspace extends Component
     public string $fieldNotes = '';
     public ?string $fieldScheduledAt = null;
     public $attachment = null;
+    public array $typingUsers = [];
 
     public function mount(): void
     {
@@ -43,6 +47,69 @@ class SupportChatWorkspace extends Component
     private function authorizeChat(): void
     {
         abort_unless(auth()->user()?->hasAnyRole(self::STAFF_ROLES), 403);
+    }
+
+    public function handleBroadcastMessage(array $payload = []): void
+    {
+        $this->refreshConversation();
+    }
+
+    public function handleTypingUpdate(array $payload = []): void
+    {
+        $this->refreshTypingUsers();
+    }
+
+    private function refreshTypingUsers(): void
+    {
+        if (! $this->activeTicketId) {
+            $this->typingUsers = [];
+            return;
+        }
+
+        $this->typingUsers = SupportChatTypingState::query()
+            ->where('support_ticket_id', $this->activeTicketId)
+            ->where('is_typing', true)
+            ->where('expires_at', '>', now())
+            ->where(function ($query) {
+                $query->where('user_type', '!=', 'staff')
+                    ->orWhere('user_id', '!=', auth()->id());
+            })
+            ->orderBy('user_name')
+            ->pluck('user_name')
+            ->all();
+    }
+
+    public function setTyping(bool $isTyping): void
+    {
+        $this->authorizeChat();
+        if (! $this->activeTicketId) {
+            return;
+        }
+
+        $ticket = $this->activeTicket();
+        $name = (string) auth()->user()->name;
+        $existing = SupportChatTypingState::query()
+            ->where('support_ticket_id', $ticket->id)
+            ->where('user_type', 'staff')
+            ->where('user_id', auth()->id())
+            ->first();
+
+        if ($existing && $existing->is_typing === $isTyping
+            && $existing->expires_at?->greaterThan(now()->addSeconds(3))) {
+            return;
+        }
+
+        SupportChatTypingState::query()->updateOrCreate([
+            'support_ticket_id' => $ticket->id,
+            'user_type' => 'staff',
+            'user_id' => auth()->id(),
+        ], [
+            'user_name' => $name,
+            'is_typing' => $isTyping,
+            'expires_at' => $isTyping ? now()->addSeconds(8) : now(),
+        ]);
+
+        event(new SupportTicketTypingUpdated((int) $ticket->id, 'staff', (int) auth()->id(), $name, $isTyping));
     }
 
     private function syncTicketControls(): void
@@ -94,10 +161,15 @@ class SupportChatWorkspace extends Component
     {
         $this->authorizeChat();
         SupportTicket::query()->findOrFail($ticketId);
+        if ($this->activeTicketId && $this->activeTicketId !== $ticketId) {
+            $this->setTyping(false);
+        }
         $this->activeTicketId = $ticketId;
         $this->reset(['reply', 'attachment', 'quickReply', 'fieldEmployeeId', 'fieldNotes', 'fieldScheduledAt']);
         $this->fieldPriority = 'normal';
         $this->syncTicketControls();
+        $this->refreshTypingUsers();
+        $this->dispatch('support-ticket-selected', ticketId: $ticketId);
     }
 
     public function updatedQuickReply(): void
@@ -137,7 +209,7 @@ class SupportChatWorkspace extends Component
         }
 
         try {
-            DB::transaction(function () use ($ticket, $messageText, $attachmentPath): void {
+            $message = DB::transaction(function () use ($ticket, $messageText, $attachmentPath): SupportTicketMessage {
                 $message = SupportTicketMessage::query()->create([
                     'support_ticket_id' => $ticket->id,
                     'sender_type' => 'staff',
@@ -154,6 +226,8 @@ class SupportChatWorkspace extends Component
                     'replied_by' => auth()->user()->name,
                     'status' => 'in_progress',
                 ])->save();
+
+                return $message;
             });
         } catch (\Throwable $exception) {
             if ($attachmentPath) {
@@ -163,6 +237,8 @@ class SupportChatWorkspace extends Component
             throw $exception;
         }
 
+        event(new SupportTicketMessageSent($message));
+        $this->setTyping(false);
         $this->reset(['reply', 'attachment', 'quickReply']);
         $this->syncTicketControls();
         session()->flash('chat_message', 'Reply sent.');
@@ -303,9 +379,11 @@ class SupportChatWorkspace extends Component
             $staffNames = User::query()->whereIn('id', $staffIds)->pluck('name', 'id');
 
             $messages->each(function (SupportTicketMessage $message) use ($staffNames): void {
-                $message->sender_label = $message->sender_type === 'staff'
-                    ? ($staffNames[$message->sender_id] ?? 'Support staff')
-                    : 'Customer';
+                $message->sender_label = match ($message->sender_type) {
+                    'staff' => $staffNames[$message->sender_id] ?? 'Support staff',
+                    'system' => 'Automated Assistant',
+                    default => 'Customer',
+                };
             });
         }
 
@@ -332,6 +410,13 @@ class SupportChatWorkspace extends Component
             'messages' => $messages,
             'quickReplies' => $quickReplies,
             'assignableEmployees' => $assignableEmployees,
+            'typingUsers' => SupportChatTypingState::query()
+                ->where('support_ticket_id', $activeTicket?->id ?? 0)
+                ->where('is_typing', true)
+                ->where('expires_at', '>', now())
+                ->where(function ($q) { $q->where('user_type', '!=', 'staff')->orWhere('user_id', '!=', auth()->id()); })
+                ->orderBy('user_name')
+                ->pluck('user_name'),
         ])->layout('layouts.app');
     }
 }

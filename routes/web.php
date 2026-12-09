@@ -48,6 +48,7 @@ use App\Livewire\Mikrotik\RadiusSetup;
 use App\Livewire\Mikrotik\RouterLogViewer;
 use App\Livewire\Mikrotik\TrafficMonitor;
 use App\Livewire\NetworkMap;
+use Illuminate\Support\Facades\Broadcast;
 use App\Livewire\DeviceManager;
 use App\Livewire\NetworkEvents;
 use App\Livewire\NetworkTopology;
@@ -79,6 +80,10 @@ use App\Http\Middleware\EnforceModulePermissions;
 
 // Extract domain host from APP_URL for consistent subdomain routing
 $baseDomain = parse_url(config('app.url'), PHP_URL_HOST) ?: config('app.url');
+
+// Register broadcast auth before the application's catch-all route.
+Broadcast::routes(['middleware' => ['web']]);
+require base_path('routes/channels.php');
 
 // Main domain
 Route::domain($baseDomain)->group(function () {
@@ -1251,6 +1256,7 @@ Route::middleware([
         Route::get('/support-call-centre', [\App\Http\Controllers\SupportCallCenterController::class, 'index'])->name('xlink.support-call-centre');
         Route::patch('/support-call-centre/callbacks/{callback}', [\App\Http\Controllers\SupportCallCenterController::class, 'updateCallback'])->name('support-call-centre.callbacks.update');
         Route::get('/communication-center/chat', \App\Livewire\SupportChatWorkspace::class)->name('communication-center.chat');
+        Route::get('/communication-center/automations', \App\Livewire\SupportChatAutomationManager::class)->name('communication-center.automations');
         Route::get('/communication-center/settings', function () {
             $whatsapp = \App\Models\MainSiteData::where('type','site_whatsapp')->value('value');
             return view('xlink.communication-center', ['tab'=>'settings','whatsapp'=>$whatsapp]);
@@ -1820,6 +1826,10 @@ Route::middleware(EnsurePortalPort::class)->group(function () {
     Route::get('/recharge/voucher', [PortalVoucherController::class, 'showRechargeForm'])->name('portal.voucher.recharge');
     Route::post('/recharge/voucher', [PortalVoucherController::class, 'redeem'])->name('portal.voucher.redeem');
 });
+
+Route::get('/billing/reminder-payment/{customer}', [\App\Http\Controllers\ReminderPaymentLinkController::class, 'show'])
+    ->middleware('signed')
+    ->name('billing.reminder-payment');
 
 // Final fallback: redirect unknown external hosts/IP requests without shadowing application routes.
 Route::any('{any}', function () use ($baseDomain) {
