@@ -107,9 +107,10 @@ window.initXlinkTopology = function () {
  };
  const nodes = new vis.DataSet(rawNodes.map(n => {
   const deviceImage = buildXLinkDeviceImage(n);
+  const deviceShape = deviceImage ? 'image' : ({router:'box',olt:'database',onu:'diamond',customer:'ellipse',splitter:'triangle',odf:'hexagon',pop:'star',fiber_segment:'text',olt_pon:'dot',rack:'box'}[n.group] || 'box');
   return {
    ...n, color: n.alarm === 'critical' ? '#dc2626' : (n.alarm === 'warning' ? '#f59e0b' : (n.status === 'online' ? '#22c55e' : (n.status === 'offline' ? '#ef4444' : (n.group === 'splitter' ? '#f59e0b' : '#94a3b8')))),
-   shape: deviceImage ? 'image' : (n.group === 'router' ? 'box' : (n.group === 'olt' ? 'database' : (n.group === 'onu' ? 'diamond' : (n.group === 'customer' ? 'ellipse' : (n.group === 'splitter' ? 'triangle' : (n.group === 'odf' ? 'hexagon' : (n.group === 'pop' ? 'star' : (n.group === 'fiber_segment' ? 'text' : 'box'))))))),
+   shape: deviceShape,
    ...(deviceImage ? {image:deviceImage,brokenImage:deviceImage,size:78,shapeProperties:{useBorderWithImage:true}} : {}),
    font: {color:getGraphTextColor(), size:13}, borderWidth:1, margin:12
   };
