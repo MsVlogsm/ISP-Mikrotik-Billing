@@ -126,7 +126,7 @@ class SupportChatWorkspace extends Component
 
         $this->validate([
             'reply' => ['nullable', 'string', 'max:5000'],
-            'attachment' => ['nullable', 'file', 'mimes:jpg,jpeg,png,gif,webp,pdf,txt', 'max:5120'],
+            'attachment' => ['nullable', 'file', 'mimes:jpg,jpeg,png,gif,webp,pdf,txt,mp3,wav,m4a,ogg,mp4', 'max:5120'],
         ]);
 
         $attachmentPath = null;
@@ -162,6 +162,7 @@ class SupportChatWorkspace extends Component
         }
 
         $this->reset(['reply', 'attachment', 'quickReply']);
+        $this->syncTicketControls();
         session()->flash('chat_message', 'Reply sent.');
     }
 
@@ -172,6 +173,7 @@ class SupportChatWorkspace extends Component
 
         $ticket = $this->activeTicket();
         $ticket->update(['status' => $status]);
+        $this->syncTicketControls();
         session()->flash('chat_message', 'Conversation status updated.');
     }
 
@@ -202,6 +204,7 @@ class SupportChatWorkspace extends Component
             'priority' => $data['ticketPriority'],
             'assigned_to' => $data['ticketAssigneeId'],
         ]);
+        $this->syncTicketControls();
 
         session()->flash('chat_message', 'Ticket status, priority and employee assignment saved.');
     }
