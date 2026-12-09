@@ -6,9 +6,7 @@ use App\Livewire\EmployeeTaskBoard;
 use App\Livewire\NetworkAutomationPolicySettings;
 use App\Livewire\SupportChatWorkspace;
 use App\Models\EmployeeTask;
-use App\Models\EmployeeTaskUpdate;
 use App\Models\SupportTicket;
-use App\Models\SupportTicketMessage;
 use App\Models\User;
 use App\Services\NetworkAutomationPolicy;
 use Carbon\Carbon;
@@ -33,14 +31,13 @@ class OperationsSupportParityTest extends TestCase
     public function test_manager_can_assign_task_and_record_status_history(): void
     {
         $manager = $this->userWithRole('Super Admin');
-        $technician = $this->userWithRole('Employee');
-
+        $employee = $this->userWithRole('Employee');
         $this->actingAs($manager);
 
-        Livewire::test(            ->test(EmployeeTaskBoard::class)
+        Livewire::test(EmployeeTaskBoard::class)
             ->set('title', 'Inspect customer fibre link')
             ->set('description', 'Check optical power at the customer premises.')
-            ->set('assignedTo', (string) $technician->id)
+            ->set('assignedTo', (string) $employee->id)
             ->set('priority', 'high')
             ->set('scheduledAt', '')
             ->call('createTask')
@@ -49,16 +46,14 @@ class OperationsSupportParityTest extends TestCase
         $task = EmployeeTask::query()->firstOrFail();
 
         $this->assertSame('Inspect customer fibre link', $task->title);
-        $this->assertSame($technician->id, (int) $task->assigned_to);
+        $this->assertSame($employee->id, (int) $task->assigned_to);
         $this->assertSame('assigned', $task->status);
         $this->assertDatabaseHas('employee_task_updates', [
             'employee_task_id' => $task->id,
             'status' => 'assigned',
         ]);
 
-        $this->actingAs($manager);
-
-        Livewire::test(            ->test(EmployeeTaskBoard::class)
+        Livewire::test(EmployeeTaskBoard::class)
             ->call('updateStatus', $task->id, 'working')
             ->assertHasNoErrors();
 
@@ -72,21 +67,21 @@ class OperationsSupportParityTest extends TestCase
         ]);
     }
 
-    public function test_assigned_staff_cannot_skip_the_task_status_lifecycle(): void
+    public function test_assigned_employee_cannot_skip_the_task_status_lifecycle(): void
     {
         $manager = $this->userWithRole('Super Admin');
-        $technician = $this->userWithRole('Employee');
+        $employee = $this->userWithRole('Employee');
         $task = EmployeeTask::query()->create([
             'title' => 'Customer router inspection',
-            'assigned_to' => $technician->id,
+            'assigned_to' => $employee->id,
             'created_by' => $manager->id,
             'priority' => 'normal',
             'status' => 'assigned',
         ]);
 
-        $this->actingAs($technician);
+        $this->actingAs($employee);
 
-        Livewire::test(            ->test(EmployeeTaskBoard::class)
+        Livewire::test(EmployeeTaskBoard::class)
             ->call('updateStatus', $task->id, 'reached')
             ->assertForbidden();
 
@@ -95,9 +90,7 @@ class OperationsSupportParityTest extends TestCase
             'status' => 'assigned',
         ]);
 
-        $this->actingAs($technician);
-
-        Livewire::test(            ->test(EmployeeTaskBoard::class)
+        Livewire::test(EmployeeTaskBoard::class)
             ->call('updateStatus', $task->id, 'on_the_way')
             ->assertHasNoErrors();
 
@@ -119,10 +112,9 @@ class OperationsSupportParityTest extends TestCase
             'status' => 'new',
             'ticket_type' => 'complain',
         ]);
-
         $this->actingAs($staff);
 
-        Livewire::test(            ->test(SupportChatWorkspace::class)
+        Livewire::test(SupportChatWorkspace::class)
             ->assertSee('Original Customer Complaint')
             ->assertSee('The customer reports intermittent internet connectivity.')
             ->set('activeTicketId', $ticket->id)
@@ -190,10 +182,9 @@ class OperationsSupportParityTest extends TestCase
     public function test_admin_can_save_global_auto_suspend_policy(): void
     {
         $admin = $this->userWithRole('Super Admin');
-
         $this->actingAs($admin);
 
-        Livewire::test($            ->test(NetworkAutomationPolicySettings::class)
+        Livewire::test(NetworkAutomationPolicySettings::class)
             ->set('enabled', false)
             ->set('reminders_enabled', true)
             ->set('reminder_sms', false)
@@ -219,9 +210,9 @@ class OperationsSupportParityTest extends TestCase
     public function test_auto_suspend_policy_rejects_unauthorized_staff(): void
     {
         $support = $this->userWithRole('Support');
+        $this->actingAs($support);
 
-        Livewire::actingAs($support)
-            ->test(NetworkAutomationPolicySettings::class)
+        Livewire::test(NetworkAutomationPolicySettings::class)
             ->assertForbidden();
     }
 }
