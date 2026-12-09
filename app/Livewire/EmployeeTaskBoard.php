@@ -76,6 +76,14 @@ class EmployeeTaskBoard extends Component
             'scheduledAt' => ['nullable', 'date'],
         ]);
 
+        abort_unless(
+            User::query()->whereKey($data['assignedTo'])
+                ->whereHas('roles', fn ($query) => $query->whereIn('name', self::STAFF_ROLES))
+                ->exists(),
+            422,
+            'Select a user with an employee or staff role.'
+        );
+
         $task = DB::transaction(function () use ($data): EmployeeTask {
             $task = EmployeeTask::query()->create([
                 'title' => trim($data['title']),
