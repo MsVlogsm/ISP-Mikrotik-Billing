@@ -12,6 +12,7 @@ use App\Models\RouterList;
 use App\Models\SmsTemplate;
 use App\Services\MikrotikSSHService;
 use App\Services\PrepaidBillingCycle;
+use App\Services\NetworkAutomationPolicy;
 use App\Services\CustomerAdvanceLedgerService;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
@@ -265,7 +266,12 @@ class ScheduledTasksController extends Controller
 
     public function createAlert()
     {
-        $expiredDate = Carbon::now()->addDays(2)->toDateString(); // Set as date only
+        $policy = NetworkAutomationPolicy::current();
+        if (! $policy['reminders_enabled'] || ! $policy['reminder_sms']) {
+            return;
+        }
+
+        $expiredDate = Carbon::now()->addDays((int) $policy['reminder_days_before'])->toDateString(); // Set as date only
         $successfulIDs = [];
         $errorIDs = [];
 
@@ -381,7 +387,12 @@ class ScheduledTasksController extends Controller
     public function userDisable()
     {
         $tz = config('app.timezone') ?: 'Asia/Dhaka';
-        $today = Carbon::now($tz)->startOfDay();
+        $policy = NetworkAutomationPolicy::current();
+        if (! $policy['enabled']) {
+            return;
+        }
+        $policyNow = Carbon::now($tz);
+        $today = $policyNow->copy()->startOfDay();
         $successfulIDs = [];
         $errorIDs = [];
         $fallbackIDs = [];
@@ -447,7 +458,7 @@ class ScheduledTasksController extends Controller
                         ]);
                     }
 
-                    $shouldDisable = (float) $monthlyRent > 0 && $today->gte($autoDisableDate->copy()->startOfDay());
+                    $shouldDisable = (float) $monthlyRent > 0 && NetworkAutomationPolicy::isSuspensionDue($autoDisableDate, $policy, $policyNow, $tz);
                     $disableFor = 'Prepaid connection-day expiry';
                 } else {
                     // Existing postpaid/grace-period logic remains unchanged.
@@ -473,13 +484,16 @@ class ScheduledTasksController extends Controller
                     $disableLimitDate = $autoDisableDate->copy()->addMonths($autoDisableMonth);
                     $totalBill = ($monthlyRent + $additionalCharge + $vat) * $autoDisableMonth;
 
-                    if ($billing->previous_due > 0 && $due > $totalBill && $today->isSameDay($previousDueDisableDate)) {
+                    $previousDueThreshold = NetworkAutomationPolicy::suspensionThreshold($previousDueDisableDate, $policy, $tz);
+                    if ($billing->previous_due > 0 && $due > $totalBill
+                        && $policyNow->greaterThanOrEqualTo($previousDueThreshold)
+                        && $policyNow->lessThan($previousDueThreshold->copy()->addDay())) {
                         $shouldDisable = true;
                         $disableFor = 'Auto Disable for Previous Due';
-                    } elseif ($due > $totalBill && $today->gte($autoDisableDate)) {
+                    } elseif ($due > $totalBill && NetworkAutomationPolicy::isSuspensionDue($autoDisableDate, $policy, $policyNow, $tz)) {
                         $shouldDisable = true;
                         $disableFor = 'Auto Disable for Due';
-                    } elseif ($due > 0 && $due <= $totalBill && $today->gte($disableLimitDate)) {
+                    } elseif ($due > 0 && $due <= $totalBill && NetworkAutomationPolicy::isSuspensionDue($disableLimitDate, $policy, $policyNow, $tz)) {
                         $shouldDisable = true;
                         $disableFor = 'Auto Disable Date reached';
                     }
