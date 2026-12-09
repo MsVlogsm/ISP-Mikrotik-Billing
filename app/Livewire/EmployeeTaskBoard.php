@@ -14,7 +14,7 @@ class EmployeeTaskBoard extends Component
 {
     use WithPagination;
 
-    private const STAFF_ROLES = ['Super Admin', 'Admin', 'Manager', 'NOC', 'Support', 'Employee', 'Field Technician', 'Technician', 'Staff'];
+    private const STAFF_ROLES = ['Super Admin', 'Admin', 'Manager', 'NOC', 'Support', 'Employee', 'Field Technician', 'Technician', 'Staff', 'Network Engineer', 'Support Agent', 'Billing Officer'];
 
     private const STATUSES = ['assigned', 'on_the_way', 'reached', 'working', 'need_escalation', 'resolved', 'cancelled'];
 
