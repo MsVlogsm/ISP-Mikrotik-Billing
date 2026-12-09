@@ -15,24 +15,47 @@ class SupportChatWorkspace extends Component
 {
     use WithFileUploads;
 
-    private const STAFF_ROLES = ['Super Admin', 'Admin', 'Manager', 'NOC', 'Support'];
+    private const ASSIGNABLE_ROLES = ['Super Admin', 'Admin', 'Manager', 'NOC', 'Support', 'Employee', 'Field Technician', 'Technician', 'Staff', 'Network Engineer', 'Support Agent', 'Billing Officer'];
 
     public string $search = '';
     public string $statusFilter = 'active';
     public ?int $activeTicketId = null;
     public string $reply = '';
     public string $quickReply = '';
+    public ?string $ticketStatus = null;
+    public ?string $ticketPriority = null;
+    public ?string $ticketAssigneeId = null;
+    public ?string $fieldEmployeeId = null;
+    public string $fieldPriority = 'normal';
+    public string $fieldNotes = '';
+    public ?string $fieldScheduledAt = null;
     public $attachment = null;
 
     public function mount(): void
     {
         $this->authorizeChat();
         $this->activeTicketId = $this->ticketQuery()->value('id');
+        $this->syncTicketControls();
     }
 
     private function authorizeChat(): void
     {
         abort_unless(auth()->user()?->hasAnyRole(self::STAFF_ROLES), 403);
+    }
+
+    private function syncTicketControls(): void
+    {
+        if (! $this->activeTicketId) {
+            $this->ticketStatus = null;
+            $this->ticketPriority = null;
+            $this->ticketAssigneeId = null;
+            return;
+        }
+
+        $ticket = SupportTicket::query()->findOrFail($this->activeTicketId);
+        $this->ticketStatus = (string) $ticket->status;
+        $this->ticketPriority = (string) $ticket->priority;
+        $this->ticketAssigneeId = $ticket->assigned_to ? (string) $ticket->assigned_to : null;
     }
 
     private function ticketQuery()
@@ -70,7 +93,9 @@ class SupportChatWorkspace extends Component
         $this->authorizeChat();
         SupportTicket::query()->findOrFail($ticketId);
         $this->activeTicketId = $ticketId;
-        $this->reset(['reply', 'attachment', 'quickReply']);
+        $this->reset(['reply', 'attachment', 'quickReply', 'fieldEmployeeId', 'fieldNotes', 'fieldScheduledAt']);
+        $this->fieldPriority = 'normal';
+        $this->syncTicketControls();
     }
 
     public function updatedQuickReply(): void
@@ -150,6 +175,87 @@ class SupportChatWorkspace extends Component
         session()->flash('chat_message', 'Conversation status updated.');
     }
 
+    public function saveTicketDetails(): void
+    {
+        $this->authorizeChat();
+        $ticket = $this->activeTicket();
+        $this->ticketAssigneeId = filled($this->ticketAssigneeId) ? $this->ticketAssigneeId : null;
+
+        $data = $this->validate([
+            'ticketStatus' => ['required', 'in:new,open,pending,in_progress,resolved,closed'],
+            'ticketPriority' => ['required', 'in:low,normal,high,urgent'],
+            'ticketAssigneeId' => ['nullable', 'integer', 'exists:users,id'],
+        ]);
+
+        if ($data['ticketAssigneeId'] !== null) {
+            abort_unless(
+                User::query()->whereKey($data['ticketAssigneeId'])
+                    ->whereHas('roles', fn ($query) => $query->whereIn('name', self::ASSIGNABLE_ROLES))
+                    ->exists(),
+                422,
+                'Select a support or field employee.'
+            );
+        }
+
+        $ticket->update([
+            'status' => $data['ticketStatus'],
+            'priority' => $data['ticketPriority'],
+            'assigned_to' => $data['ticketAssigneeId'],
+        ]);
+
+        session()->flash('chat_message', 'Ticket status, priority and employee assignment saved.');
+    }
+
+    public function assignFieldJob(): void
+    {
+        $this->authorizeChat();
+        $ticket = $this->activeTicket();
+        $this->fieldScheduledAt = filled($this->fieldScheduledAt) ? $this->fieldScheduledAt : null;
+
+        $data = $this->validate([
+            'fieldEmployeeId' => ['required', 'integer', 'exists:users,id'],
+            'fieldPriority' => ['required', 'in:low,normal,high,urgent'],
+            'fieldNotes' => ['required', 'string', 'min:2', 'max:2000'],
+            'fieldScheduledAt' => ['nullable', 'date'],
+        ]);
+
+        abort_unless(
+            User::query()->whereKey($data['fieldEmployeeId'])
+                ->whereHas('roles', fn ($query) => $query->whereIn('name', self::ASSIGNABLE_ROLES))
+                ->exists(),
+            422,
+            'Select a support or field employee.'
+        );
+
+        DB::transaction(function () use ($ticket, $data): void {
+            $task = \App\Models\EmployeeTask::query()->create([
+                'title' => 'Support: '.mb_substr($ticket->subject, 0, 178),
+                'description' => "Support Ticket #{$ticket->ticket_no}\n{$ticket->subject}\n\nVisit Notes: ".trim($data['fieldNotes']),
+                'assigned_to' => (int) $data['fieldEmployeeId'],
+                'customer_id' => $ticket->customer?->id,
+                'support_ticket_id' => $ticket->id,
+                'created_by' => auth()->id(),
+                'priority' => $data['fieldPriority'],
+                'status' => 'assigned',
+                'scheduled_at' => $data['fieldScheduledAt'],
+            ]);
+
+            \App\Models\EmployeeTaskUpdate::query()->create([
+                'employee_task_id' => $task->id,
+                'user_id' => auth()->id(),
+                'status' => 'assigned',
+                'note' => "Field job created from support ticket #{$ticket->ticket_no}.",
+            ]);
+
+            $ticket->update(['assigned_to' => (int) $data['fieldEmployeeId']]);
+        });
+
+        $this->reset(['fieldEmployeeId', 'fieldNotes', 'fieldScheduledAt']);
+        $this->fieldPriority = 'normal';
+        $this->syncTicketControls();
+        session()->flash('chat_message', 'Field job assigned and linked to the support ticket.');
+    }
+
     public function downloadAttachment(int $messageId)
     {
         $this->authorizeChat();
@@ -198,6 +304,11 @@ class SupportChatWorkspace extends Component
             });
         }
 
+        $assignableEmployees = User::query()
+            ->whereHas('roles', fn ($q) => $q->whereIn('name', self::ASSIGNABLE_ROLES))
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
         $quickReplies = SupportTicketTemplate::query()
             ->where('active', true)
             ->where('type', 'complain')
@@ -215,6 +326,7 @@ class SupportChatWorkspace extends Component
             'activeTicket' => $activeTicket,
             'messages' => $messages,
             'quickReplies' => $quickReplies,
+            'assignableEmployees' => $assignableEmployees,
         ])->layout('layouts.app');
     }
 }
