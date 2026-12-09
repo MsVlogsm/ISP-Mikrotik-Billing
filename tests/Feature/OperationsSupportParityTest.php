@@ -6,11 +6,15 @@ use App\Livewire\EmployeeTaskBoard;
 use App\Livewire\NetworkAutomationPolicySettings;
 use App\Livewire\SupportChatWorkspace;
 use App\Models\EmployeeTask;
+use App\Models\CustomersInfo;
+use App\Models\SupportTicketMessage;
 use App\Models\SupportTicket;
 use App\Models\User;
 use App\Services\NetworkAutomationPolicy;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -172,6 +176,49 @@ class OperationsSupportParityTest extends TestCase
             'employee_task_id' => $task->id,
             'status' => 'assigned',
         ]);
+    }
+
+    public function test_new_support_ticket_can_store_multiple_private_attachments(): void
+    {
+        $admin = $this->userWithRole('Super Admin');
+        $customer = CustomersInfo::create([
+            'customer_unique_id' => 'CUS-UPLOAD-001',
+            'customer_name' => 'Attachment Customer',
+            'status' => 'active',
+        ]);
+        Storage::fake('local');
+        $this->actingAs($admin);
+
+        $this->get('/support-center/tickets/create')
+            ->assertOk()
+            ->assertSee('enctype="multipart/form-data"', false)
+            ->assertSee('name="attachments[]"', false)
+            ->assertSee('multiple', false);
+
+        $this->post('/support-center/tickets', [
+            'customer_unique_id' => $customer->customer_unique_id,
+            'ticket_type' => 'complain',
+            'priority' => 'high',
+            'subject' => 'ONU optical signal problem',
+            'description' => 'Customer provided optical readings and a short recording.',
+            'attachments' => [
+                UploadedFile::fake()->create('optical-report.pdf', 120, 'application/pdf'),
+                UploadedFile::fake()->create('customer-recording.mp3', 240, 'audio/mpeg'),
+            ],
+        ])->assertRedirect(route('support-center.tickets'));
+
+        $ticket = SupportTicket::query()
+            ->where('customer_unique_id', $customer->customer_unique_id)
+            ->firstOrFail();
+        $messages = SupportTicketMessage::query()
+            ->where('support_ticket_id', $ticket->id)
+            ->get();
+
+        $this->assertCount(2, $messages);
+        foreach ($messages as $message) {
+            $this->assertNotNull($message->attachment_path);
+            Storage::disk('local')->assertExists($message->attachment_path);
+        }
     }
 
     public function test_auto_suspend_policy_defaults_match_the_existing_expiry_day_behavior(): void
