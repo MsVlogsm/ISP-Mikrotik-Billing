@@ -8,6 +8,9 @@ use App\Models\SupportCall;
 use App\Models\SupportAgentPresence;
 use App\Models\SupportTicket;
 use App\Models\SupportTicketMessage;
+use App\Models\SupportChatTypingState;
+use App\Events\SupportTicketMessageSent;
+use App\Events\SupportTicketTypingUpdated;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -111,6 +114,20 @@ class MobileSupportController extends Controller
             return $ticket;
         });
 
+        $openingMessage = SupportTicketMessage::query()
+            ->where('support_ticket_id', $ticket->id)
+            ->where('sender_type', 'customer')
+            ->latest('id')
+            ->first();
+        if ($openingMessage) {
+            event(new SupportTicketMessageSent($openingMessage));
+        }
+
+        $automation = app(\App\Services\SupportChatAutomationService::class);
+        $automation->ticketCreated($ticket);
+        if ($openingMessage) {
+            $automation->customerMessage($ticket, $openingMessage);
+        }
         $ticket->load(['customer', 'assignee']);
 
         return response()->json([
@@ -176,6 +193,11 @@ class MobileSupportController extends Controller
             return $message;
         });
 
+        event(new SupportTicketMessageSent($message));
+        if ($identity['type'] === 'customer') {
+            app(\App\Services\SupportChatAutomationService::class)->customerMessage($ticket, $message);
+        }
+
         return response()->json([
             'success' => true,
             'data' => [
@@ -186,6 +208,37 @@ class MobileSupportController extends Controller
                 'created_at' => $message->created_at?->toIso8601String(),
             ],
         ], 201);
+    }
+
+    public function setTyping(Request $request, SupportTicket $ticket): JsonResponse
+    {
+        $identity = $this->identity($request);
+        abort_unless($this->canAccessTicket($identity, $ticket), 404);
+        $data = $request->validate(['is_typing' => ['required', 'boolean']]);
+
+        $name = $identity['type'] === 'staff'
+            ? (string) $identity['user']->name
+            : (string) $identity['customer']->customer_name;
+
+        SupportChatTypingState::query()->updateOrCreate([
+            'support_ticket_id' => $ticket->id,
+            'user_type' => $identity['type'],
+            'user_id' => $identity['id'],
+        ], [
+            'user_name' => $name,
+            'is_typing' => (bool) $data['is_typing'],
+            'expires_at' => $data['is_typing'] ? now()->addSeconds(8) : now(),
+        ]);
+
+        event(new SupportTicketTypingUpdated(
+            (int) $ticket->id,
+            $identity['type'],
+            $identity['id'],
+            $name,
+            (bool) $data['is_typing']
+        ));
+
+        return response()->json(['success' => true, 'data' => ['is_typing' => (bool) $data['is_typing']]]);
     }
 
     public function startCall(Request $request): JsonResponse

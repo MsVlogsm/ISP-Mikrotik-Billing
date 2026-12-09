@@ -2,6 +2,7 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Broadcast;
 use App\Http\Controllers\Payment\WebhookPaymentController;
 use App\Http\Controllers\ApiV1Controller;
 use App\Http\Controllers\ApiV1AuthController;
@@ -9,8 +10,14 @@ use App\Http\Controllers\CustomerPortalApiController;
 use App\Http\Controllers\MobileAppAuthController;
 use App\Http\Controllers\MobileAppReleaseController;
 use App\Http\Controllers\MobileSupportController;
+use App\Http\Controllers\MobilePushTokenController;
 use App\Http\Controllers\MobileSupportCenterController;
 use App\Http\Middleware\UseAppAuthorizationHeader;
+
+Broadcast::routes([
+    'middleware' => [UseAppAuthorizationHeader::class, 'auth:sanctum'],
+    'prefix' => 'mobile/v1',
+]);
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -27,10 +34,13 @@ Route::prefix('mobile/v1')->name('api.mobile.v1.')->group(function () {
 
     Route::middleware([UseAppAuthorizationHeader::class, 'auth:sanctum', 'throttle:60,1'])->group(function () {
         Route::post('/auth/logout', [MobileAppAuthController::class, 'logout'])->name('auth.logout');
+        Route::post('/push-tokens', [MobilePushTokenController::class, 'store'])->middleware('throttle:20,1')->name('push-tokens.store');
+        Route::delete('/push-tokens', [MobilePushTokenController::class, 'destroy'])->middleware('throttle:20,1')->name('push-tokens.destroy');
         Route::get('/support/tickets', [MobileSupportController::class, 'tickets'])->name('support.tickets.index');
         Route::post('/support/tickets', [MobileSupportController::class, 'createTicket'])->middleware('throttle:10,1')->name('support.tickets.store');
         Route::get('/support/tickets/{ticket}/messages', [MobileSupportController::class, 'messages'])->name('support.messages.index');
         Route::post('/support/tickets/{ticket}/messages', [MobileSupportController::class, 'sendMessage'])->middleware('throttle:20,1')->name('support.messages.store');
+        Route::patch('/support/tickets/{ticket}/typing', [MobileSupportController::class, 'setTyping'])->middleware('throttle:30,1')->name('support.typing.update');
         Route::post('/support/calls', [MobileSupportController::class, 'startCall'])->middleware('throttle:support-calls')->name('support.calls.store');
         Route::get('/support/calls/incoming', [MobileSupportController::class, 'incomingCalls'])->name('support.calls.incoming');
         Route::get('/support/calls/overview', [MobileSupportCenterController::class, 'overview'])->name('support.calls.overview');
@@ -73,12 +83,19 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
 });
 
 // Customer-only API for the X-Link Android customer companion app.
+Broadcast::routes([
+    'middleware' => [UseAppAuthorizationHeader::class, 'auth:sanctum'],
+    'prefix' => 'portal/v1',
+]);
+
 Route::prefix('portal/v1')->name('api.portal.v1.')->group(function () {
     Route::post('/auth/login', [CustomerPortalApiController::class, 'login'])
         ->middleware('throttle:6,1')
         ->name('auth.login');
 
     Route::middleware([UseAppAuthorizationHeader::class, 'auth:sanctum', 'throttle:60,1'])->group(function () {
+        Route::post('/push-tokens', [MobilePushTokenController::class, 'store'])->middleware('throttle:20,1')->name('push-tokens.store');
+        Route::delete('/push-tokens', [MobilePushTokenController::class, 'destroy'])->middleware('throttle:20,1')->name('push-tokens.destroy');
         Route::get('/packages', [CustomerPortalApiController::class, 'packages'])->name('packages.index');
         Route::get('/package-change-requests', [CustomerPortalApiController::class, 'packageChangeRequests'])->name('package-change-requests.index');
         Route::post('/package-change-requests', [CustomerPortalApiController::class, 'createPackageChangeRequest'])->middleware('throttle:10,1')->name('package-change-requests.store');

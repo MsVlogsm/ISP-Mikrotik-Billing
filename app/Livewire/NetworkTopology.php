@@ -7,6 +7,7 @@ use App\Models\NetworkTopologyLink;
 use App\Models\NetworkTopologyNode;
 use App\Models\NetworkTopologyMap;
 use App\Models\OltOnuCustomerMapping;
+use App\Models\OltLiveMetricSnapshot;
 use App\Models\RouterList;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
@@ -667,6 +668,14 @@ class NetworkTopology extends Component
     private function baseNodes(): array
     {
         $nodes = [];
+        $inventoryDevices = NetworkInventoryDevice::orderBy('name')->get();
+        $oltIds = $inventoryDevices->where('type', 'olt')->pluck('id');
+        $latestSnapshotIds = $oltIds->isNotEmpty()
+            ? OltLiveMetricSnapshot::query()->whereIn('olt_device_id', $oltIds)
+                ->selectRaw('MAX(id) as id')->groupBy('olt_device_id')->pluck('id')
+            : collect();
+        $latestSnapshots = OltLiveMetricSnapshot::with('ports')
+            ->whereIn('id', $latestSnapshotIds)->get()->keyBy('olt_device_id');
         foreach (RouterList::orderBy('router_name')->get() as $router) {
             $nodes[] = [
                 'id' => 'router:'.$router->id, 'label' => $router->router_name, 'group' => 'router',
@@ -675,11 +684,59 @@ class NetworkTopology extends Component
                 'url' => route('device-manager.detail', ['kind' => 'mikrotik', 'device' => $router->id]),
             ];
         }
-        foreach (NetworkInventoryDevice::orderBy('name')->get() as $device) {
+        foreach ($inventoryDevices as $device) {
             $raw = strtolower(str_replace([' ', '-'], '_', (string) ($device->health_status ?: $device->status)));
             $status = in_array($raw, ['ready', 'online', 'connected', 'up'], true) ? 'online' : (in_array($raw, ['failed', 'down', 'offline', 'unreachable'], true) ? 'offline' : 'unknown');
+            $snapshot = $latestSnapshots->get($device->id);
+            $snapshotFresh = $snapshot
+                && $snapshot->poll_status === 'success'
+                && $snapshot->sampled_at
+                && $snapshot->sampled_at->greaterThanOrEqualTo(now()->subMinutes(15));
+            $healthFresh = $device->last_checked_at
+                && $device->last_checked_at->greaterThanOrEqualTo(now()->subMinutes(15));
+            if ($device->type === 'olt') {
+                if ($healthFresh) {
+                    // Keep the latest authenticated SNMP/TCP health result, including a real failure.
+                } elseif ($snapshotFresh) {
+                    $status = 'online';
+                } else {
+                    // Never keep an old green OLT state after its health sample has gone stale.
+                    $status = 'unknown';
+                }
+            }
+            $portRows = $snapshot?->ports ?? collect();
+            $portTelemetry = $portRows->map(fn ($port) => [
+                'if_index' => (int) $port->if_index,
+                'name' => (string) $port->interface_name,
+                'role' => (string) $port->role,
+                'status' => $snapshotFresh && in_array($port->oper_status, ['up', 'down'], true) ? $port->oper_status : 'unknown',
+                'rx_bps' => $snapshotFresh ? $port->in_bps : null,
+                'tx_bps' => $snapshotFresh ? $port->out_bps : null,
+                'avg_rx_dbm' => $snapshotFresh ? $port->avg_rx_dbm : null,
+                'avg_tx_dbm' => $snapshotFresh ? $port->avg_tx_dbm : null,
+                'onu_total' => $snapshotFresh ? (int) $port->onu_total : null,
+                'onu_online' => $snapshotFresh ? (int) $port->onu_online : null,
+            ])->values()->all();
+            $portCounts = [
+                'pon' => (int) ($device->pon_ports ?: $portRows->where('role', 'pon')->count()),
+                'ge' => (int) ($device->ge_ports ?: $portRows->where('role', 'uplink_ge')->count()),
+                'sfp' => (int) ($device->sfp_ports ?: $portRows->where('role', 'uplink_sfp')->count()),
+                'sfp_plus' => (int) ($device->sfp_plus_ports ?: 0),
+            ];
             $nodes[] = [
                 'id' => 'device:'.$device->id, 'label' => $device->name, 'group' => $device->type,
+                'device_model' => $device->model ?: $device->olt_type_id,
+                'device_vendor' => $device->vendor,
+                'device_serial' => $device->serial_no,
+                'ip_address' => $device->ip_address ?: $device->host,
+                'port_counts' => $portCounts,
+                'ports' => $portTelemetry,
+                'port_telemetry_fresh' => (bool) $snapshotFresh,
+                'port_telemetry_source' => $snapshotFresh ? 'SNMP IF-MIB' : null,
+                'port_sampled_at' => $snapshot?->sampled_at?->toIso8601String(),
+                'health_sampled_at' => $device->last_checked_at?->toIso8601String(),
+                'traffic_rx_bps' => $snapshotFresh ? (float) $portRows->sum('in_bps') : null,
+                'traffic_tx_bps' => $snapshotFresh ? (float) $portRows->sum('out_bps') : null,
                 'status' => $status, 'title' => strtoupper($device->type).' · '.($device->ip_address ?: $device->host ?: 'No management IP'),
                 'url' => route('device-manager.detail', ['kind' => $device->type === 'olt' ? 'olt' : 'device', 'device' => $device->id]),
             ];

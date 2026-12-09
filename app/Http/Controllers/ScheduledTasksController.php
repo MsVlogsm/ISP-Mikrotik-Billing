@@ -12,6 +12,7 @@ use App\Models\RouterList;
 use App\Models\SmsTemplate;
 use App\Services\MikrotikSSHService;
 use App\Services\PrepaidBillingCycle;
+use App\Services\NetworkAutomationPolicy;
 use App\Services\CustomerAdvanceLedgerService;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
@@ -265,75 +266,7 @@ class ScheduledTasksController extends Controller
 
     public function createAlert()
     {
-        $expiredDate = Carbon::now()->addDays(2)->toDateString(); // Set as date only
-        $successfulIDs = [];
-        $errorIDs = [];
-
-        $template = SmsTemplate::where('template_name', 'reminder')->first();
-        if ($template && ! $template->is_active) {
-            return;
-        }
-
-        CustomersInfo::where('status', 'active')
-            ->where('ppp_user_id', '!=', null)
-            ->whereHas('billing', fn ($q) => $q->autoDisable()->unpaid())
-            ->with(['pppUser', 'billing'])
-            ->each(function ($customer) use (&$successfulIDs, &$errorIDs, &$expiredDate, $template) {
-                $disableDate = Carbon::parse($customer->billing->auto_disable_date)->format('Y-m-d');
-                $disableDate2 = Carbon::parse($customer->billing->auto_disable_date)->addMonths($customer->billing->auto_disable_month)->format('Y-m-d');
-                if ($disableDate === $expiredDate || $disableDate2 === $expiredDate) {
-                    $customer_bill = ($customer->billing->monthly_rent + $customer->billing->additional_charge + $customer->billing->vat);
-                    $due_amount = $customer->billing->due_amount;
-
-                    if ($customer_bill * ($customer->billing->auto_disable_month) < $due_amount) {
-                        if ($template) {
-                            $message = str_replace(
-                                ['{CUSTOMER_NAME}', '{AUTO_TEMPORARY_DAY}', '{ID}', '{DUE_AMOUNT}', '{COMPANY_NAME}', '{COMPANY_MOBILE}'],
-                                [
-                                    $customer->customer_name,
-                                    Carbon::parse($expiredDate)->format('d-M-Y'),
-                                    $customer->customer_unique_id.'('.($customer->pppUser->username ?? '').')',
-                                    $customer->billing->due_amount,
-                                    siteUrlSettings('site_name'),
-                                    siteUrlSettings('site_phone'),
-                                ],
-                                $template->template
-                            );
-                        } else {
-                            $message = 'Dear '.$customer->customer_name.', Your ID '.$customer->customer_unique_id.'('.($customer->pppUser->username ?? '').') is EXPIRED on: '.Carbon::parse($expiredDate)->format('d-M-Y').', Your Due amount: '.$customer->billing->due_amount.'TK, Please Pay it before '.Carbon::parse($expiredDate)->format('d-M-Y').' to avoid Disconnection. Regards, '.siteUrlSettings('site_name').', Mobile: '.siteUrlSettings('site_phone');
-                        }
-
-                        $response = SmsBridge::to($customer->mobile)
-                            ->message($message)
-                            ->send();
-
-                        if ($response && $response->isSuccessful()) {
-                            $successfulIDs[] = $customer->customer_unique_id.' ('.($customer->pppUser->username ?? '').')';
-                        } else {
-                            $errorMsg = $response ? $response->getMessage() : 'Unknown error';
-                            $errorIDs[] = $customer->customer_unique_id.' ('.($customer->pppUser->username ?? '').') - Error: '.$errorMsg;
-                        }
-                    }
-                }
-            });
-
-        // store logs for successful and error messages
-        if (! empty($successfulIDs)) {
-            NotificationLogs::create([
-                'title' => 'Disconnection Alert Success',
-                'message' => implode(', ', $successfulIDs),
-                'status' => 'Message was successfully delivered',
-                'type' => 'By SMS',
-            ]);
-        }
-        if (! empty($errorIDs)) {
-            NotificationLogs::create([
-                'title' => 'Disconnection Alert Error',
-                'message' => implode(', ', $errorIDs),
-                'status' => 'Message was not delivered',
-                'type' => 'By SMS',
-            ]);
-        }
+        return app(\App\Services\NetworkReminderService::class)->run();
     }
 
     /**
@@ -381,7 +314,12 @@ class ScheduledTasksController extends Controller
     public function userDisable()
     {
         $tz = config('app.timezone') ?: 'Asia/Dhaka';
-        $today = Carbon::now($tz)->startOfDay();
+        $policy = NetworkAutomationPolicy::current();
+        if (! $policy['enabled']) {
+            return;
+        }
+        $policyNow = Carbon::now($tz);
+        $today = $policyNow->copy()->startOfDay();
         $successfulIDs = [];
         $errorIDs = [];
         $fallbackIDs = [];
@@ -447,7 +385,7 @@ class ScheduledTasksController extends Controller
                         ]);
                     }
 
-                    $shouldDisable = (float) $monthlyRent > 0 && $today->gte($autoDisableDate->copy()->startOfDay());
+                    $shouldDisable = (float) $monthlyRent > 0 && NetworkAutomationPolicy::isSuspensionDue($autoDisableDate, $policy, $policyNow, $tz);
                     $disableFor = 'Prepaid connection-day expiry';
                 } else {
                     // Existing postpaid/grace-period logic remains unchanged.
@@ -473,13 +411,16 @@ class ScheduledTasksController extends Controller
                     $disableLimitDate = $autoDisableDate->copy()->addMonths($autoDisableMonth);
                     $totalBill = ($monthlyRent + $additionalCharge + $vat) * $autoDisableMonth;
 
-                    if ($billing->previous_due > 0 && $due > $totalBill && $today->isSameDay($previousDueDisableDate)) {
+                    $previousDueThreshold = NetworkAutomationPolicy::suspensionThreshold($previousDueDisableDate, $policy, $tz);
+                    if ($billing->previous_due > 0 && $due > $totalBill
+                        && $policyNow->greaterThanOrEqualTo($previousDueThreshold)
+                        && $policyNow->lessThan($previousDueThreshold->copy()->addDay())) {
                         $shouldDisable = true;
                         $disableFor = 'Auto Disable for Previous Due';
-                    } elseif ($due > $totalBill && $today->gte($autoDisableDate)) {
+                    } elseif ($due > $totalBill && NetworkAutomationPolicy::isSuspensionDue($autoDisableDate, $policy, $policyNow, $tz)) {
                         $shouldDisable = true;
                         $disableFor = 'Auto Disable for Due';
-                    } elseif ($due > 0 && $due <= $totalBill && $today->gte($disableLimitDate)) {
+                    } elseif ($due > 0 && $due <= $totalBill && NetworkAutomationPolicy::isSuspensionDue($disableLimitDate, $policy, $policyNow, $tz)) {
                         $shouldDisable = true;
                         $disableFor = 'Auto Disable Date reached';
                     }

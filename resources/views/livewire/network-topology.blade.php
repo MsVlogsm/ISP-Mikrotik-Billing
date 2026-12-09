@@ -65,11 +65,56 @@ window.initXlinkTopology = function () {
  const getGraphTextColor = () => document.documentElement.getAttribute('data-bs-theme') === 'dark' ? '#eaf1fb' : '#172033';
  const rawNodes = @json($nodes);
  const rawEdges = @json($graphEdges);
- const nodes = new vis.DataSet(rawNodes.map(n => ({
-  ...n, color: n.alarm === 'critical' ? '#dc2626' : (n.alarm === 'warning' ? '#f59e0b' : (n.status === 'online' ? '#22c55e' : (n.status === 'offline' ? '#ef4444' : (n.group === 'splitter' ? '#f59e0b' : '#94a3b8')))),
-  shape: n.group === 'router' ? 'box' : (n.group === 'olt' ? 'database' : (n.group === 'onu' ? 'diamond' : (n.group === 'customer' ? 'ellipse' : (n.group === 'splitter' ? 'triangle' : (n.group === 'odf' ? 'hexagon' : (n.group === 'pop' ? 'star' : (n.group === 'fiber_segment' ? 'text' : 'box'))))))),
-  font: {color:getGraphTextColor(), size:13}, borderWidth:1, margin:12
- })));
+ const buildXLinkDeviceImage = (n) => {
+  if (!['router', 'olt', 'switch', 'access-point'].includes(n.group)) return null;
+  const xml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[char]));
+  const formatRate = (value) => {
+   if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—';
+   const bps = Number(value);
+   return bps >= 1000000 ? (bps / 1000000).toFixed(2) + ' Mbps' : (bps >= 1000 ? (bps / 1000).toFixed(1) + ' Kbps' : bps.toFixed(0) + ' bps');
+  };
+  const online = n.status === 'online';
+  const offline = n.status === 'offline';
+  const statusColor = online ? '#20c36b' : (offline ? '#ef4444' : '#8a96a3');
+  const alarmColor = n.alarm === 'critical' ? '#ef4444' : (n.alarm === 'warning' ? '#f59e0b' : '#536170');
+  const counts = n.port_counts || {};
+  let ports = Array.isArray(n.ports) ? n.ports.slice(0, 16) : [];
+  if (!ports.length && n.group === 'olt') {
+   const configured = [
+    ...Array.from({length:Math.max(0,Number(counts.pon||0))},(_,i)=>({name:'PON '+(i+1),role:'pon',status:'unknown'})),
+    ...Array.from({length:Math.max(0,Number(counts.ge||0))},(_,i)=>({name:'GE '+(i+1),role:'uplink_ge',status:'unknown'})),
+    ...Array.from({length:Math.max(0,Number(counts.sfp||0)+Number(counts.sfp_plus||0))},(_,i)=>({name:'SFP '+(i+1),role:'uplink_sfp',status:'unknown'}))
+   ];
+   ports = configured.slice(0,16);
+  }
+  if (!ports.length) ports = Array.from({length:8},(_,i)=>({name:'Port '+(i+1),role:'unpolled',status:'unknown'}));
+  const portMarkup = ports.map((port,index) => {
+   const state = ['up','online'].includes(String(port.status).toLowerCase()) ? 'up' : (['down','offline'].includes(String(port.status).toLowerCase()) ? 'down' : 'unknown');
+   const color = state === 'up' ? '#28d17c' : (state === 'down' ? '#ef4444' : '#647487');
+   const x = 18 + (index % 8) * 35;
+   const y = 61 + Math.floor(index / 8) * 28;
+   const blink = state === 'up' ? '<animate attributeName="opacity" values="1;0.42;1" dur="1.1s" repeatCount="indefinite"/>' : '';
+   const portName = xml(String(port.name || ('Port '+(index+1))).slice(0,12));
+   return '<g><rect x="'+x+'" y="'+y+'" width="27" height="17" rx="3" fill="#0a1119" stroke="#6d7b89" stroke-width="1"/><circle cx="'+(x+13.5)+'" cy="'+(y+8.5)+'" r="3.8" fill="'+color+'">'+blink+'</circle><text x="'+(x+13.5)+'" y="'+(y+25)+'" text-anchor="middle" fill="#c8d2dd" font-size="5.5">'+portName+'</text></g>';
+  }).join('');
+  const led = (x,color,label,blink) => '<g><circle cx="'+x+'" cy="27" r="4.3" fill="'+color+'">'+(blink?'<animate attributeName="opacity" values="1;0.35;1" dur="1s" repeatCount="indefinite"/>':'')+'</circle><text x="'+x+'" y="40" text-anchor="middle" fill="#aebdcc" font-size="6.5">'+label+'</text></g>';
+  const model = xml(n.device_model || (n.group === 'router' ? 'MikroTik Router' : n.group.toUpperCase()));
+  const name = xml(String(n.label || '').slice(0,30));
+  const sample = n.port_telemetry_fresh ? 'SNMP IF-MIB · '+xml(n.port_sampled_at || 'sample time unavailable') : (n.group === 'olt' ? 'Port telemetry stale / unavailable' : 'Per-port telemetry unavailable');
+  const traffic = n.port_telemetry_fresh ? 'RX '+formatRate(n.traffic_rx_bps)+'  ·  TX '+formatRate(n.traffic_tx_bps) : 'Live port traffic unavailable';
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="310" height="142" viewBox="0 0 310 142"><defs><linearGradient id="metal" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#344453"/><stop offset="1" stop-color="#17232e"/></linearGradient></defs><rect x="3" y="4" width="304" height="134" rx="11" fill="url(#metal)" stroke="#65788a" stroke-width="1.2"/><rect x="10" y="11" width="290" height="123" rx="7" fill="#1a2733" stroke="#405464"/><text x="18" y="24" fill="#f2f6fa" font-size="8" font-weight="700">X-LINK  ·  '+name+'</text><text x="18" y="37" fill="#9fb1c0" font-size="6.5">'+model+'</text>'+led(250,statusColor,'PWR',online)+led(270,n.port_telemetry_fresh?'#28d17c':'#647487','LINK',!!n.port_telemetry_fresh)+led(290,alarmColor,'ALM',n.alarm==='critical')+'<path d="M15 47 H295" stroke="#536777" stroke-width="1"/>'+portMarkup+'<text x="18" y="124" fill="#b7c5d1" font-size="6.3">'+xml(sample.slice(0,72))+'</text><text x="18" y="132" fill="#83c8ff" font-size="7">'+xml(traffic)+'</text></svg>';
+  return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+ };
+ const nodes = new vis.DataSet(rawNodes.map(n => {
+  const deviceImage = buildXLinkDeviceImage(n);
+  const deviceShape = deviceImage ? 'image' : ({router:'box',olt:'database',onu:'diamond',customer:'ellipse',splitter:'triangle',odf:'hexagon',pop:'star',fiber_segment:'text',olt_pon:'dot',rack:'box'}[n.group] || 'box');
+  return {
+   ...n, color: n.alarm === 'critical' ? '#dc2626' : (n.alarm === 'warning' ? '#f59e0b' : (n.status === 'online' ? '#22c55e' : (n.status === 'offline' ? '#ef4444' : (n.group === 'splitter' ? '#f59e0b' : '#94a3b8')))),
+   shape: deviceShape,
+   ...(deviceImage ? {image:deviceImage,brokenImage:deviceImage,size:78,shapeProperties:{useBorderWithImage:true}} : {}),
+   font: {color:getGraphTextColor(), size:13}, borderWidth:1, margin:12
+  };
+ }));
  const nodeAlarm=Object.fromEntries(rawNodes.map(n=>[n.id,n.alarm])); const edgeRows = rawEdges.map(e => { const u=Number(e.utilization||0); const metrics=[e.traffic_mbps!=null?e.traffic_mbps+' Mbps traffic':null,e.capacity_mbps?e.capacity_mbps+' Mbps capacity':null,e.latency_ms!=null?e.latency_ms+' ms latency':null,e.packet_loss!=null?e.packet_loss+'% loss':null].filter(Boolean).join(' · '); const alarm=nodeAlarm[e.from]==='critical'||nodeAlarm[e.to]==='critical'?'critical':(nodeAlarm[e.from]==='warning'||nodeAlarm[e.to]==='warning'?'warning':''); const color=alarm==='critical'?'#dc2626':(alarm==='warning'?'#f59e0b':(e.source_core_hex || e.target_core_hex || e.fiber_core_color_hex || (e.connection_type==='fiber_core'||e.connection_type==='splitter'?(u>=90?'#dc2626':u>=70?'#f59e0b':'#16a34a'):(e.connection_type==='uplink'?'#2563eb':'#94a3b8')))); const metric=e.utilization!==null&&e.utilization!==undefined ? ' · '+e.utilization+'%' : ''; return {...e,label:(e.label||'')+metric,title:[metrics,e.source_core?'SRC Core '+e.source_core+' · '+(e.source_core_color||''):'',e.target_core?'DST Core '+e.target_core+' · '+(e.target_core_color||''):'',e.fiber_core?'Core '+e.fiber_core+' · '+(e.fiber_core_color||'colour pending'):'',e.fiber_tube_number?'Tube '+e.fiber_tube_number+' · '+(e.fiber_tube_color||''):''].filter(Boolean).join(' · ') || (e.connection_type||'Connection'),color:{color,highlight:color},width:e.utilization>=90?5:e.utilization>=70?4:2,font:{color:getGraphTextColor(),size:10,align:'middle'},smooth:{type:'dynamic'},dashes:e.dashes||false}; });
  const edges = new vis.DataSet(edgeRows);
  const network = new vis.Network(el, {nodes, edges}, {
@@ -138,14 +183,16 @@ network.on('click', function(params) {
   const body = document.getElementById('xlink-node-detail-body');
   if (!detail || !body) return;
   const connected = edgeRows.filter(e => e.from === node.id || e.to === node.id);
-  const esc = value => String(value ?? '—').replace(/</g,'&lt;');
+  const esc = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const portInfo = (node.ports || []).map(p => '<div class="d-flex justify-content-between border-bottom py-1 small"><span>'+esc(p.name)+' · '+esc(p.role)+'</span><span>'+esc(p.status)+' · RX '+esc(p.rx_bps ?? '—')+' / TX '+esc(p.tx_bps ?? '—')+'</span></div>').join('');
+  const hardwareInfo = ['device_model','device_vendor','device_serial','ip_address','port_telemetry_source','port_sampled_at','health_sampled_at'].filter(key => node[key]).map(key => '<div class="small text-muted">'+esc(key.replace(/_/g,' '))+': '+esc(node[key])+'</div>').join('');
   const metrics = connected.map(e => {
     const side = e.from === node.id ? 'OUT' : 'IN';
     const peer = e.from === node.id ? e.to : e.from;
     const util = e.utilization != null ? e.utilization + '%' : '—';
     return '<div class="border rounded-3 p-2 mb-2"><div class="d-flex justify-content-between"><strong>'+side+' · '+esc(String(e.connection_type || 'link').replace(/_/g,' '))+'</strong><span class="badge bg-light text-dark border">'+util+'</span></div><div class="small text-muted">'+esc(peer)+' · '+esc(e.source_port || e.target_port || 'No port')+'</div><div class="small">'+(e.traffic_mbps != null ? e.traffic_mbps+' Mbps traffic · ' : '')+(e.capacity_mbps ? e.capacity_mbps+' Mbps capacity · ' : '')+(e.latency_ms != null ? e.latency_ms+' ms latency · ' : '')+(e.packet_loss != null ? e.packet_loss+'% loss' : '')+'</div></div>';
   }).join('');
-  body.innerHTML = '<div class="row g-3"><div class="col-md-4"><div class="nt-muted">Node</div><strong>'+esc(node.label)+'</strong><div class="small text-muted">'+esc(node.group)+'</div></div><div class="col-md-2"><div class="nt-muted">Status</div><span class="badge '+(node.status==='online'?'bg-success':node.status==='offline'?'bg-danger':'bg-secondary')+'">'+esc(node.status || 'unknown')+'</span></div><div class="col-md-2"><div class="nt-muted">Alarm</div><span class="badge '+(node.alarm==='critical'?'bg-danger':node.alarm==='warning'?'bg-warning text-dark':'bg-success')+'">'+esc(node.alarm || 'online')+'</span></div><div class="col-md-4"><div class="nt-muted">Info</div><span class="small">'+esc(node.title || '')+'</span></div></div><hr><strong>Connected Links ('+connected.length+')</strong><div class="mt-2">'+(metrics || '<span class="text-muted">No connected links.</span>')+'</div>'+(node.url ? '<a class="btn btn-sm btn-outline-primary mt-2" href="'+node.url+'">Open Device / Mapping</a>' : '');
+  body.innerHTML = '<div class="row g-3"><div class="col-md-4"><div class="nt-muted">Node</div><strong>'+esc(node.label)+'</strong><div class="small text-muted">'+esc(node.group)+'</div></div><div class="col-md-2"><div class="nt-muted">Status</div><span class="badge '+(node.status==='online'?'bg-success':node.status==='offline'?'bg-danger':'bg-secondary')+'">'+esc(node.status || 'unknown')+'</span></div><div class="col-md-2"><div class="nt-muted">Alarm</div><span class="badge '+(node.alarm==='critical'?'bg-danger':node.alarm==='warning'?'bg-warning text-dark':'bg-success')+'">'+esc(node.alarm || 'online')+'</span></div><div class="col-md-4"><div class="nt-muted">Info</div><span class="small">'+esc(node.title || '')+'</span></div></div>'+(hardwareInfo ? '<hr><strong>Hardware / Telemetry</strong><div class="mt-2">'+hardwareInfo+'</div>' : '')+(portInfo ? '<div class="mt-2"><strong>Physical Ports · '+(node.port_telemetry_fresh ? 'SNMP sampled' : 'status unavailable')+'</strong>'+portInfo+'</div>' : '')+'<hr><strong>Connected Links ('+connected.length+')</strong><div class="mt-2">'+(metrics || '<span class="text-muted">No connected links.</span>')+'</div>'+(node.url ? '<a class="btn btn-sm btn-outline-primary mt-2" href="'+node.url+'">Open Device / Mapping</a>' : '');
   detail.classList.remove('d-none');
   detail.scrollIntoView({behavior:'smooth',block:'nearest'});
  });

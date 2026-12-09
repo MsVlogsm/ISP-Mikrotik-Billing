@@ -21,6 +21,7 @@
         "laravel/jetstream": "^5.4",
         "laravel/pennant": "^1.16",
         "laravel/pulse": "^1.4",
+        "laravel/reverb": "^1.15",
         "laravel/sanctum": "^4.0",
         "laravel/scout": "^10.14",
         "laravel/socialite": "^5.30",

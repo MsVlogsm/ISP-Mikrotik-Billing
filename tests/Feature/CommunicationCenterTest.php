@@ -31,8 +31,17 @@ class CommunicationCenterTest extends TestCase
         foreach (['chat', 'settings', 'whatsapp'] as $tab) {
             $response = $this->actingAs($this->admin())->get('/communication-center/'.$tab);
             $response->assertOk();
-            $response->assertViewIs('xlink.communication-center');
+            if ($tab === 'chat') {
+                $response->assertSee('Customer Chat');
+            } else {
+                $response->assertViewIs('xlink.communication-center');
+            }
         }
+
+        $this->actingAs($this->admin())
+            ->get('/communication-center/automations')
+            ->assertOk()
+            ->assertSee('Chat Automation Rules');
     }
 
     public function test_communication_center_requires_authentication(): void

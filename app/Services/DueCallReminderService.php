@@ -30,6 +30,76 @@ class DueCallReminderService {
   }
   return ['processed'=>$processed,'skipped'=>$skipped,'message'=>"Call requests submitted: {$processed}; skipped: {$skipped}. Provider status is recorded in call history."];
  }
+ public function sendForCustomer(CustomersInfo $customer, BillingInfo $bill, string $message): array {
+  if (!(bool) MainSiteData::getValue('due_call_enabled', 0)) {
+   return ['ok'=>false,'status'=>'not_configured','message'=>'Voice reminder provider is disabled.'];
+  }
+  $provider=(string) MainSiteData::getValue('due_call_provider','custom');
+  $url=trim((string) MainSiteData::getValue('due_call_api_url',''));
+  $storedToken=(string) MainSiteData::getValue('due_call_api_token','');
+  $token='';
+  if($storedToken!==''){try{$token=Crypt::decryptString($storedToken);}catch(Throwable $e){$token=$storedToken;}}
+  $templateId=trim((string)MainSiteData::getValue('due_call_template_id',''));
+  $sid=trim((string)MainSiteData::getValue('due_call_twilio_sid',''));
+  $storedAuth=(string)MainSiteData::getValue('due_call_twilio_auth_token','');
+  $auth='';
+  if($storedAuth!==''){try{$auth=Crypt::decryptString($storedAuth);}catch(Throwable $e){$auth=$storedAuth;}}
+  $from=trim((string)MainSiteData::getValue('due_call_twilio_from',''));
+  if($provider==='twilio'){
+   if(!preg_match('/^AC[0-9a-f]{32}$/i',$sid)||$auth===''||$from==='')return ['ok'=>false,'status'=>'not_configured','message'=>'Configure Twilio SID, Auth Token and caller ID.'];
+  }elseif($url===''||!filter_var($url,FILTER_VALIDATE_URL)||parse_url($url,PHP_URL_SCHEME)!=='https'||$token===''){
+   return ['ok'=>false,'status'=>'not_configured','message'=>'Configure an HTTPS voice API endpoint and token.'];
+  }
+  if($provider==='protiddhoni'&&$templateId==='')return ['ok'=>false,'status'=>'not_configured','message'=>'Configure the Protiddhoni template ID.'];
+
+  $phone=CustomersInfo::normalizeBangladeshMobile($customer->mobile);
+  if(!preg_match('/^01[3-9]\d{8}$/',(string)$phone))return ['ok'=>false,'status'=>'failed','message'=>'Customer mobile number is invalid.'];
+  $today=now()->toDateString();
+  $dailyLimit=max(1,min(500,(int)MainSiteData::getValue('due_call_daily_limit',50)));
+  if(DueCallReminderLog::query()->whereDate('reminder_date',$today)->count() >= $dailyLimit){
+   return ['ok'=>false,'status'=>'daily_limit','message'=>'The configured daily voice reminder limit has been reached.'];
+  }
+  if(DueCallReminderLog::query()->where('customer_code',$customer->customer_unique_id)->whereDate('reminder_date',$today)->exists()){
+   return ['ok'=>false,'status'=>'duplicate','message'=>'A voice reminder attempt already exists for this customer today.'];
+  }
+
+  $log=DueCallReminderLog::create([
+   'customer_id'=>$customer->id,'customer_code'=>$customer->customer_unique_id,
+   'customer_name'=>$customer->customer_name,'phone'=>$phone,'due_amount'=>$bill->due_amount,
+   'reminder_date'=>$today,'status'=>'pending',
+  ]);
+  try {
+   if($provider==='twilio'){
+    $to=$this->toE164((string)$phone);
+    $twiml='<Response><Say language="en-US">'.htmlspecialchars($message,ENT_XML1|ENT_QUOTES,'UTF-8').'</Say></Response>';
+    $response=Http::timeout(25)->acceptJson()->asForm()->withBasicAuth($sid,$auth)
+      ->post('https://api.twilio.com/2010-04-01/Accounts/'.$sid.'/Calls.json',['To'=>$to,'From'=>$from,'Twiml'=>$twiml]);
+   }else{
+    $payloadTemplate=MainSiteData::getValue('due_call_payload_json','{"to":"{phone}","message":"{message}","customer_id":"{customer_id}","amount":"{due_amount}"}');
+    $payload=is_string($payloadTemplate)?json_decode($payloadTemplate,true):$payloadTemplate;
+    if(!is_array($payload))throw new \RuntimeException('Voice provider payload template is invalid.');
+    $body=$this->replaceTemplate($payload,[
+     '{customer_name}'=>(string)$customer->customer_name,'{customer_id}'=>(string)$customer->customer_unique_id,
+     '{phone}'=>(string)$phone,'{mobile}'=>(string)$phone,'{template_id}'=>$templateId,
+     '{due_amount}'=>number_format((float)$bill->due_amount,2,'.',''),'{message}'=>$message,
+     '{company_name}'=>(string)MainSiteData::getValue('site_name','X-Link LTD'),
+    ]);
+    if($provider==='protiddhoni'){$body['template_id']=$templateId;$body['mobile']=$phone;}
+    $request=Http::timeout(20)->acceptJson()->asJson();
+    $request=$provider==='protiddhoni'?$request->withHeaders(['X-API-Key'=>$token]):$request->withToken($token);
+    $response=$request->post($url,$body);
+   }
+   $data=$response->json();
+   $ok=$response->successful()&&(!is_array($data)||!array_key_exists('success',$data)||$data['success']!==false);
+   $callId=is_array($data)?($data['call_id']??$data['sid']??$data['id']??$data['request_id']??null):null;
+   $log->update(['status'=>$ok?'submitted':'failed','provider_call_id'=>$callId?(string)$callId:null,'provider_response'=>Str::limit($response->body(),4000),'attempted_at'=>now()]);
+   return ['ok'=>$ok,'status'=>$ok?'submitted':'failed','message'=>$ok?'Voice provider accepted the reminder request.':'Voice provider rejected the reminder request (HTTP '.$response->status().').'];
+  }catch(Throwable $e){
+   $log->update(['status'=>'failed','provider_response'=>Str::limit($e->getMessage(),1000),'attempted_at'=>now()]);
+   return ['ok'=>false,'status'=>'failed','message'=>$e->getMessage()];
+  }
+ }
+
  private function toE164(string $phone): string { $phone=preg_replace('/[^0-9+]/','',$phone); if(str_starts_with($phone,'01'))return '+880'.substr($phone,1); if(str_starts_with($phone,'880'))return '+'.$phone; return $phone; }
  private function replaceTemplate(array $v,array $vars): array {foreach($v as $k=>$item)$v[$k]=is_array($item)?$this->replaceTemplate($item,$vars):(is_string($item)?strtr($item,$vars):$item);return $v;}
 }
