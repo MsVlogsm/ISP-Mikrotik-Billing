@@ -15,6 +15,8 @@ class SupportChatWorkspace extends Component
 {
     use WithFileUploads;
 
+    private const STAFF_ROLES = ['Super Admin', 'Admin', 'Manager', 'NOC', 'Support'];
+
     private const ASSIGNABLE_ROLES = ['Super Admin', 'Admin', 'Manager', 'NOC', 'Support', 'Employee', 'Field Technician', 'Technician', 'Staff', 'Network Engineer', 'Support Agent', 'Billing Officer'];
 
     public string $search = '';
