@@ -13,6 +13,7 @@ class EmployeeTask extends Model
         'description',
         'assigned_to',
         'customer_id',
+        'support_ticket_id',
         'created_by',
         'priority',
         'status',
@@ -49,6 +50,11 @@ class EmployeeTask extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(CustomersInfo::class, 'customer_id');
+    }
+
+    public function supportTicket(): BelongsTo
+    {
+        return $this->belongsTo(SupportTicket::class, 'support_ticket_id');
     }
 
     public function updates(): HasMany
