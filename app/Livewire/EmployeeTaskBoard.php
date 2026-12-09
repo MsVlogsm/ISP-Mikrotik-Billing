@@ -27,9 +27,9 @@ class EmployeeTaskBoard extends Component
     public string $title = '';
     public string $description = '';
     public string $assignedTo = '';
-    public string $customerId = '';
+    public ?string $customerId = null;
     public string $priority = 'normal';
-    public string $scheduledAt = '';
+    public ?string $scheduledAt = null;
 
     public string $updateNote = '';
 
@@ -66,6 +66,9 @@ class EmployeeTaskBoard extends Component
     {
         $this->authorizeBoard();
         abort_unless($this->canManageTasks(), 403);
+
+        $this->customerId = filled($this->customerId) ? $this->customerId : null;
+        $this->scheduledAt = filled($this->scheduledAt) ? $this->scheduledAt : null;
 
         $data = $this->validate([
             'title' => ['required', 'string', 'max:190'],
