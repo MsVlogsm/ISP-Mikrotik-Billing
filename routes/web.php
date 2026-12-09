@@ -1250,10 +1250,7 @@ Route::middleware([
         })->name('xlink.communication-center');
         Route::get('/support-call-centre', [\App\Http\Controllers\SupportCallCenterController::class, 'index'])->name('xlink.support-call-centre');
         Route::patch('/support-call-centre/callbacks/{callback}', [\App\Http\Controllers\SupportCallCenterController::class, 'updateCallback'])->name('support-call-centre.callbacks.update');
-        Route::get('/communication-center/chat', function () {
-            $tickets = \App\Models\SupportTicket::with('customer')->latest()->paginate(20)->withQueryString();
-            return view('xlink.communication-center', ['tab'=>'chat','tickets'=>$tickets]);
-        })->name('communication-center.chat');
+        Route::get('/communication-center/chat', \App\Livewire\SupportChatWorkspace::class)->name('communication-center.chat');
         Route::get('/communication-center/settings', function () {
             $whatsapp = \App\Models\MainSiteData::where('type','site_whatsapp')->value('value');
             return view('xlink.communication-center', ['tab'=>'settings','whatsapp'=>$whatsapp]);
@@ -1350,6 +1347,8 @@ Route::middleware([
             return view('xlink.communication-center', ['tab'=>'whatsapp','tickets'=>$tickets]);
         })->name('communication-center.whatsapp');
         Route::get('/support-center', [SupportCenterController::class, 'dashboard'])->name('xlink.support-center');
+        Route::get('/employee-tasks', \App\Livewire\EmployeeTaskBoard::class)->name('employee-tasks');
+        Route::get('/network/auto-suspend', \App\Livewire\NetworkAutomationPolicySettings::class)->name('network.auto-suspend');
         Route::get('/support-center/tickets', [SupportCenterController::class, 'tickets'])->name('support-center.tickets');
         Route::get('/support-center/tickets/export', [SupportCenterController::class, 'exportTickets'])->name('support-center.tickets-export');
         Route::get('/support-center/tickets/create', [SupportCenterController::class, 'createTicket'])->name('support-center.create-ticket');
