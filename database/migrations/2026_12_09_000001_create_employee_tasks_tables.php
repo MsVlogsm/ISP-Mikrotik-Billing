@@ -14,6 +14,7 @@ return new class extends Migration
             $table->text('description')->nullable();
             $table->foreignId('assigned_to')->nullable()->constrained('users')->nullOnDelete();
             $table->foreignId('customer_id')->nullable()->constrained('customers_infos')->nullOnDelete();
+            $table->foreignId('support_ticket_id')->nullable()->constrained('support_tickets')->nullOnDelete();
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->string('priority', 16)->default('normal');
             $table->string('status', 24)->default('assigned');
