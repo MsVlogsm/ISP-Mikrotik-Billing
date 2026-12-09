@@ -18,7 +18,7 @@ return new class extends Migration
             $table->string('phone_number', 32)->nullable()->index();
             $table->timestamps();
 
-            $table->index(['authenticatable_type', 'authenticatable_id']);
+            $table->index(['authenticatable_type', 'authenticatable_id'], 'firebase_auth_links_account_index');
         });
     }
 
