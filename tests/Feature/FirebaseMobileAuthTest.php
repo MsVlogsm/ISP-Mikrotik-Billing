@@ -65,22 +65,30 @@ class FirebaseMobileAuthTest extends TestCase
         $staff = User::factory()->create(['email' => 'multi-provider@example.test']);
         $staff->assignRole(Role::findOrCreate('Super Admin', 'web'));
 
-        $this->fakeFirebaseIdentity([
-            'localId' => 'firebase-email-provider-uid',
-            'email' => $staff->email,
-            'emailVerified' => true,
-            'providerUserInfo' => [['providerId' => 'password']],
+        Http::fake([
+            'identitytoolkit.googleapis.com/*' => Http::sequence()
+                ->push([
+                    'users' => [[
+                        'localId' => 'firebase-email-provider-uid',
+                        'email' => $staff->email,
+                        'emailVerified' => true,
+                        'providerUserInfo' => [['providerId' => 'password']],
+                    ]],
+                ], 200)
+                ->push([
+                    'users' => [[
+                        'localId' => 'firebase-google-provider-uid',
+                        'email' => $staff->email,
+                        'emailVerified' => true,
+                        'providerUserInfo' => [['providerId' => 'google.com']],
+                    ]],
+                ], 200),
         ]);
+
         $this->postJson('/api/mobile/v1/auth/firebase', [
             'id_token' => 'email-provider-token',
         ])->assertOk()->assertJsonPath('account_type', 'admin');
 
-        $this->fakeFirebaseIdentity([
-            'localId' => 'firebase-google-provider-uid',
-            'email' => $staff->email,
-            'emailVerified' => true,
-            'providerUserInfo' => [['providerId' => 'google.com']],
-        ]);
         $this->postJson('/api/mobile/v1/auth/firebase', [
             'id_token' => 'google-provider-token',
         ])->assertOk()->assertJsonPath('account_type', 'admin');
