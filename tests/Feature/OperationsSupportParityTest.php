@@ -134,6 +134,46 @@ class OperationsSupportParityTest extends TestCase
         ]);
     }
 
+    public function test_support_ticket_can_assign_a_field_job_and_link_it_to_the_ticket(): void
+    {
+        $staff = $this->userWithRole('Super Admin');
+        $employee = $this->userWithRole('Employee');
+        $ticket = SupportTicket::query()->create([
+            'ticket_no' => 'TKT-FIELD-001',
+            'customer_unique_id' => 'CUS-FIELD-001',
+            'subject' => 'ONU optical power is low',
+            'description' => 'Customer reports frequent disconnections.',
+            'priority' => 'high',
+            'status' => 'open',
+            'ticket_type' => 'complain',
+        ]);
+        $this->actingAs($staff);
+
+        Livewire::test(SupportChatWorkspace::class)
+            ->set('activeTicketId', $ticket->id)
+            ->set('fieldEmployeeId', (string) $employee->id)
+            ->set('fieldPriority', 'urgent')
+            ->set('fieldNotes', 'Check ONU RX power and inspect the customer drop cable.')
+            ->set('fieldScheduledAt', '')
+            ->call('assignFieldJob')
+            ->assertHasNoErrors();
+
+        $task = EmployeeTask::query()->where('support_ticket_id', $ticket->id)->firstOrFail();
+
+        $this->assertSame($employee->id, (int) $task->assigned_to);
+        $this->assertSame('urgent', $task->priority);
+        $this->assertSame('assigned', $task->status);
+        $this->assertStringContainsString('TKT-FIELD-001', $task->description);
+        $this->assertDatabaseHas('support_tickets', [
+            'id' => $ticket->id,
+            'assigned_to' => $employee->id,
+        ]);
+        $this->assertDatabaseHas('employee_task_updates', [
+            'employee_task_id' => $task->id,
+            'status' => 'assigned',
+        ]);
+    }
+
     public function test_auto_suspend_policy_defaults_match_the_existing_expiry_day_behavior(): void
     {
         $policy = NetworkAutomationPolicy::current();
