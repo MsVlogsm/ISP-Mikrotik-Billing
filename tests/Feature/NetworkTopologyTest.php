@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Livewire\NetworkTopology;
 use App\Livewire\NetworkMap;
 use App\Models\NetworkInventoryDevice;
+use App\Models\OltLiveMetricSnapshot;
+use App\Models\OltLiveMetricPort;
 use App\Models\MainSiteData;
 use App\Models\NetworkTopologyLink;
 use App\Models\NetworkTopologyNode;
@@ -166,4 +168,67 @@ class NetworkTopologyTest extends TestCase
         $this->assertSame(14, $mapConfig['zoom']);
         $this->assertSame('satellite', $mapConfig['basemap']);
     }
+
+    public function test_live_topology_exposes_recent_olt_port_state_and_traffic(): void
+    {
+        $olt = NetworkInventoryDevice::create([
+            'type' => 'olt', 'name' => 'Test OLT', 'vendor' => 'VSOL', 'model' => 'V1600D4',
+            'ip_address' => '192.0.2.44', 'status' => 'online', 'health_status' => 'online',
+            'last_checked_at' => now(), 'pon_ports' => 4, 'ge_ports' => 2, 'is_active' => true,
+        ]);
+        $snapshot = OltLiveMetricSnapshot::create([
+            'olt_device_id' => $olt->id, 'sampled_at' => now(), 'poll_status' => 'success',
+            'interface_count' => 1, 'pon_up' => 1, 'onu_total' => 8, 'onu_online' => 7,
+        ]);
+        OltLiveMetricPort::create([
+            'snapshot_id' => $snapshot->id, 'olt_device_id' => $olt->id, 'if_index' => 101,
+            'interface_name' => 'EPON0/1', 'role' => 'pon', 'oper_status' => 'up',
+            'in_bps' => 1250000, 'out_bps' => 2500000, 'sampled_at' => now(),
+        ]);
+
+        Livewire::test(NetworkTopology::class, ['mode' => 'live'])
+            ->assertViewHas('nodes', function ($nodes) use ($olt) {
+                $node = collect($nodes)->firstWhere('id', 'device:'.$olt->id);
+
+                return $node
+                    && $node['status'] === 'online'
+                    && $node['device_model'] === 'V1600D4'
+                    && $node['port_telemetry_fresh'] === true
+                    && $node['port_telemetry_source'] === 'SNMP IF-MIB'
+                    && ($node['ports'][0]['name'] ?? null) === 'EPON0/1'
+                    && ($node['ports'][0]['status'] ?? null) === 'up'
+                    && (float) ($node['ports'][0]['rx_bps'] ?? 0) === 1250000.0;
+            });
+    }
+
+    public function test_stale_olt_port_telemetry_is_not_rendered_as_live_or_online(): void
+    {
+        $olt = NetworkInventoryDevice::create([
+            'type' => 'olt', 'name' => 'Stale OLT', 'vendor' => 'VSOL', 'model' => 'V1600D4',
+            'ip_address' => '192.0.2.45', 'status' => 'online', 'health_status' => 'online',
+            'last_checked_at' => now()->subMinutes(20), 'pon_ports' => 4, 'is_active' => true,
+        ]);
+        $snapshot = OltLiveMetricSnapshot::create([
+            'olt_device_id' => $olt->id, 'sampled_at' => now()->subMinutes(20), 'poll_status' => 'success',
+            'interface_count' => 1, 'pon_up' => 1, 'onu_total' => 8, 'onu_online' => 7,
+        ]);
+        OltLiveMetricPort::create([
+            'snapshot_id' => $snapshot->id, 'olt_device_id' => $olt->id, 'if_index' => 101,
+            'interface_name' => 'EPON0/1', 'role' => 'pon', 'oper_status' => 'up',
+            'in_bps' => 1250000, 'out_bps' => 2500000, 'sampled_at' => now()->subMinutes(20),
+        ]);
+
+        Livewire::test(NetworkTopology::class, ['mode' => 'live'])
+            ->assertViewHas('nodes', function ($nodes) use ($olt) {
+                $node = collect($nodes)->firstWhere('id', 'device:'.$olt->id);
+
+                return $node
+                    && $node['status'] === 'unknown'
+                    && $node['port_telemetry_fresh'] === false
+                    && ($node['ports'][0]['status'] ?? null) === 'unknown'
+                    && ($node['ports'][0]['rx_bps'] ?? null) === null;
+            });
+    }
+
+
 }
