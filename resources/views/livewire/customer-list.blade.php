@@ -764,6 +764,9 @@
             font-size: 0.8rem;
             color: #6c757d;
         }
+        .customer-table-card .dt-scroll .dt-scroll-body {
+            border-bottom: 0 !important;
+        }
 
         /* Sweet Billing-inspired compact customer rows. Keep every data field and action. */
         .customer-table-card .customer-table-container {
