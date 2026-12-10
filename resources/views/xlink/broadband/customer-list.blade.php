@@ -158,14 +158,19 @@
             </div>
         </div>
         <div class="table-responsive">
+            @php
+                $nextSlDirection = $slDirection === 'asc' ? 'desc' : 'asc';
+                $slSortUrl = request()->fullUrlWithQuery(['sl_direction' => $nextSlDirection, 'page' => null]);
+                $slSortTitle = $slDirection === 'asc' ? 'Sort serial high to low' : 'Sort serial low to high';
+            @endphp
             <table class="table table-hover align-middle mb-0 broadband-customer-table {{ $mode === 'due' ? 'broadband-customer-table--due-compact' : 'table-sm' }}">
                 <thead>
                     <tr>
                         @if($mode === 'inactive')
-                            <th>SL</th><th>C-Code</th><th>Customer</th><th>Mobile</th><th>Zone</th><th>Address</th>
+                            <th aria-sort="{{ $slDirection === 'asc' ? 'ascending' : 'descending' }}"><a class="text-reset text-decoration-none" href="{{ $slSortUrl }}" title="{{ $slSortTitle }}">SL <i class="bi {{ $slDirection === 'asc' ? 'bi-sort-numeric-down' : 'bi-sort-numeric-up' }}" aria-hidden="true"></i></a></th><th>C-Code</th><th>Customer</th><th>Mobile</th><th>Zone</th><th>Address</th>
                             <th>Package</th><th>Server</th><th>Left Date</th><th>Products</th><th>Recovery</th><th>Status</th><th>Left Reason</th><th>Actions</th>
                         @else
-                            <th>SL</th><th>CID</th><th>Customer</th><th>Connection</th><th>Mobile</th><th>Package</th>
+                            <th aria-sort="{{ $slDirection === 'asc' ? 'ascending' : 'descending' }}"><a class="text-reset text-decoration-none" href="{{ $slSortUrl }}" title="{{ $slSortTitle }}">SL <i class="bi {{ $slDirection === 'asc' ? 'bi-sort-numeric-down' : 'bi-sort-numeric-up' }}" aria-hidden="true"></i></a></th><th>CID</th><th>Customer</th><th>Connection</th><th>Mobile</th><th>Package</th>
                             <th>Router</th><th>IP Address</th><th>MAC Address</th><th>ONU Optical Power</th><th>Billing</th><th>Address / Area</th><th>Status</th><th>Actions</th>
                         @endif
                     </tr>
