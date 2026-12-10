@@ -8,6 +8,7 @@ use App\Http\Controllers\ApiV1Controller;
 use App\Http\Controllers\ApiV1AuthController;
 use App\Http\Controllers\CustomerPortalApiController;
 use App\Http\Controllers\MobileAppAuthController;
+use App\Http\Controllers\FirebaseMobileAuthController;
 use App\Http\Controllers\MobileAppReleaseController;
 use App\Http\Controllers\MobileSupportController;
 use App\Http\Controllers\MobilePushTokenController;
@@ -31,6 +32,8 @@ Route::prefix('mobile/v1')->name('api.mobile.v1.')->group(function () {
         ->middleware('throttle:20,1')->name('app-updates.download');
     Route::post('/auth/login', [MobileAppAuthController::class, 'login'])
         ->middleware('throttle:6,1')->name('auth.login');
+    Route::post('/auth/firebase', [FirebaseMobileAuthController::class, 'login'])
+        ->middleware('throttle:6,1')->name('auth.firebase');
 
     Route::middleware([UseAppAuthorizationHeader::class, 'auth:sanctum', 'throttle:60,1'])->group(function () {
         Route::post('/auth/logout', [MobileAppAuthController::class, 'logout'])->name('auth.logout');

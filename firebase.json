@@ -1,0 +1,8 @@
+{
+  "firestore": [
+    {
+      "database": "ai-studio-xlinkbilling-4937de50-fb18-4178-b7ca-1158b0dc4980",
+      "rules": "firestore.rules"
+    }
+  ]
+}
