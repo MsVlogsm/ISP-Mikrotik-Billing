@@ -14,9 +14,25 @@
 <div class="nt-card p-3 mb-3"><div class="row g-2 align-items-end"><div class="col-md-5"><label class="form-label small fw-semibold mb-1">Topology Map</label><select wire:model.live="mapId" class="form-select form-select-sm">@foreach($maps as $map)<option value="{{ $map->id }}">{{ $map->name }}{{ $map->is_default ? ' · Default' : '' }}</option>@endforeach</select></div>@if($mode==='designer')<div class="col-md-3"><input wire:model="newMapName" class="form-control form-control-sm" placeholder="New map name"></div><div class="col-md-3"><input wire:model="newMapDescription" class="form-control form-control-sm" placeholder="Description (optional)"></div><div class="col-md-1 d-grid"><button wire:click="createMap" class="btn btn-sm btn-primary">New</button></div><div class="col-12 d-flex flex-wrap gap-2 justify-content-between align-items-center"><span class="nt-muted">New = empty map · Clone = full independent copy of the selected map.</span><div class="d-flex flex-wrap gap-2"><button wire:click="cloneMap" class="btn btn-sm btn-outline-primary"><i class="bi bi-copy me-1"></i>Clone Selected</button><button wire:click="exportMap" class="btn btn-sm btn-outline-primary"><i class="bi bi-download me-1"></i>Export / Backup</button><label class="btn btn-sm btn-outline-success mb-0"><i class="bi bi-upload me-1"></i>Import Backup<input type="file" wire:model="topologyImportFile" accept=".json,application/json" hidden></label><button wire:click="importMap" wire:loading.attr="disabled" class="btn btn-sm btn-success">Restore Selected Map</button><button wire:click="deleteMap" wire:confirm="Delete this topology map and all its saved nodes/connections?" class="btn btn-sm btn-outline-danger">Delete Selected Map</button></div></div><div class="col-12">@error('topologyImportFile')<div class="text-danger small">{{ $message }}</div>@enderror@if($topologyImportFile)<div class="small text-success">Backup selected: {{ $topologyImportFile->getClientOriginalName() }} — Restore will replace the selected map.</div>@endif</div>@else<div class="col-md-7"><span class="nt-muted">Live view follows the selected saved topology map.</span></div>@endif</div></div>
 @if($mode==='live')<div class="alert alert-info py-2"><strong>Read-only live view.</strong> Device availability comes from the latest saved snapshot. ONU/customer links come from the current OLT mapping ledger; no demo devices are inserted.</div>@endif
 @if($mode==='live')<div class="nt-card p-3 mb-3"><div class="d-flex justify-content-between mb-2"><strong>Fiber Branch Health</strong><span class="nt-muted">OLT/PON & Splitter downstream impact</span><span class="badge bg-light text-dark border">Live impact</span></div><div class="row g-2">@forelse(array_slice($branchHealth,0,8) as $b)<div class="col-md-6 col-xl-3"><div class="border rounded-3 p-2"><div class="d-flex justify-content-between"><strong>{{ $b['label'] }}</strong><span class="badge {{ $b['alarm']==='critical'?'bg-danger':($b['alarm']==='warning'?'bg-warning text-dark':'bg-success') }}">{{ strtoupper($b['alarm']) }}</span></div><div class="small text-muted mt-1">{{ $b['offline'] }} offline · {{ $b['affected'] }} affected</div><div class="progress mt-2" style="height:5px"><div class="progress-bar {{ $b['offline']>0?'bg-danger':($b['affected']>0?'bg-warning':'bg-success') }}" style="width:{{ min(100, max(4, $b['affected']*10)) }}%"></div></div></div></div>@empty<div class="col-12 text-muted">No OLT/PON or splitter branches available.</div>@endforelse</div></div>@endif@if($mode==='live' && $mappingHealth)<div class="row g-2 mb-3"><div class="col-md-3"><div class="nt-card p-3"><div class="nt-muted">ONU mappings</div><strong class="fs-5">{{ $mappingHealth['total'] }}</strong></div></div><div class="col-md-3"><div class="nt-card p-3"><div class="nt-muted">Unmapped customer</div><strong class="fs-5">{{ $mappingHealth['unmapped_customer'] }}</strong></div></div><div class="col-md-3"><div class="nt-card p-3"><div class="nt-muted">Stale &gt; 15 min</div><strong class="fs-5">{{ $mappingHealth['stale'] }}</strong></div></div><div class="col-md-3"><div class="nt-card p-3"><div class="nt-muted">Data issues</div><strong class="fs-5">{{ $mappingHealth['missing_olt'] + $mappingHealth['missing_identifier'] + $mappingHealth['missing_identity'] + $mappingHealth['invalid_status'] }}</strong></div></div></div>@endif
+@if($mode==='live' && $fiberSummary)
+<div class="nt-card p-3 mb-3">
+ <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"><strong>Verified Physical Fiber Plant</strong><a href="{{ route('fiber-mapping') }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-diagram-3 me-1"></i>Manage Fiber Records</a></div>
+ <div class="d-flex flex-wrap gap-2">
+  <span class="badge bg-success">Cables {{ $fiberSummary['verified_cables'] }}</span>
+  <span class="badge bg-success">OLT / PON {{ $fiberSummary['verified_olt_pons'] }}</span>
+  <span class="badge bg-success">Splices {{ $fiberSummary['verified_splices'] }}</span>
+  <span class="badge bg-success">Splitters {{ $fiberSummary['verified_splitters'] }}</span>
+  <span class="badge bg-success">Splitter outputs {{ $fiberSummary['verified_splitter_ports'] }}</span>
+  <span class="badge bg-success">Customer drops {{ $fiberSummary['verified_customer_mappings'] }}</span>
+  <span class="badge bg-success">GPS locations {{ $fiberSummary['verified_customer_locations'] }}</span>
+  <span class="badge bg-warning text-dark">Pending {{ $fiberSummary['pending_cables'] + $fiberSummary['pending_olt_pons'] + $fiberSummary['pending_splices'] + $fiberSummary['pending_splitters'] + $fiberSummary['pending_splitter_ports'] + $fiberSummary['pending_customer_mappings'] + $fiberSummary['pending_customer_locations'] }}</span>
+ </div>
+ <div class="nt-muted mt-2">Only manually recorded, verified fiber assets and connections are drawn as solid physical paths. Pending or missing field records are never guessed or auto-published; unmapped ONU paths remain dashed.</div>
+</div>
+@endif
 <div class="row g-3">
  <div class="{{ $mode==='designer'?'col-xl-8':'col-12' }}"><div class="nt-card p-3">
-  <div class="d-flex justify-content-between align-items-center mb-2"><div><strong>Network Graph</strong><div class="nt-muted">{{ count($nodes) }} nodes · {{ count($graphEdges) }} connections</div></div><div class="d-flex align-items-center gap-2"><span class="badge bg-light text-dark">Click node = workspace</span><button type="button" id="xlink-auto-layout" class="btn btn-sm btn-outline-success">Auto Layout</button><button type="button" id="xlink-weathermap" class="btn btn-sm btn-outline-info">WeatherMap</button><button type="button" id="xlink-fullscreen" class="btn btn-sm btn-outline-dark">Fullscreen</button>@if($mode==='live')<span id="xlink-topology-live-state" class="badge bg-success">LIVE</span><button type="button" id="xlink-topology-refresh" class="btn btn-sm btn-outline-primary"><i class="bi bi-arrow-clockwise me-1"></i>Refresh</button><button type="button" id="xlink-topology-sync" class="btn btn-sm btn-outline-warning"><i class="bi bi-lightning-charge me-1"></i>Sync Live</button>@endif</div></div>
+  <div class="d-flex justify-content-between align-items-center mb-2"><div><strong>Network Graph</strong><div class="nt-muted"><span id="xlink-topology-visible-count">{{ count($nodes) }} / {{ count($nodes) }} nodes shown</span> · {{ count($graphEdges) }} connections</div></div><div class="d-flex align-items-center gap-2">@if($mode==='live')<button type="button" id="xlink-topology-show-all" class="btn btn-sm btn-outline-primary">Show everything</button><button type="button" id="xlink-topology-overview" class="btn btn-sm btn-outline-secondary">Overview</button>@endif<span class="badge bg-light text-dark">Click node = next hop</span><button type="button" id="xlink-auto-layout" class="btn btn-sm btn-outline-success">Auto Layout</button><button type="button" id="xlink-weathermap" class="btn btn-sm btn-outline-info">WeatherMap</button><button type="button" id="xlink-fullscreen" class="btn btn-sm btn-outline-dark">Fullscreen</button>@if($mode==='live')<span id="xlink-topology-live-state" class="badge bg-success">LIVE</span><button type="button" id="xlink-topology-refresh" class="btn btn-sm btn-outline-primary"><i class="bi bi-arrow-clockwise me-1"></i>Refresh</button><button type="button" id="xlink-topology-sync" class="btn btn-sm btn-outline-warning"><i class="bi bi-lightning-charge me-1"></i>Sync Live</button>@endif</div></div>
   <div class="input-group input-group-sm mb-2"><span class="input-group-text"><i class="bi bi-search"></i></span><input id="xlink-topology-search" class="form-control" placeholder="Search customer, ONU, OLT, splitter, port…"><button type="button" id="xlink-topology-locate" class="btn btn-primary">Locate</button></div><div class="d-flex flex-wrap align-items-center gap-2 mb-2"><span class="small text-muted fw-semibold">POP / Site:</span><select id="xlink-pop-filter" class="form-select form-select-sm" style="max-width:240px"><option value="">All POPs / Sites</option>@foreach($nodes as $popNode)@if(in_array($popNode['group'] ?? '', ['pop']))<option value="{{ $popNode['id'] }}">{{ $popNode['label'] }}</option>@endif@endforeach</select></div><div id="xlink-topology-search-result" class="small text-muted mb-2"></div><div class="d-flex flex-wrap gap-2 mb-2" id="xlink-topology-filters"><button type="button" class="btn btn-sm btn-outline-dark active" data-status-filter="all">All</button><button type="button" class="btn btn-sm btn-outline-success" data-status-filter="online">Online</button><button type="button" class="btn btn-sm btn-outline-danger" data-status-filter="offline">Offline</button><button type="button" class="btn btn-sm btn-outline-secondary" data-status-filter="unknown">Unknown</button></div>
   <div id="xlink-topology-graph" class="nt-canvas"></div>
   <div id="xlink-node-detail" class="nt-card mt-2 d-none"><div class="p-3 border-bottom d-flex justify-content-between align-items-center"><strong>Node Details</strong><button type="button" id="xlink-node-detail-close" class="btn btn-sm btn-outline-secondary">Close</button></div><div id="xlink-node-detail-body" class="p-3"></div></div>
@@ -61,10 +77,20 @@ window.initXlinkTopology = function () {
  const el = document.getElementById('xlink-topology-graph');
  if (!el || !window.vis) return;
  if (el._themeObserver) { el._themeObserver.disconnect(); el._themeObserver = null; }
+ if (el._pulseTimer) { clearInterval(el._pulseTimer); el._pulseTimer = null; }
  if (el._network) { el._network.destroy(); el._network = null; }
  const getGraphTextColor = () => document.documentElement.getAttribute('data-bs-theme') === 'dark' ? '#eaf1fb' : '#172033';
  const rawNodes = @json($nodes);
  const rawEdges = @json($graphEdges);
+ const progressiveLive = @json($mode === 'live');
+ const incomingNodes = new Set(rawEdges.map(edge => edge.to));
+ const overviewRoots = new Set(rawNodes.filter(node => !progressiveLive || ['router', 'olt', 'pop'].includes(node.group) || !incomingNodes.has(node.id)).map(node => node.id));
+ const overviewNodes = new Set(overviewRoots);
+ if (progressiveLive) rawEdges.forEach(edge => { if (overviewRoots.has(edge.from)) overviewNodes.add(edge.to); });
+ if (!overviewNodes.size) rawNodes.slice(0, Math.min(8, rawNodes.length)).forEach(node => overviewNodes.add(node.id));
+ const shownNodes = new Set(overviewNodes);
+ let statusFilter = 'all';
+ let branchFilter = null;
  const buildXLinkDeviceImage = (n) => {
   if (!['router', 'olt', 'switch', 'access-point'].includes(n.group)) return null;
   const xml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[char]));
@@ -109,13 +135,13 @@ window.initXlinkTopology = function () {
   const deviceImage = buildXLinkDeviceImage(n);
   const deviceShape = deviceImage ? 'image' : ({router:'box',olt:'database',onu:'diamond',customer:'ellipse',splitter:'triangle',odf:'hexagon',pop:'star',fiber_segment:'text',olt_pon:'dot',rack:'box'}[n.group] || 'box');
   return {
-   ...n, color: n.alarm === 'critical' ? '#dc2626' : (n.alarm === 'warning' ? '#f59e0b' : (n.status === 'online' ? '#22c55e' : (n.status === 'offline' ? '#ef4444' : (n.group === 'splitter' ? '#f59e0b' : '#94a3b8')))),
+   ...n, hidden: progressiveLive && !shownNodes.has(n.id), color: n.alarm === 'critical' ? '#dc2626' : (n.alarm === 'warning' ? '#f59e0b' : (n.status === 'online' ? '#22c55e' : (n.status === 'offline' ? '#ef4444' : (n.group === 'splitter' ? '#f59e0b' : '#94a3b8')))),
    shape: deviceShape,
    ...(deviceImage ? {image:deviceImage,brokenImage:deviceImage,size:78,shapeProperties:{useBorderWithImage:true}} : {}),
    font: {color:getGraphTextColor(), size:13}, borderWidth:1, margin:12
   };
  }));
- const nodeAlarm=Object.fromEntries(rawNodes.map(n=>[n.id,n.alarm])); const edgeRows = rawEdges.map(e => { const u=Number(e.utilization||0); const metrics=[e.traffic_mbps!=null?e.traffic_mbps+' Mbps traffic':null,e.capacity_mbps?e.capacity_mbps+' Mbps capacity':null,e.latency_ms!=null?e.latency_ms+' ms latency':null,e.packet_loss!=null?e.packet_loss+'% loss':null].filter(Boolean).join(' · '); const alarm=nodeAlarm[e.from]==='critical'||nodeAlarm[e.to]==='critical'?'critical':(nodeAlarm[e.from]==='warning'||nodeAlarm[e.to]==='warning'?'warning':''); const color=alarm==='critical'?'#dc2626':(alarm==='warning'?'#f59e0b':(e.source_core_hex || e.target_core_hex || e.fiber_core_color_hex || (e.connection_type==='fiber_core'||e.connection_type==='splitter'?(u>=90?'#dc2626':u>=70?'#f59e0b':'#16a34a'):(e.connection_type==='uplink'?'#2563eb':'#94a3b8')))); const metric=e.utilization!==null&&e.utilization!==undefined ? ' · '+e.utilization+'%' : ''; return {...e,label:(e.label||'')+metric,title:[metrics,e.source_core?'SRC Core '+e.source_core+' · '+(e.source_core_color||''):'',e.target_core?'DST Core '+e.target_core+' · '+(e.target_core_color||''):'',e.fiber_core?'Core '+e.fiber_core+' · '+(e.fiber_core_color||'colour pending'):'',e.fiber_tube_number?'Tube '+e.fiber_tube_number+' · '+(e.fiber_tube_color||''):''].filter(Boolean).join(' · ') || (e.connection_type||'Connection'),color:{color,highlight:color},width:e.utilization>=90?5:e.utilization>=70?4:2,font:{color:getGraphTextColor(),size:10,align:'middle'},smooth:{type:'dynamic'},dashes:e.dashes||false}; });
+ const nodeAlarm=Object.fromEntries(rawNodes.map(n=>[n.id,n.alarm])); const edgeRows = rawEdges.map(e => { const u=Number(e.utilization||0); const metrics=[e.traffic_mbps!=null?e.traffic_mbps+' Mbps traffic':null,e.capacity_mbps?e.capacity_mbps+' Mbps capacity':null,e.latency_ms!=null?e.latency_ms+' ms latency':null,e.packet_loss!=null?e.packet_loss+'% loss':null].filter(Boolean).join(' · '); const alarm=nodeAlarm[e.from]==='critical'||nodeAlarm[e.to]==='critical'?'critical':(nodeAlarm[e.from]==='warning'||nodeAlarm[e.to]==='warning'?'warning':''); const color=alarm==='critical'?'#dc2626':(alarm==='warning'?'#f59e0b':(e.source_core_hex || e.target_core_hex || e.fiber_core_color_hex || (e.connection_type==='fiber_core'||e.connection_type==='splitter'?(u>=90?'#dc2626':u>=70?'#f59e0b':'#16a34a'):(e.connection_type==='uplink'?'#2563eb':'#94a3b8')))); const metric=e.utilization!==null&&e.utilization!==undefined ? ' · '+e.utilization+'%' : ''; return {...e,hidden:progressiveLive && !(shownNodes.has(e.from) && shownNodes.has(e.to)),label:(e.label||'')+metric,title:[metrics,e.source_core?'SRC Core '+e.source_core+' · '+(e.source_core_color||''):'',e.target_core?'DST Core '+e.target_core+' · '+(e.target_core_color||''):'',e.fiber_core?'Core '+e.fiber_core+' · '+(e.fiber_core_color||'colour pending'):'',e.fiber_tube_number?'Tube '+e.fiber_tube_number+' · '+(e.fiber_tube_color||''):''].filter(Boolean).join(' · ') || (e.connection_type||'Connection'),color:{color,highlight:color},width:e.utilization>=90?5:e.utilization>=70?4:2,font:{color:getGraphTextColor(),size:10,align:'middle'},smooth:{type:'dynamic'},dashes:e.dashes||false}; });
  const edges = new vis.DataSet(edgeRows);
  const network = new vis.Network(el, {nodes, edges}, {
   autoResize:true, interaction:{hover:true,navigationButtons:true,keyboard:{enabled:true}},
@@ -123,6 +149,46 @@ window.initXlinkTopology = function () {
   edges:{arrows:{to:{enabled:true,scaleFactor:0.65}},width:2},
   groups:{router:{shape:'box'},olt:{shape:'database'},onu:{shape:'diamond'},customer:{shape:'ellipse'},splitter:{shape:'triangle'},olt_pon:{shape:'dot'},odf:{shape:'hexagon'},rack:{shape:'box'},pop:{shape:'star'},fiber_segment:{shape:'text'}}
  });
+ const applyGraphVisibility = () => {
+  const visible = new Set(rawNodes.filter(n => shownNodes.has(n.id)
+   && (statusFilter === 'all' || n.status === statusFilter)
+   && (!branchFilter || branchFilter.has(n.id))).map(n => n.id));
+  nodes.update(rawNodes.map(n => ({id:n.id, hidden:!visible.has(n.id)})));
+  edges.update(edgeRows.map(e => ({id:e.id, hidden:!visible.has(e.from) || !visible.has(e.to)})));
+  const count = document.getElementById('xlink-topology-visible-count');
+  if (count) count.textContent = visible.size+' / '+rawNodes.length+' nodes shown';
+ };
+ const revealNextHop = nodeId => {
+  rawEdges.forEach(edge => { if (edge.from === nodeId) shownNodes.add(edge.to); });
+  applyGraphVisibility();
+ };
+ const revealAllUnder = nodeId => {
+  const queue = [nodeId]; const visited = new Set([nodeId]);
+  while (queue.length) {
+   const current = queue.shift();
+   rawEdges.forEach(edge => {
+    if (edge.from !== current || visited.has(edge.to)) return;
+    visited.add(edge.to); shownNodes.add(edge.to); queue.push(edge.to);
+   });
+  }
+  applyGraphVisibility();
+ };
+ const showAllButton = document.getElementById('xlink-topology-show-all');
+ showAllButton?.addEventListener('click', () => {
+  rawNodes.forEach(node => shownNodes.add(node.id));
+  applyGraphVisibility();
+  network.fit({animation:{duration:350,easingFunction:'easeInOutQuad'}});
+ });
+ const overviewButton = document.getElementById('xlink-topology-overview');
+ overviewButton?.addEventListener('click', () => {
+  shownNodes.clear(); overviewNodes.forEach(id => shownNodes.add(id));
+  branchFilter = null; statusFilter = 'all';
+  const pop = document.getElementById('xlink-pop-filter'); if (pop) pop.value = '';
+  document.querySelectorAll('#xlink-topology-filters [data-status-filter]').forEach(button => button.classList.toggle('active', button.dataset.statusFilter === 'all'));
+  applyGraphVisibility();
+  network.fit({animation:{duration:350,easingFunction:'easeInOutQuad'}});
+ });
+ applyGraphVisibility();
  const applyGraphTheme = () => {
   const color = getGraphTextColor();
   nodes.update(nodes.getIds().map(id => { const node = nodes.get(id); return {id, font: {...(node.font || {}), color, size: (node.font && node.font.size) || 13}}; }));
@@ -146,28 +212,29 @@ window.initXlinkTopology = function () {
    weatherBtn.textContent = active ? 'WeatherMap' : 'WeatherMap ON';
    network.setOptions({physics:{enabled:!active, stabilization:{iterations:120}}, interaction:{hover:true,navigationButtons:true,keyboard:{enabled:true}}});
    edgeRows.forEach(e => { if ((e.traffic_mbps||0)>0) { e.dashes=true; e.width=active?2:(Number(e.utilization||0)>=90?6:Number(e.utilization||0)>=70?5:3); }});
-   edges.update(edgeRows);
+   edges.update(edgeRows.map(e => ({id:e.id,dashes:e.dashes,width:e.width})));
  });
  const popFilter = document.getElementById('xlink-pop-filter');
  popFilter?.addEventListener('change', () => {
   const selected = popFilter.value;
-  if (!selected) { nodes.update(rawNodes.map(n=>({id:n.id,hidden:false}))); edges.update(edgeRows.map(e=>({id:e.id,hidden:false}))); return; }
-  const connected = new Set([selected]); const queue=[selected];
-  while(queue.length){ const k=queue.shift(); edgeRows.forEach(e=>{ if(e.from===k && !connected.has(e.to)){connected.add(e.to);queue.push(e.to);} if(e.to===k && !connected.has(e.from)){connected.add(e.from);queue.push(e.from);} }); }
-  nodes.update(rawNodes.map(n=>({id:n.id,hidden:!connected.has(n.id)})));
-  edges.update(edgeRows.map(e=>({id:e.id,hidden:!(connected.has(e.from)&&connected.has(e.to))})));
+  branchFilter = null;
+  if (selected) {
+   const connected = new Set([selected]); const queue=[selected];
+   while(queue.length){ const k=queue.shift(); edgeRows.forEach(e=>{ if(e.from===k && !connected.has(e.to)){connected.add(e.to);queue.push(e.to);} if(e.to===k && !connected.has(e.from)){connected.add(e.from);queue.push(e.from);} }); }
+   branchFilter = connected;
+  }
+  applyGraphVisibility();
  });
  const filterRoot = document.getElementById('xlink-topology-filters');
  filterRoot?.querySelectorAll('[data-status-filter]').forEach(button => button.addEventListener('click', () => {
   const wanted = button.dataset.statusFilter || 'all';
   filterRoot.querySelectorAll('[data-status-filter]').forEach(b => b.classList.toggle('active', b === button));
-  const visible = new Set(rawNodes.filter(n => wanted === 'all' || n.status === wanted).map(n => n.id));
-  nodes.update(rawNodes.map(n => ({id:n.id, hidden: !visible.has(n.id)})));
-  edges.update(edgeRows.map(e => ({id:e.id, hidden: !(visible.has(e.from) && visible.has(e.to))})));
+  statusFilter = wanted;
+  applyGraphVisibility();
  }));
  window.addEventListener('xlink-topology-trace', function(event) {
  const path=event.detail?.path||[]; const tracedEdges=event.detail?.edges||path.map(n=>n.edge).filter(Boolean).map(id=>({id})); const box=document.getElementById('xlink-trace-path'); const summary=document.getElementById('xlink-trace-summary');
- if(!box) return; summary.textContent=path.length ? path.length+' topology nodes · '+tracedEdges.length+' connections traced' : 'No path found';
+ if(!box) return; path.forEach(n=>shownNodes.add(n.key)); statusFilter='all'; branchFilter=null; const pop=document.getElementById('xlink-pop-filter'); if(pop) pop.value=''; document.querySelectorAll('#xlink-topology-filters [data-status-filter]').forEach(button=>button.classList.toggle('active',button.dataset.statusFilter==='all')); applyGraphVisibility(); summary.textContent=path.length ? path.length+' topology nodes · '+tracedEdges.length+' connections traced' : 'No path found';
  box.innerHTML=path.length ? path.map((n,i)=>`<div class="border rounded-3 px-3 py-2 bg-light"><strong>${i+1}. ${String(n.label||n.key).replace(/</g,'&lt;')}</strong>${n.port?`<div class="small text-muted">Port ${String(n.port).replace(/</g,'&lt;')}</div>`:''}</div>${i<path.length-1?'<span class="text-primary fw-bold">→</span>':''}`).join('') : '<span class="text-muted">No path found.</span>';
  document.getElementById('xlink-trace-panel')?.scrollIntoView({behavior:'smooth',block:'center'});
  if(window.xlinkTopologyNetwork){ const ids=path.map(n=>n.key); const edgeIds=tracedEdges.map(e=>e.id); const nd=window.xlinkTopologyNetwork.body.data.nodes; const ed=window.xlinkTopologyNetwork.body.data.edges; const allN=nd.get(); nd.update(allN.map(n=>({...n,color: n._baseColor || n.color, opacity: ids.includes(n.id)?1:.28, borderWidth:ids.includes(n.id)?3:1}))); const allE=ed.get(); ed.update(allE.map(e=>({...e,width:edgeIds.includes(e.id)?6:(e._baseWidth||2), opacity:edgeIds.includes(e.id)?1:.18}))); }
@@ -179,6 +246,7 @@ network.on('click', function(params) {
   if (!params.nodes.length) return;
   const node = nodes.get(params.nodes[0]);
   if (!node) return;
+  revealNextHop(node.id);
   const detail = document.getElementById('xlink-node-detail');
   const body = document.getElementById('xlink-node-detail-body');
   if (!detail || !body) return;
@@ -192,14 +260,16 @@ network.on('click', function(params) {
     const util = e.utilization != null ? e.utilization + '%' : '—';
     return '<div class="border rounded-3 p-2 mb-2"><div class="d-flex justify-content-between"><strong>'+side+' · '+esc(String(e.connection_type || 'link').replace(/_/g,' '))+'</strong><span class="badge bg-light text-dark border">'+util+'</span></div><div class="small text-muted">'+esc(peer)+' · '+esc(e.source_port || e.target_port || 'No port')+'</div><div class="small">'+(e.traffic_mbps != null ? e.traffic_mbps+' Mbps traffic · ' : '')+(e.capacity_mbps ? e.capacity_mbps+' Mbps capacity · ' : '')+(e.latency_ms != null ? e.latency_ms+' ms latency · ' : '')+(e.packet_loss != null ? e.packet_loss+'% loss' : '')+'</div></div>';
   }).join('');
-  body.innerHTML = '<div class="row g-3"><div class="col-md-4"><div class="nt-muted">Node</div><strong>'+esc(node.label)+'</strong><div class="small text-muted">'+esc(node.group)+'</div></div><div class="col-md-2"><div class="nt-muted">Status</div><span class="badge '+(node.status==='online'?'bg-success':node.status==='offline'?'bg-danger':'bg-secondary')+'">'+esc(node.status || 'unknown')+'</span></div><div class="col-md-2"><div class="nt-muted">Alarm</div><span class="badge '+(node.alarm==='critical'?'bg-danger':node.alarm==='warning'?'bg-warning text-dark':'bg-success')+'">'+esc(node.alarm || 'online')+'</span></div><div class="col-md-4"><div class="nt-muted">Info</div><span class="small">'+esc(node.title || '')+'</span></div></div>'+(hardwareInfo ? '<hr><strong>Hardware / Telemetry</strong><div class="mt-2">'+hardwareInfo+'</div>' : '')+(portInfo ? '<div class="mt-2"><strong>Physical Ports · '+(node.port_telemetry_fresh ? 'SNMP sampled' : 'status unavailable')+'</strong>'+portInfo+'</div>' : '')+'<hr><strong>Connected Links ('+connected.length+')</strong><div class="mt-2">'+(metrics || '<span class="text-muted">No connected links.</span>')+'</div>'+(node.url ? '<a class="btn btn-sm btn-outline-primary mt-2" href="'+node.url+'">Open Device / Mapping</a>' : '');
+  body.innerHTML = (progressiveLive ? '<div class="d-flex flex-wrap gap-2 mb-3"><button type="button" class="btn btn-sm btn-outline-primary" data-open-next-hop>Open Next Hop</button><button type="button" class="btn btn-sm btn-outline-secondary" data-open-all-under>Open All Under This Node</button></div>' : '')+'<div class="row g-3"><div class="col-md-4"><div class="nt-muted">Node</div><strong>'+esc(node.label)+'</strong><div class="small text-muted">'+esc(node.group)+'</div></div><div class="col-md-2"><div class="nt-muted">Status</div><span class="badge '+(node.status==='online'?'bg-success':node.status==='offline'?'bg-danger':'bg-secondary')+'">'+esc(node.status || 'unknown')+'</span></div><div class="col-md-2"><div class="nt-muted">Alarm</div><span class="badge '+(node.alarm==='critical'?'bg-danger':node.alarm==='warning'?'bg-warning text-dark':'bg-success')+'">'+esc(node.alarm || 'online')+'</span></div><div class="col-md-4"><div class="nt-muted">Info</div><span class="small">'+esc(node.title || '')+'</span></div></div>'+(hardwareInfo ? '<hr><strong>Hardware / Telemetry</strong><div class="mt-2">'+hardwareInfo+'</div>' : '')+(portInfo ? '<div class="mt-2"><strong>Physical Ports · '+(node.port_telemetry_fresh ? 'SNMP sampled' : 'status unavailable')+'</strong>'+portInfo+'</div>' : '')+'<hr><strong>Connected Links ('+connected.length+')</strong><div class="mt-2">'+(metrics || '<span class="text-muted">No connected links.</span>')+'</div>'+(node.url ? '<a class="btn btn-sm btn-outline-primary mt-2" href="'+node.url+'">Open Device / Mapping</a>' : '');
+  body.querySelector('[data-open-next-hop]')?.addEventListener('click', () => revealNextHop(node.id));
+  body.querySelector('[data-open-all-under]')?.addEventListener('click', () => { revealAllUnder(node.id); network.fit({animation:{duration:350,easingFunction:'easeInOutQuad'}}); });
   detail.classList.remove('d-none');
   detail.scrollIntoView({behavior:'smooth',block:'nearest'});
  });
 document.getElementById('xlink-node-detail-close')?.addEventListener('click',()=>document.getElementById('xlink-node-detail')?.classList.add('d-none'));
  // WeatherMap-style traffic pulse: active links periodically animate their dash offset.
  let pulse=0;
- const pulseTimer=setInterval(()=>{ if(!el._network) return; pulse=(pulse+1)%20; edgeRows.forEach(e=>{ const u=Number(e.utilization||0); if((e.traffic_mbps||0)>0){ e.dashes=true; e.dashOffset=pulse; e.width=u>=90?6:u>=70?5:3; } else { e.dashes=e.dashes||false; }}); edges.update(edgeRows); }, 700);
+ const pulseTimer=setInterval(()=>{ if(!el._network) return; pulse=(pulse+1)%20; const pulseUpdates=[]; edgeRows.forEach(e=>{ const u=Number(e.utilization||0); if((e.traffic_mbps||0)>0 && shownNodes.has(e.from) && shownNodes.has(e.to)){ e.dashes=true; e.dashOffset=pulse; e.width=u>=90?6:u>=70?5:3; pulseUpdates.push({id:e.id,dashes:e.dashes,dashOffset:e.dashOffset,width:e.width}); }}); if(pulseUpdates.length) edges.update(pulseUpdates); }, 700);
  el._pulseTimer=pulseTimer;
  @if($mode==='live')
  const sync=document.getElementById('xlink-topology-sync'); sync?.addEventListener('click',()=>{ sync.disabled=true; sync.innerText='Syncing…'; @this.$refresh().then(()=>{ setTimeout(()=>{ sync.disabled=false; sync.innerHTML='<i class=\"bi bi-lightning-charge me-1\"></i>Sync Live'; window.initXlinkTopology?.(); },200); }); });
