@@ -336,7 +336,7 @@ class ScheduledTasksController extends Controller
             })
             ->hasPPPUser()
             ->with(['pppUser', 'billing'])
-            ->each(function ($customer) use (&$successfulIDs, &$errorIDs, &$fallbackIDs, $today, $template, $tz) {
+            ->each(function ($customer) use (&$successfulIDs, &$errorIDs, &$fallbackIDs, $today, $template, $tz, $policy, $policyNow) {
                 $billing = $customer->billing;
                 $pppUser = $customer->pppUser;
 
