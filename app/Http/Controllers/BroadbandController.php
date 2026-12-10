@@ -203,7 +203,8 @@ class BroadbandController extends Controller
         }
 
         $rows = min(max((int) $request->input('rows', 50), 10), 500);
-        $customers = $query->latest('id')->paginate($rows)->withQueryString();
+        $slDirection = $request->input('sl_direction') === 'asc' ? 'asc' : 'desc';
+        $customers = $query->orderBy('id', $slDirection)->paginate($rows)->withQueryString();
 
         // Attach router-reported PPPoE IP/MAC to each online customer by the exact
         // router + username pair. Never infer an active IP from a pool name or stale IP.
@@ -263,6 +264,7 @@ class BroadbandController extends Controller
         return view('xlink.broadband.customer-list', [
             'customers' => $customers,
             'mode' => $status ?: 'all',
+            'slDirection' => $slDirection,
             'routers' => RouterList::orderBy('router_name')->get(),
             'resellers' => Reseller::with('user')->get(),
             'packages' => PackageList::orderBy('package')->get(),
