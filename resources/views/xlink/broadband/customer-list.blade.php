@@ -158,14 +158,14 @@
             </div>
         </div>
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0 broadband-customer-table {{ $mode === 'due' ? 'broadband-customer-table--due-compact' : ($mode === 'online' ? 'table-sm' : '') }}">
+            <table class="table table-hover align-middle mb-0 broadband-customer-table {{ $mode === 'due' ? 'broadband-customer-table--due-compact' : 'table-sm' }}">
                 <thead>
                     <tr>
                         @if($mode === 'inactive')
                             <th>SL</th><th>C-Code</th><th>Customer</th><th>Mobile</th><th>Zone</th><th>Address</th>
                             <th>Package</th><th>Server</th><th>Left Date</th><th>Products</th><th>Recovery</th><th>Status</th><th>Left Reason</th><th>Actions</th>
                         @else
-                            <th>CID</th><th>Customer</th><th>Connection</th><th>Mobile</th><th>Package</th>
+                            <th>SL</th><th>CID</th><th>Customer</th><th>Connection</th><th>Mobile</th><th>Package</th>
                             <th>Router</th><th>IP Address</th><th>MAC Address</th><th>ONU Optical Power</th><th>Billing</th><th>Address / Area</th><th>Status</th><th>Actions</th>
                         @endif
                     </tr>
@@ -205,6 +205,7 @@
                             <td><span class="badge text-bg-{{ $statusClass }}">{{ ucfirst($status) }}</span></td>
                             <td>{{ $c->left_reason ?: '—' }}</td>
                         @else
+                            <td>{{ $customers->firstItem() + $loop->index }}</td>
                             <td><a class="fw-semibold text-decoration-none" href="{{ route('customers.show', $customerId) }}">{{ $c->customer_unique_id }}</a></td>
                             <td>
                                 <strong>{{ $c->customer_name ?: 'Unnamed' }}</strong>
@@ -320,7 +321,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="{{ $mode === 'inactive' ? 14 : 10 }}" class="text-center py-5 text-muted">{{ $mode === 'paid' ? 'No fully settled customers found for '.(\Carbon\Carbon::createFromFormat('!Y-m', $paidMonth ?? now()->format('Y-m'))->format('F Y')).'.' : 'No customers found.' }}</td></tr>
+                    <tr><td colspan="14" class="text-center py-5 text-muted">{{ $mode === 'paid' ? 'No fully settled customers found for '.(\Carbon\Carbon::createFromFormat('!Y-m', $paidMonth ?? now()->format('Y-m'))->format('F Y')).'.' : 'No customers found.' }}</td></tr>
                 @endforelse
                 </tbody>
             </table>
