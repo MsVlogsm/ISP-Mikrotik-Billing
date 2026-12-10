@@ -217,4 +217,35 @@ class PaymentCollectionWorkflowTest extends TestCase
             'auto_disable_date' => '2026-12-03',
         ]);
     }
+
+    public function test_mobile_collection_search_load_more_stops_after_last_result(): void
+    {
+        foreach (range(1, 12) as $number) {
+            CustomersInfo::create([
+                'customer_unique_id' => sprintf('MOBILE-COLLECTION-%02d', $number),
+                'customer_name' => sprintf('Mobile Collection Customer %02d', $number),
+                'connection_date' => '2026-11-03',
+                'status' => 'active',
+                'disable_count' => 0,
+            ]);
+        }
+
+        $component = Livewire::test(PaymentCollection::class)
+            ->set('customer_list', 'MOBILE-COLLECTION');
+
+        $this->assertCount(10, $component->get('customers'));
+        $this->assertTrue($component->get('hasMoreCustomers'));
+
+        $component->call('loadMore');
+
+        $this->assertCount(12, $component->get('customers'));
+        $this->assertFalse($component->get('hasMoreCustomers'));
+
+        $loadedLimit = $component->get('limit');
+        $component->call('loadMore');
+
+        $this->assertSame($loadedLimit, $component->get('limit'));
+        $this->assertCount(12, $component->get('customers'));
+    }
+
 }

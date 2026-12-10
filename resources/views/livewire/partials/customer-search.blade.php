@@ -1,15 +1,15 @@
 <div class="position-relative">
     <input type="search" name="customer_list" class="form-control form-control-sm w-100 shadow-sm"
         placeholder="{{ siteUrlSettings('customer_id_prefix') ?: 'FCNET' }}-XXX, name, mobile"
-        wire:model.live="customer_list" autocomplete="off" tabindex="1"
+        wire:model.live.debounce.300ms="customer_list" autocomplete="off" tabindex="1"
         wire:keydown.arrow-down="incrementHighlight" wire:keydown.arrow-up="decrementHighlight"
         wire:keydown.enter="selectHighlightedCustomer" id="customer_list"
         style="border-radius: 8px;" autofocus>
     @if (!empty($customers))
         <ul class="scrollbar-overlay overflow-auto list-group position-absolute w-100 shadow-lg mt-1"
             style="max-height:20rem; z-index: 1050; border-radius: 8px;"
-            x-data
-            @scroll="if ($el.scrollTop + $el.clientHeight >= $el.scrollHeight - 5) { $wire.loadMore() }"
+            x-data="{ loadingMoreCustomers: false }"
+            @scroll.throttle.200ms="if (!loadingMoreCustomers && $wire.hasMoreCustomers && $el.scrollTop + $el.clientHeight >= $el.scrollHeight - 12) { loadingMoreCustomers = true; $wire.loadMore().finally(() => loadingMoreCustomers = false); }"
         >
             @foreach ($customers as $index => $customer)
                 <li

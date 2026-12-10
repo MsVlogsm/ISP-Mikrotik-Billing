@@ -35,6 +35,8 @@ class PaymentCollection extends Component
 
     public $limit = 10;
 
+    public $hasMoreCustomers = false;
+
     // In your Livewire component
     public $total_amount = 0;
 
@@ -93,21 +95,27 @@ class PaymentCollection extends Component
     public function updatingCustomerList()
     {
         $this->limit = 10;
+        $this->hasMoreCustomers = false;
     }
 
     public function updatedCustomerList()
     {
-        if ($this->customer_list) {
-            // Fetch customers dynamically based on the search term
-            $this->customers = $this->resellerScope()
+        if (filled($this->customer_list)) {
+            // Fetch one extra row so the mobile dropdown knows whether another page exists.
+            $results = $this->resellerScope()
                 ->search($this->customer_list)
                 ->leftJoin('p_p_p_secrets', 'p_p_p_secrets.id', '=', 'customers_infos.ppp_user_id')
                 ->with('customerAddress')
                 ->select('customers_infos.id', 'customers_infos.customer_unique_id', 'customers_infos.customer_name', 'customers_infos.email', 'customers_infos.mobile', 'customers_infos.status', 'p_p_p_secrets.username as username')
-                ->take($this->limit)
+                ->orderBy('customers_infos.id')
+                ->take($this->limit + 1)
                 ->get();
+
+            $this->hasMoreCustomers = $results->count() > $this->limit;
+            $this->customers = $results->take($this->limit)->values();
         } else {
             $this->customers = [];
+            $this->hasMoreCustomers = false;
         }
 
         // Reset highlighted index whenever the list updates
@@ -116,6 +124,10 @@ class PaymentCollection extends Component
 
     public function loadMore()
     {
+        if (! $this->hasMoreCustomers || ! filled($this->customer_list)) {
+            return;
+        }
+
         $this->limit += 10;
         $this->updatedCustomerList();
     }
@@ -250,6 +262,7 @@ class PaymentCollection extends Component
         $customer_id = decrypt($value);
         $this->customer_list = '';
         $this->customers = [];
+        $this->hasMoreCustomers = false;
         $this->info_data = $this->resellerScope()
             ->where('customer_unique_id', $customer_id)
             ->with([
