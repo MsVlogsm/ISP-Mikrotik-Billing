@@ -14,6 +14,7 @@ use App\Models\NetworkTopologyMap;
 use App\Models\RouterList;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -228,6 +229,117 @@ class NetworkTopologyTest extends TestCase
                     && ($node['ports'][0]['status'] ?? null) === 'unknown'
                     && ($node['ports'][0]['rx_bps'] ?? null) === null;
             });
+    }
+
+
+    public function test_live_topology_builds_physical_paths_from_verified_fiber_records_only(): void
+    {
+        $olt = NetworkInventoryDevice::create([
+            'type' => 'olt', 'name' => 'Physical Path OLT', 'vendor' => 'VSOL', 'model' => 'V1600D4',
+            'ip_address' => '192.0.2.77', 'status' => 'online', 'health_status' => 'online',
+            'last_checked_at' => now(), 'pon_ports' => 4, 'is_active' => true,
+        ]);
+        $timestamps = ['created_at' => now(), 'updated_at' => now()];
+        $cable = function (string $id, string $status) use ($timestamps): int {
+            return DB::table('fiber_cables')->insertGetId([
+                'cable_id' => $id, 'route_name' => $id.' route', 'core_count' => 12,
+                'color_standard' => 'TIA-598', 'status' => $status,
+            ] + $timestamps);
+        };
+        $feeder = $cable('FEEDER-TEST-01', 'verified');
+        $distribution = $cable('DIST-TEST-01', 'verified');
+        $drop = $cable('DROP-TEST-01', 'verified');
+        $pending = $cable('PENDING-TEST-01', 'pending');
+
+        $pon = DB::table('fiber_olt_pon_mappings')->insertGetId([
+            'olt_device_id' => $olt->id, 'pon_slot' => '1', 'pon_port' => '1',
+            'port_description' => 'Physical path test', 'uplink_cable_id' => $feeder,
+            'status' => 'verified',
+        ] + $timestamps);
+        $customer = DB::table('customers_infos')->insertGetId([
+            'customer_unique_id' => 'CID-PHYSICAL-TEST', 'customer_name' => 'Physical Path Customer',
+            'status' => 'active',
+        ] + $timestamps);
+        $onuMapping = DB::table('olt_onu_customer_mappings')->insertGetId([
+            'olt_device_id' => $olt->id, 'customer_id' => $customer, 'onu_id' => 'ONU-TEST-01',
+            'onu_serial' => 'SERIAL-PHYSICAL-TEST', 'onu_mac' => '00:11:22:33:44:55',
+            'pon_port' => '1', 'status' => 'online', 'last_seen_at' => now(),
+        ] + $timestamps);
+        $closure = DB::table('fiber_splice_closures')->insertGetId([
+            'closure_id' => 'FOSC-TEST-01', 'location' => 'Test closure',
+            'tray_reference' => 'TRAY-01',
+        ] + $timestamps);
+        $splice = DB::table('fiber_splice_records')->insertGetId([
+            'closure_id' => $closure, 'source_cable_id' => $feeder, 'source_core' => 1,
+            'target_cable_id' => $distribution, 'target_core' => 2,
+            'tray_port' => 'PIGTAIL-01', 'status' => 'verified',
+        ] + $timestamps);
+        $splitter = DB::table('fiber_splitters')->insertGetId([
+            'splitter_id' => 'SPL-TEST-01', 'location' => 'Test POP', 'ratio' => '1:4',
+            'input_cable_id' => $distribution, 'input_core' => 2,
+            'input_port' => 'IN-1', 'status' => 'verified',
+        ] + $timestamps);
+        $splitterPort = DB::table('fiber_splitter_ports')->insertGetId([
+            'splitter_id' => $splitter, 'output_port' => 1,
+            'output_cable_id' => $drop, 'output_core' => 3, 'status' => 'verified',
+        ] + $timestamps);
+        DB::table('fiber_splitter_ports')->insert([
+            'splitter_id' => $splitter, 'output_port' => 2,
+            'output_cable_id' => $pending, 'output_core' => 1, 'status' => 'pending',
+        ] + $timestamps);
+        $verifiedCustomerPort = DB::table('fiber_splitter_ports')->where('id', $splitterPort)->first();
+        DB::table('fiber_customer_locations')->insert([
+            'customer_id' => $customer, 'latitude' => 23.8103, 'longitude' => 90.4125,
+            'location_note' => 'Verified customer drop', 'status' => 'verified',
+        ] + $timestamps);
+        $customerMapping = DB::table('fiber_customer_mappings')->insertGetId([
+            'onu_mapping_id' => $onuMapping, 'customer_id' => $customer,
+            'splitter_port_id' => $verifiedCustomerPort->id, 'onu_mac' => '00:11:22:33:44:55',
+            'onu_serial' => 'SERIAL-PHYSICAL-TEST', 'status' => 'verified',
+        ] + $timestamps);
+
+        Livewire::test(NetworkTopology::class, ['mode' => 'live'])
+            ->assertViewHas('nodes', function ($nodes) use ($feeder, $distribution, $drop, $pending, $closure, $splitter) {
+                $ids = collect($nodes)->pluck('id')->all();
+
+                return in_array('fiber-cable:'.$feeder, $ids, true)
+                    && in_array('fiber-cable:'.$distribution, $ids, true)
+                    && in_array('fiber-cable:'.$drop, $ids, true)
+                    && in_array('fiber-closure:'.$closure, $ids, true)
+                    && in_array('fiber-splitter:'.$splitter, $ids, true)
+                    && !in_array('fiber-cable:'.$pending, $ids, true);
+            })
+            ->assertViewHas('graphEdges', function ($edges) use ($pon, $splice, $splitterPort, $customerMapping, $feeder, $distribution, $splitter, $drop, $onuMapping, $customer) {
+                $ids = collect($edges)->pluck('id')->all();
+                return in_array('fiber:olt-pon:'.$pon, $ids, true)
+                    && in_array('fiber:pon-cable:'.$pon, $ids, true)
+                    && in_array('fiber:splice:'.$splice.':source', $ids, true)
+                    && in_array('fiber:splice:'.$splice.':target', $ids, true)
+                    && in_array('fiber:splitter-input:'.$splitter, $ids, true)
+                    && in_array('fiber:splitter-port:'.$splitterPort, $ids, true)
+                    && in_array('fiber:customer-drop:'.$customerMapping, $ids, true)
+                    && in_array('auto:onu-customer:'.$onuMapping, $ids, true)
+                    && !in_array('auto:pon-onu:'.$onuMapping, $ids, true)
+                    && collect($edges)->contains(fn ($edge) => ($edge['from'] ?? null) === 'fiber-cable:'.$feeder && ($edge['to'] ?? null) === 'fiber-closure:'.DB::table('fiber_splice_records')->where('id', $splice)->value('closure_id'))
+                    && collect($edges)->contains(fn ($edge) => ($edge['from'] ?? null) === 'fiber-splitter:'.$splitter && ($edge['to'] ?? null) === 'fiber-cable:'.$drop)
+                    && collect($edges)->contains(fn ($edge) => ($edge['from'] ?? null) === 'fiber-cable:'.$drop && ($edge['to'] ?? null) === 'onu:'.$onuMapping && ($edge['source_core_color'] ?? null) === 'Green')
+                    && collect($edges)->contains(fn ($edge) => ($edge['from'] ?? null) === 'fiber-cable:'.$feeder && ($edge['to'] ?? null) === 'fiber-closure:'.DB::table('fiber_splice_records')->where('id', $splice)->value('closure_id') && ($edge['source_core_color'] ?? null) === 'Blue')
+                    && collect($edges)->contains(fn ($edge) => ($edge['from'] ?? null) === 'onu:'.$onuMapping && ($edge['to'] ?? null) === 'customer:'.$customer);
+            })
+            ->assertViewHas('fiberSummary', fn ($summary) => $summary['verified_cables'] === 3
+                && $summary['pending_cables'] === 1
+                && $summary['verified_olt_pons'] === 1
+                && $summary['verified_splices'] === 1
+                && $summary['verified_splitters'] === 1
+                && $summary['verified_splitter_ports'] === 1
+                && $summary['verified_customer_mappings'] === 1
+                && $summary['verified_customer_locations'] === 1)
+            ->assertSee('Verified Physical Fiber Plant')
+            ->assertSee('Show everything')
+            ->assertSee('Open Next Hop')
+            ->assertSee('Open All Under This Node')
+            ->call('locateTopology', 'CID-PHYSICAL-TEST')
+            ->assertDispatched('xlink-topology-trace');
     }
 
 

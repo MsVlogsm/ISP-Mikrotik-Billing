@@ -528,17 +528,164 @@ class NetworkTopology extends Component
 
     private function traceMappingPath(OltOnuCustomerMapping $mapping): void
     {
+        $nodes = $this->baseNodes();
+        $nodeIndexes = [];
+        foreach ($nodes as $index => $node) $nodeIndexes[(string) $node['id']] = $index;
+        $addNode = function (array $node) use (&$nodes, &$nodeIndexes): void {
+            $id = (string) $node['id'];
+            if (isset($nodeIndexes[$id])) return;
+            $nodes[] = $node;
+            $nodeIndexes[$id] = array_key_last($nodes);
+        };
+
+        $graphEdges = [];
+        $links = NetworkTopologyLink::query()->where('map_id', $this->mapId)->where('is_published', true)->get();
+        foreach ($links as $link) {
+            $source = str_starts_with((string) $link->source_key, 'custom:')
+                ? 'topology:'.substr((string) $link->source_key, 7)
+                : $link->source_key;
+            $target = str_starts_with((string) $link->target_key, 'custom:')
+                ? 'topology:'.substr((string) $link->target_key, 7)
+                : $link->target_key;
+            $graphEdges[] = [
+                'id' => 'link:'.$link->id,
+                'from' => $source,
+                'to' => $target,
+                'connection_type' => $link->connection_type,
+                'source_port' => $link->source_port,
+                'target_port' => $link->target_port,
+            ];
+        }
+
         $ponRef = trim((string) ($mapping->pon_port ?: 'PON'));
         $ponKey = 'pon:'.$mapping->olt_device_id.':'.preg_replace('/[^A-Za-z0-9_.:-]/', '_', $ponRef);
-        $path = [
-            ['key' => 'device:'.$mapping->olt_device_id, 'label' => $mapping->olt?->name ?: 'OLT '.$mapping->olt_device_id, 'port' => $ponRef, 'connection' => 'fiber_core', 'edge' => 'auto:olt-pon:'.$ponKey],
-            ['key' => $ponKey, 'label' => 'PON '.$ponRef, 'port' => $mapping->onu_id, 'connection' => 'splitter', 'edge' => 'auto:pon-onu:'.$mapping->id],
-            ['key' => 'onu:'.$mapping->id, 'label' => 'ONU '.$mapping->onu_id, 'port' => 'service', 'connection' => 'logical_service', 'edge' => $mapping->customer_id ? 'auto:onu-customer:'.$mapping->id : null],
-        ];
+        $oltKey = 'device:'.$mapping->olt_device_id;
+        $onuKey = 'onu:'.$mapping->id;
+        $status = strtolower(trim((string) $mapping->status));
+        $status = in_array($status, ['online', 'up', 'active', 'connected', 'ready'], true)
+            ? 'online'
+            : (in_array($status, ['offline', 'down', 'failed', 'unreachable'], true) ? 'offline' : 'unknown');
+        if ($mapping->last_seen_at && $mapping->last_seen_at->lt(now()->subMinutes(15)) && $status === 'online') $status = 'unknown';
+
+        $addNode([
+            'id' => $ponKey,
+            'label' => 'PON '.$ponRef,
+            'group' => 'olt_pon',
+            'status' => 'unknown',
+            'title' => 'OLT '.$mapping->olt_device_id.' · '.$ponRef,
+        ]);
+        $addNode([
+            'id' => $onuKey,
+            'label' => 'ONU '.$mapping->onu_id,
+            'group' => 'onu',
+            'status' => $status,
+            'title' => ($mapping->customer?->customer_name ?: 'Unmapped ONU').' · '.($mapping->onu_serial ?: $mapping->onu_mac ?: 'No serial/MAC').' · PON '.$ponRef,
+            'url' => route('network-inventory.olt.customers', $mapping->olt_device_id),
+        ]);
+
+        $customerKey = null;
         if ($mapping->customer_id && $mapping->customer) {
-            $path[] = ['key' => 'customer:'.$mapping->customer_id, 'label' => $mapping->customer->customer_name ?: $mapping->customer->customer_unique_id ?: 'Customer', 'port' => null, 'connection' => null, 'edge' => null];
+            $customerKey = 'customer:'.$mapping->customer_id;
+            $addNode([
+                'id' => $customerKey,
+                'label' => $mapping->customer->customer_name ?: $mapping->customer->customer_unique_id,
+                'group' => 'customer',
+                'status' => 'unknown',
+                'title' => 'Customer '.$mapping->customer->customer_unique_id,
+                'url' => route('customer.details', encrypt($mapping->customer->customer_unique_id)),
+            ]);
         }
-        $this->dispatch('xlink-topology-trace', path: $path);
+
+        $this->appendVerifiedFiberMappingGraph($nodes, $graphEdges);
+
+        $hasOltPonEdge = collect($graphEdges)->contains(fn ($edge) => ($edge['from'] ?? null) === $oltKey && ($edge['to'] ?? null) === $ponKey);
+        if (!$hasOltPonEdge) {
+            $graphEdges[] = [
+                'id' => 'auto:olt-pon:'.$ponKey,
+                'from' => $oltKey,
+                'to' => $ponKey,
+                'label' => $ponRef,
+                'connection_type' => 'fiber_core',
+                'source_port' => null,
+                'target_port' => $ponRef,
+            ];
+        }
+        if (!$this->hasGraphPhysicalPath($graphEdges, $ponKey, $onuKey)) {
+            $graphEdges[] = [
+                'id' => 'auto:pon-onu:'.$mapping->id,
+                'from' => $ponKey,
+                'to' => $onuKey,
+                'label' => 'PON → ONU · physical splitter path not mapped',
+                'connection_type' => 'logical_service',
+                'dashes' => true,
+            ];
+        }
+        if ($customerKey && !collect($graphEdges)->contains(fn ($edge) => ($edge['from'] ?? null) === $onuKey && ($edge['to'] ?? null) === $customerKey)) {
+            $graphEdges[] = [
+                'id' => 'auto:onu-customer:'.$mapping->id,
+                'from' => $onuKey,
+                'to' => $customerKey,
+                'label' => 'service',
+                'connection_type' => 'logical_service',
+                'dashes' => true,
+            ];
+        }
+
+        $targetKey = $customerKey ?: $onuKey;
+        $adjacency = [];
+        foreach ($graphEdges as $edge) {
+            if (empty($edge['from']) || empty($edge['to'])) continue;
+            $adjacency[$edge['from']][] = ['next' => $edge['to'], 'edge' => $edge, 'forward' => true];
+            $adjacency[$edge['to']][] = ['next' => $edge['from'], 'edge' => $edge, 'forward' => false];
+        }
+
+        $queue = [$oltKey];
+        $visited = [$oltKey => true];
+        $previous = [];
+        while ($queue) {
+            $current = array_shift($queue);
+            if ($current === $targetKey) break;
+            foreach ($adjacency[$current] ?? [] as $step) {
+                $next = $step['next'];
+                if (isset($visited[$next])) continue;
+                $visited[$next] = true;
+                $previous[$next] = ['from' => $current, 'edge' => $step['edge'], 'forward' => $step['forward']];
+                $queue[] = $next;
+            }
+        }
+
+        if (!isset($visited[$targetKey])) {
+            $this->dispatch('xlink-topology-trace', path: [], edges: []);
+            $this->message = 'No verified physical path from this OLT to the selected ONU/customer. Unmapped sections remain dashed in Live Topology.';
+            return;
+        }
+
+        $keys = [$targetKey];
+        while (end($keys) !== $oltKey) {
+            $step = $previous[end($keys)] ?? null;
+            if (!$step) break;
+            $keys[] = $step['from'];
+        }
+        $keys = array_reverse($keys);
+        $nodeLookup = collect($nodes)->keyBy('id');
+        $path = [];
+        $traceEdges = [];
+        foreach ($keys as $index => $key) {
+            $node = $nodeLookup->get($key, []);
+            $entry = ['key' => $key, 'label' => $node['label'] ?? $key, 'port' => null, 'connection' => null, 'edge' => null];
+            if (isset($keys[$index + 1])) {
+                $step = $previous[$keys[$index + 1]];
+                $edge = $step['edge'];
+                $entry['port'] = $step['forward'] ? ($edge['source_port'] ?? null) : ($edge['target_port'] ?? null);
+                $entry['connection'] = $edge['connection_type'] ?? null;
+                $entry['edge'] = $edge['id'];
+                $traceEdges[] = ['id' => $edge['id']];
+            }
+            $path[] = $entry;
+        }
+
+        $this->dispatch('xlink-topology-trace', path: $path, edges: $traceEdges);
+        $this->message = 'Trace completed: '.count($path).' nodes and '.count($traceEdges).' connections from OLT to '.($customerKey ? 'customer' : 'ONU').'.';
     }
 
     public function tracePath(string $startKey): void
@@ -765,6 +912,429 @@ class NetworkTopology extends Component
         return $nodes;
     }
 
+    private function appendVerifiedFiberMappingGraph(array &$nodes, array &$graphEdges): array
+    {
+        $statusCounts = fn (string $table) => DB::table($table)
+            ->select('status')
+            ->selectRaw('COUNT(*) AS total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $cableCounts = $statusCounts('fiber_cables');
+        $ponCounts = $statusCounts('fiber_olt_pon_mappings');
+        $spliceCounts = $statusCounts('fiber_splice_records');
+        $splitterCounts = $statusCounts('fiber_splitters');
+        $splitterPortCounts = $statusCounts('fiber_splitter_ports');
+        $customerMappingCounts = $statusCounts('fiber_customer_mappings');
+        $customerLocationCounts = $statusCounts('fiber_customer_locations');
+
+        $verifiedCables = DB::table('fiber_cables')->where('status', 'verified')->orderBy('id')->get()->keyBy('id');
+        $verifiedPonMappings = DB::table('fiber_olt_pon_mappings')->where('status', 'verified')->orderBy('id')->get();
+        $verifiedSplices = DB::table('fiber_splice_records')->where('status', 'verified')->orderBy('id')->get();
+        $verifiedSplitters = DB::table('fiber_splitters')->where('status', 'verified')->orderBy('id')->get()->keyBy('id');
+        $verifiedSplitterPorts = DB::table('fiber_splitter_ports')->where('status', 'verified')->orderBy('id')->get()->keyBy('id');
+        $verifiedLocations = DB::table('fiber_customer_locations')->where('status', 'verified')->orderBy('id')->get()->keyBy('customer_id');
+        $verifiedCustomerMappings = DB::table('fiber_customer_mappings')->where('status', 'verified')->orderBy('id')->get();
+
+        $summary = [
+            'verified_cables' => (int) ($cableCounts['verified'] ?? 0),
+            'pending_cables' => (int) ($cableCounts['pending'] ?? 0),
+            'verified_olt_pons' => (int) ($ponCounts['verified'] ?? 0),
+            'pending_olt_pons' => (int) ($ponCounts['pending'] ?? 0),
+            'verified_splices' => (int) ($spliceCounts['verified'] ?? 0),
+            'pending_splices' => (int) ($spliceCounts['pending'] ?? 0),
+            'verified_splitters' => (int) ($splitterCounts['verified'] ?? 0),
+            'pending_splitters' => (int) ($splitterCounts['pending'] ?? 0),
+            'verified_splitter_ports' => (int) ($splitterPortCounts['verified'] ?? 0),
+            'pending_splitter_ports' => (int) ($splitterPortCounts['pending'] ?? 0),
+            'verified_customer_mappings' => (int) ($customerMappingCounts['verified'] ?? 0),
+            'pending_customer_mappings' => (int) ($customerMappingCounts['pending'] ?? 0),
+            'verified_customer_locations' => (int) ($customerLocationCounts['verified'] ?? 0),
+            'pending_customer_locations' => (int) ($customerLocationCounts['pending'] ?? 0),
+        ];
+
+        $nodeIndexes = [];
+        foreach ($nodes as $index => $node) {
+            $nodeIndexes[(string) $node['id']] = $index;
+        }
+        $addNode = function (array $node) use (&$nodes, &$nodeIndexes): void {
+            $id = (string) $node['id'];
+            if (isset($nodeIndexes[$id])) {
+                $index = $nodeIndexes[$id];
+                foreach (['latitude', 'longitude', 'location', 'verification_status'] as $field) {
+                    if (array_key_exists($field, $node) && $node[$field] !== null) {
+                        $nodes[$index][$field] = $node[$field];
+                    }
+                }
+                return;
+            }
+            $nodes[] = $node;
+            $nodeIndexes[$id] = array_key_last($nodes);
+        };
+
+        $edgeIds = [];
+        foreach ($graphEdges as $edge) {
+            if (isset($edge['id'])) $edgeIds[(string) $edge['id']] = true;
+        }
+        $addEdge = function (array $edge) use (&$graphEdges, &$edgeIds): void {
+            $id = (string) $edge['id'];
+            if (isset($edgeIds[$id])) return;
+            $graphEdges[] = $edge;
+            $edgeIds[$id] = true;
+        };
+        $coreDetails = function ($cable, int $core): array {
+            $standard = in_array(strtoupper(trim((string) $cable->color_standard)), ['TIA-598', 'TIA/EIA-598', 'TIA/EIA-598-A'], true)
+                ? 'tia_598'
+                : 'manufacturer_custom';
+            return $this->fiberCoreColour($core, $standard);
+        };
+
+        foreach ($verifiedCables as $cable) {
+            $addNode([
+                'id' => 'fiber-cable:'.$cable->id,
+                'label' => 'Cable '.$cable->cable_id,
+                'group' => 'fiber_segment',
+                'status' => 'unknown',
+                'verification_status' => 'verified',
+                'title' => ($cable->route_name ?: $cable->cable_id).' · '.$cable->core_count.' cores · '.trim(($cable->start_location ?: 'Start not recorded').' → '.($cable->end_location ?: 'End not recorded')),
+            ]);
+        }
+
+        foreach ($verifiedPonMappings as $pon) {
+            $cable = $verifiedCables->get($pon->uplink_cable_id);
+            if (!$cable) continue;
+
+            $ponRef = trim((string) $pon->pon_port);
+            $ponKey = 'pon:'.$pon->olt_device_id.':'.preg_replace('/[^A-Za-z0-9_.:-]/', '_', $ponRef);
+            $addNode([
+                'id' => $ponKey,
+                'label' => 'PON '.$ponRef,
+                'group' => 'olt_pon',
+                'status' => 'unknown',
+                'verification_status' => 'verified',
+                'title' => 'OLT '.$pon->olt_device_id.' · Slot '.$pon->pon_slot.' · '.$pon->port_description,
+            ]);
+
+            $autoEdgeId = 'auto:olt-pon:'.$ponKey;
+            if (isset($edgeIds[$autoEdgeId])) {
+                $graphEdges = array_values(array_filter($graphEdges, fn ($edge) => ($edge['id'] ?? null) !== $autoEdgeId));
+                unset($edgeIds[$autoEdgeId]);
+            }
+            $addEdge([
+                'id' => 'fiber:olt-pon:'.$pon->id,
+                'from' => 'device:'.$pon->olt_device_id,
+                'to' => $ponKey,
+                'label' => 'Slot '.$pon->pon_slot.' / '.$ponRef,
+                'connection_type' => 'fiber_core',
+                'source_port' => 'SLOT-'.$pon->pon_slot,
+                'target_port' => $ponRef,
+                'capacity_mbps' => null,
+                'traffic_mbps' => null,
+                'utilization' => null,
+            ]);
+            $addEdge([
+                'id' => 'fiber:pon-cable:'.$pon->id,
+                'from' => $ponKey,
+                'to' => 'fiber-cable:'.$cable->id,
+                'label' => 'Uplink · '.$cable->cable_id,
+                'connection_type' => 'fiber_core',
+                'source_port' => $ponRef,
+                'target_port' => null,
+                'capacity_mbps' => null,
+                'traffic_mbps' => null,
+                'utilization' => null,
+            ]);
+        }
+
+        $closureIds = $verifiedSplices->pluck('closure_id')->unique()->values();
+        $closures = DB::table('fiber_splice_closures')->whereIn('id', $closureIds)->get()->keyBy('id');
+        foreach ($verifiedSplices as $splice) {
+            $sourceCable = $verifiedCables->get($splice->source_cable_id);
+            $targetCable = $verifiedCables->get($splice->target_cable_id);
+            $closure = $closures->get($splice->closure_id);
+            if (!$sourceCable || !$targetCable || !$closure) continue;
+
+            $closureKey = 'fiber-closure:'.$closure->id;
+            $sourceCore = $coreDetails($sourceCable, (int) $splice->source_core);
+            $targetCore = $coreDetails($targetCable, (int) $splice->target_core);
+            $addNode([
+                'id' => $closureKey,
+                'label' => $closure->closure_id,
+                'group' => 'splice',
+                'status' => 'unknown',
+                'verification_status' => 'verified',
+                'title' => ($closure->location ?: 'Location not recorded').' · Tray '.$closure->tray_reference,
+                'latitude' => $closure->latitude,
+                'longitude' => $closure->longitude,
+            ]);
+            $addEdge([
+                'id' => 'fiber:splice:'.$splice->id.':source',
+                'from' => 'fiber-cable:'.$sourceCable->id,
+                'to' => $closureKey,
+                'label' => $sourceCable->cable_id.' Core '.$splice->source_core.' · '.$sourceCore['name'],
+                'connection_type' => 'fiber_core',
+                'fiber_core' => (int) $splice->source_core,
+                'fiber_core_color' => $sourceCore['name'],
+                'fiber_core_color_hex' => $sourceCore['hex'],
+                'fiber_tube_number' => $sourceCore['tube_number'],
+                'fiber_tube_color' => $sourceCore['tube_color'],
+                'source_core' => (int) $splice->source_core,
+                'source_core_color' => $sourceCore['name'],
+                'source_core_hex' => $sourceCore['hex'],
+                'source_port' => 'CORE-'.$splice->source_core,
+                'target_port' => $splice->tray_port ?: 'TRAY',
+                'capacity_mbps' => null,
+                'traffic_mbps' => null,
+                'utilization' => null,
+            ]);
+            $addEdge([
+                'id' => 'fiber:splice:'.$splice->id.':target',
+                'from' => $closureKey,
+                'to' => 'fiber-cable:'.$targetCable->id,
+                'label' => $targetCable->cable_id.' Core '.$splice->target_core.' · '.$targetCore['name'],
+                'connection_type' => 'fiber_core',
+                'fiber_core' => (int) $splice->target_core,
+                'fiber_core_color' => $targetCore['name'],
+                'fiber_core_color_hex' => $targetCore['hex'],
+                'fiber_tube_number' => $targetCore['tube_number'],
+                'fiber_tube_color' => $targetCore['tube_color'],
+                'target_core' => (int) $splice->target_core,
+                'target_core_color' => $targetCore['name'],
+                'target_core_hex' => $targetCore['hex'],
+                'source_port' => $splice->tray_port ?: 'TRAY',
+                'target_port' => 'CORE-'.$splice->target_core,
+                'capacity_mbps' => null,
+                'traffic_mbps' => null,
+                'utilization' => null,
+            ]);
+        }
+
+        foreach ($verifiedSplitters as $splitter) {
+            $inputCable = $verifiedCables->get($splitter->input_cable_id);
+            if (!$inputCable || !$splitter->input_core) continue;
+
+            $splitterKey = 'fiber-splitter:'.$splitter->id;
+            $inputCore = $coreDetails($inputCable, (int) $splitter->input_core);
+            $addNode([
+                'id' => $splitterKey,
+                'label' => $splitter->splitter_id,
+                'group' => 'splitter',
+                'status' => 'unknown',
+                'verification_status' => 'verified',
+                'title' => $splitter->ratio.' · '.($splitter->location ?: 'Location not recorded'),
+                'latitude' => $splitter->latitude,
+                'longitude' => $splitter->longitude,
+            ]);
+            $addEdge([
+                'id' => 'fiber:splitter-input:'.$splitter->id,
+                'from' => 'fiber-cable:'.$inputCable->id,
+                'to' => $splitterKey,
+                'label' => 'Core '.$splitter->input_core.' · '.$inputCore['name'].' → '.$splitter->input_port,
+                'connection_type' => 'fiber_core',
+                'fiber_core' => (int) $splitter->input_core,
+                'fiber_core_color' => $inputCore['name'],
+                'fiber_core_color_hex' => $inputCore['hex'],
+                'fiber_tube_number' => $inputCore['tube_number'],
+                'fiber_tube_color' => $inputCore['tube_color'],
+                'source_core' => (int) $splitter->input_core,
+                'source_core_color' => $inputCore['name'],
+                'source_core_hex' => $inputCore['hex'],
+                'source_port' => 'CORE-'.$splitter->input_core,
+                'target_port' => $splitter->input_port ?: 'IN',
+                'capacity_mbps' => null,
+                'traffic_mbps' => null,
+                'utilization' => null,
+            ]);
+        }
+
+        foreach ($verifiedSplitterPorts as $port) {
+            $splitter = $verifiedSplitters->get($port->splitter_id);
+            if (!$splitter) continue;
+
+            $from = 'fiber-splitter:'.$splitter->id;
+            $outputCore = null;
+            if ($port->next_splitter_id) {
+                if (!$verifiedSplitters->has($port->next_splitter_id)) continue;
+                $target = 'fiber-splitter:'.$port->next_splitter_id;
+                $label = 'OUT-'.$port->output_port.' → '.$verifiedSplitters->get($port->next_splitter_id)->splitter_id;
+            } elseif ($port->output_cable_id && $verifiedCables->has($port->output_cable_id)) {
+                $target = 'fiber-cable:'.$port->output_cable_id;
+                $cable = $verifiedCables->get($port->output_cable_id);
+                $outputCore = $coreDetails($cable, (int) $port->output_core);
+                $label = 'OUT-'.$port->output_port.' → '.$cable->cable_id.' Core '.$port->output_core.' · '.$outputCore['name'];
+            } else {
+                continue;
+            }
+
+            $addEdge([
+                'id' => 'fiber:splitter-port:'.$port->id,
+                'from' => $from,
+                'to' => $target,
+                'label' => $label,
+                'connection_type' => 'splitter',
+                'fiber_core' => $outputCore ? (int) $port->output_core : null,
+                'fiber_core_color' => $outputCore['name'] ?? null,
+                'fiber_core_color_hex' => $outputCore['hex'] ?? null,
+                'fiber_tube_number' => $outputCore['tube_number'] ?? null,
+                'fiber_tube_color' => $outputCore['tube_color'] ?? null,
+                'target_core' => $outputCore ? (int) $port->output_core : null,
+                'target_core_color' => $outputCore['name'] ?? null,
+                'target_core_hex' => $outputCore['hex'] ?? null,
+                'source_port' => 'OUT-'.$port->output_port,
+                'target_port' => $port->next_splitter_id ? 'IN' : 'CORE-'.$port->output_core,
+                'capacity_mbps' => null,
+                'traffic_mbps' => null,
+                'utilization' => null,
+            ]);
+        }
+
+        $onuMappingIds = $verifiedCustomerMappings->pluck('onu_mapping_id')->filter()->unique()->values();
+        $onuLedger = $onuMappingIds->isNotEmpty()
+            ? OltOnuCustomerMapping::with(['customer', 'olt'])->whereIn('id', $onuMappingIds)->get()->keyBy('id')
+            : collect();
+        $customerIds = $verifiedCustomerMappings->pluck('customer_id')->merge($verifiedLocations->keys())->filter()->unique()->values();
+        $customers = $customerIds->isNotEmpty()
+            ? DB::table('customers_infos')->whereIn('id', $customerIds)->get()->keyBy('id')
+            : collect();
+
+        foreach ($verifiedCustomerMappings as $mapping) {
+            $port = $verifiedSplitterPorts->get($mapping->splitter_port_id);
+            $splitter = $port ? $verifiedSplitters->get($port->splitter_id) : null;
+            $customer = $customers->get($mapping->customer_id);
+            if (!$port || !$splitter || !$customer) continue;
+
+            $onu = $mapping->onu_mapping_id ? $onuLedger->get($mapping->onu_mapping_id) : null;
+            if ($mapping->onu_mapping_id && !$onu) continue;
+            if ($onu && $onu->customer_id && (int) $onu->customer_id !== (int) $mapping->customer_id) continue;
+
+            if ($onu) {
+                $onuKey = 'onu:'.$onu->id;
+                $ponRef = trim((string) ($onu->pon_port ?: 'PON'));
+                $onuStatus = strtolower(trim((string) $onu->status));
+                $onuStatus = in_array($onuStatus, ['online', 'up', 'active', 'connected', 'ready'], true)
+                    ? 'online'
+                    : (in_array($onuStatus, ['offline', 'down', 'failed', 'unreachable'], true) ? 'offline' : 'unknown');
+                if ($onu->last_seen_at && $onu->last_seen_at->lt(now()->subMinutes(15)) && $onuStatus === 'online') $onuStatus = 'unknown';
+                $addNode([
+                    'id' => $onuKey,
+                    'label' => 'ONU '.$onu->onu_id,
+                    'group' => 'onu',
+                    'status' => $onuStatus,
+                    'title' => ($customer->customer_name ?: 'Customer').' · '.($onu->onu_serial ?: $onu->onu_mac ?: 'No serial/MAC').' · PON '.$ponRef,
+                    'url' => route('network-inventory.olt.customers', $onu->olt_device_id),
+                ]);
+            } else {
+                $onuKey = 'fiber-onu:'.$mapping->id;
+                $addNode([
+                    'id' => $onuKey,
+                    'label' => 'ONU '.($mapping->onu_serial ?: $mapping->onu_mac),
+                    'group' => 'onu',
+                    'status' => 'unknown',
+                    'verification_status' => 'verified',
+                    'title' => 'Manual field identity · '.($mapping->onu_serial ?: $mapping->onu_mac),
+                ]);
+            }
+
+            $customerKey = 'customer:'.$customer->id;
+            $location = $verifiedLocations->get($customer->id);
+            $addNode([
+                'id' => $customerKey,
+                'label' => trim(($customer->customer_unique_id ?: 'Customer '.$customer->id).' · '.($customer->customer_name ?: '')),
+                'group' => 'customer',
+                'status' => 'unknown',
+                'title' => 'Verified physical drop'.($location?->location_note ? ' · '.$location->location_note : ''),
+                'latitude' => $location?->latitude,
+                'longitude' => $location?->longitude,
+            ]);
+            if ($port->next_splitter_id) continue;
+
+            $dropCable = null;
+            $dropCore = null;
+            $dropSource = 'fiber-splitter:'.$splitter->id;
+            $dropSourcePort = 'OUT-'.$port->output_port;
+            $dropConnection = 'splitter';
+            $dropLabel = 'OUT-'.$port->output_port.' → ONU drop';
+            if ($port->output_cable_id && $verifiedCables->has($port->output_cable_id)) {
+                $dropCable = $verifiedCables->get($port->output_cable_id);
+                $dropSource = 'fiber-cable:'.$dropCable->id;
+                $dropSourcePort = 'CORE-'.$port->output_core;
+                $dropConnection = 'fiber_core';
+                $dropLabel = $dropCable->cable_id.' Core '.$port->output_core.' → ONU drop';
+                $dropCore = $coreDetails($dropCable, (int) $port->output_core);
+            }
+            $addEdge([
+                'id' => 'fiber:customer-drop:'.$mapping->id,
+                'from' => $dropSource,
+                'to' => $onuKey,
+                'label' => $dropLabel,
+                'connection_type' => $dropConnection,
+                'fiber_core' => $dropCore ? (int) $port->output_core : null,
+                'fiber_core_color' => $dropCore['name'] ?? null,
+                'fiber_core_color_hex' => $dropCore['hex'] ?? null,
+                'fiber_tube_number' => $dropCore['tube_number'] ?? null,
+                'fiber_tube_color' => $dropCore['tube_color'] ?? null,
+                'source_core' => $dropCore ? (int) $port->output_core : null,
+                'source_core_color' => $dropCore['name'] ?? null,
+                'source_core_hex' => $dropCore['hex'] ?? null,
+                'source_port' => $dropSourcePort,
+                'target_port' => 'ONU drop',
+                'capacity_mbps' => null,
+                'traffic_mbps' => null,
+                'utilization' => null,
+            ]);
+            $hasServiceEdge = collect($graphEdges)->contains(fn ($edge) => ($edge['from'] ?? null) === $onuKey && ($edge['to'] ?? null) === $customerKey);
+            if (!$hasServiceEdge) {
+                $addEdge([
+                    'id' => 'fiber:onu-customer:'.$mapping->id,
+                    'from' => $onuKey,
+                    'to' => $customerKey,
+                    'label' => 'Customer service',
+                    'connection_type' => 'logical_service',
+                    'dashes' => true,
+                    'capacity_mbps' => null,
+                    'traffic_mbps' => null,
+                    'utilization' => null,
+                ]);
+            }
+        }
+
+        foreach ($verifiedLocations as $location) {
+            $customer = $customers->get($location->customer_id);
+            if (!$customer) continue;
+            $customerKey = 'customer:'.$customer->id;
+            $addNode([
+                'id' => $customerKey,
+                'label' => trim(($customer->customer_unique_id ?: 'Customer '.$customer->id).' · '.($customer->customer_name ?: '')),
+                'group' => 'customer',
+                'status' => 'unknown',
+                'title' => 'Verified GPS'.($location->location_note ? ' · '.$location->location_note : ''),
+                'latitude' => $location->latitude,
+                'longitude' => $location->longitude,
+            ]);
+        }
+
+        return $summary;
+    }
+
+    private function hasGraphPhysicalPath(array $edges, string $source, string $target): bool
+    {
+        $frontier = [$source];
+        $seen = [$source => true];
+        while ($frontier) {
+            $next = [];
+            foreach ($edges as $edge) {
+                if (!in_array($edge['connection_type'] ?? '', ['fiber_core', 'splitter'], true)
+                    || !in_array($edge['from'] ?? null, $frontier, true)
+                    || isset($seen[$edge['to'] ?? ''])) continue;
+                if (($edge['to'] ?? null) === $target) return true;
+                $seen[$edge['to']] = true;
+                $next[] = $edge['to'];
+            }
+            $frontier = $next;
+        }
+        return false;
+    }
+
     public function render()
     {
         $nodes = $this->baseNodes();
@@ -849,6 +1419,15 @@ class NetworkTopology extends Component
             }
         }
 
+        $fiberSummary = null;
+        if ($this->mode === 'live') {
+            $fiberSummary = $this->appendVerifiedFiberMappingGraph($nodes, $graphEdges);
+            $graphEdges = array_values(array_filter($graphEdges, function ($edge) use ($graphEdges) {
+                if (!str_starts_with((string) ($edge['id'] ?? ''), 'auto:pon-onu:')) return true;
+                return !$this->hasGraphPhysicalPath($graphEdges, $edge['from'], $edge['to']);
+            }));
+        }
+
         // Propagate downstream alarms upstream through physical fiber/PON/splitter paths.
         $severity = ['critical' => 3, 'warning' => 2, 'online' => 0, 'unknown' => 1];
         $alarm = collect($nodes)->mapWithKeys(fn($n) => [$n['id'] => ($n['status'] === 'offline' ? 'critical' : ($n['status'] === 'unknown' ? 'unknown' : 'online'))])->all();
@@ -925,7 +1504,7 @@ class NetworkTopology extends Component
             $portStats[$splitter->id] = ['in_capacity'=>$inCapacity,'out_capacity'=>$outCapacity,'in_used'=>count($usedIn),'out_used'=>count($usedOut),'in_free'=>max(0,$inCapacity-count($usedIn)),'out_free'=>max(0,$outCapacity-count($usedOut)),'in_ports'=>$usedIn,'out_ports'=>$usedOut];
         }
         $statusSummary = collect($nodes)->countBy('status')->all();
-        return view('livewire.network-topology', compact('nodes', 'links', 'graphEdges', 'nodeOptions', 'customNodes', 'statusSummary', 'mappingHealth', 'portStats', 'sourcePortOptions', 'targetPortOptions', 'branchHealth', 'maps'))
+        return view('livewire.network-topology', compact('nodes', 'links', 'graphEdges', 'nodeOptions', 'customNodes', 'statusSummary', 'mappingHealth', 'fiberSummary', 'portStats', 'sourcePortOptions', 'targetPortOptions', 'branchHealth', 'maps'))
             ->layout('layouts.app');
     }
 }
