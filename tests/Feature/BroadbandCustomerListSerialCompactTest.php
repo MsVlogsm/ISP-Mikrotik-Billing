@@ -24,7 +24,7 @@ class BroadbandCustomerListSerialCompactTest extends TestCase
 
         $this->assertStringContainsString("\$slDirection = \$request->input('sl_direction') === 'asc' ? 'asc' : 'desc';", $controller);
         $this->assertStringContainsString("\$query->orderBy('id', \$slDirection)->paginate(\$rows)->withQueryString();", $controller);
-        $this->assertStringContainsString("'slDirection' => $slDirection", $controller);
+        $this->assertStringContainsString("'slDirection' => \$slDirection", $controller);
         $this->assertStringContainsString("request()->fullUrlWithQuery(['sl_direction' => $nextSlDirection, 'page' => null])", $view);
         $this->assertSame(2, substr_count($view, 'aria-sort="{{ $slDirection ==='));
         $this->assertStringContainsString('Sort serial high to low', $view);
