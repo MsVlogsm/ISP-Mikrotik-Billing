@@ -194,6 +194,11 @@ html[data-bs-theme="dark"] body.fi-body .content .text-600 {
         padding-left: .55rem;
     }
 }
+@media (max-width: 1199.98px) {
+    body.fi-body .navbar-vertical > .d-flex.align-items-center {
+        display: none !important;
+    }
+}
 @media (max-width: 575.98px) {
     body.fi-body .content {
         padding-right: .55rem;
