@@ -148,9 +148,71 @@ class NetworkTopologyTest extends TestCase
 
     public function test_topology_and_optical_audit_routes_render_for_network_admin(): void
     {
-        $this->get(route('network-topology.designer'))->assertOk()->assertSee('Topology Designer');
-        $this->get(route('network-topology.live'))->assertOk()->assertSee('Live Topology');
+        $this->get(route('network-topology.designer'))->assertOk()->assertSee('Diagrams')->assertSee('Load Sample');
+        $this->get(route('network-topology.live'))->assertOk()->assertSee('Network Topology v2')->assertSee('Auto Organize')->assertSee('Save Layout')->assertSee('Health & RCA');
         $this->get(route('optical-audit'))->assertOk()->assertSee('Virtual OTDR / Optical Audit');
+    }
+
+
+    public function test_diagram_can_be_renamed_without_losing_its_nodes(): void
+    {
+        $map = NetworkTopologyMap::where('is_default', true)->firstOrFail();
+        $node = NetworkTopologyNode::create([
+            'map_id' => $map->id, 'type' => 'pop', 'name' => 'Keep this node',
+            'verification_status' => 'pending', 'is_published' => false,
+        ]);
+
+        Livewire::test(NetworkTopology::class, ['mode' => 'designer'])
+            ->set('renameMapName', 'Core Network Diagram')
+            ->call('renameMap')
+            ->assertSee('Diagram renamed.');
+
+        $this->assertDatabaseHas('network_topology_maps', ['id' => $map->id, 'name' => 'Core Network Diagram']);
+        $this->assertDatabaseHas('network_topology_nodes', ['id' => $node->id, 'map_id' => $map->id, 'name' => 'Keep this node']);
+    }
+
+    public function test_sample_diagram_is_loaded_only_into_an_empty_map_and_remains_unpublished(): void
+    {
+        $map = NetworkTopologyMap::where('is_default', true)->firstOrFail();
+
+        Livewire::test(NetworkTopology::class, ['mode' => 'designer'])
+            ->call('loadSample')
+            ->assertSee('Sample diagram loaded as draft.');
+
+        $this->assertSame(7, NetworkTopologyNode::where('map_id', $map->id)->count());
+        $this->assertSame(6, NetworkTopologyLink::where('map_id', $map->id)->count());
+        $this->assertSame(0, NetworkTopologyNode::where('map_id', $map->id)->where('is_published', true)->count());
+        $this->assertSame(0, NetworkTopologyLink::where('map_id', $map->id)->where('is_published', true)->count());
+
+        Livewire::test(NetworkTopology::class, ['mode' => 'designer'])
+            ->call('loadSample')
+            ->assertSee('Load Sample is available only for an empty diagram.');
+
+        $this->assertSame(7, NetworkTopologyNode::where('map_id', $map->id)->count());
+
+        Livewire::test(NetworkTopology::class, ['mode' => 'live'])
+            ->assertViewHas('nodes', function ($nodes) {
+                return !collect($nodes)->contains(fn ($node) => ($node['label'] ?? '') === 'Internet');
+            });
+    }
+
+    public function test_live_topology_saves_only_valid_and_bounded_layout_positions(): void
+    {
+        $map = NetworkTopologyMap::where('is_default', true)->firstOrFail();
+
+        Livewire::test(NetworkTopology::class, ['mode' => 'live'])
+            ->call('saveLayout', [
+                'router:1' => ['x' => 120.25, 'y' => -80.5],
+                '../../invalid' => ['x' => 10, 'y' => 20],
+                'device:99' => ['x' => 1000000, 'y' => 0],
+                'onu:4' => ['x' => 'NaN', 'y' => 10],
+            ])
+            ->assertSee('Diagram layout saved.');
+
+        $this->assertSame(
+            ['router:1' => ['x' => 120.25, 'y' => -80.5]],
+            $map->fresh()->layout_positions
+        );
     }
 
     public function test_network_map_uses_saved_admin_default_map_settings(): void
@@ -344,3 +406,4 @@ class NetworkTopologyTest extends TestCase
 
 
 }
+

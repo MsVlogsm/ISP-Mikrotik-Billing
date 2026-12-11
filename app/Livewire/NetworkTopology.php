@@ -19,6 +19,7 @@ class NetworkTopology extends Component
     use WithFileUploads;
     public string $mode = 'designer';
     public int $mapId = 0;
+    public string $renameMapName = '';
     public string $newMapName = '';
     public string $newMapDescription = '';
     public $topologyImportFile;
@@ -62,11 +63,13 @@ class NetworkTopology extends Component
         $default = NetworkTopologyMap::where('is_default', true)->first() ?: NetworkTopologyMap::orderBy('id')->first();
         abort_unless($default, 500);
         $this->mapId = (int) $default->id;
+        $this->renameMapName = $default->name;
     }
 
     public function updatedMapId(): void
     {
         $this->reset(['source_key', 'target_key', 'source_port', 'target_port']);
+        $this->renameMapName = NetworkTopologyMap::find($this->mapId)?->name ?? '';
         $this->message = 'Topology map switched.';
     }
 
@@ -76,8 +79,133 @@ class NetworkTopology extends Component
         $data = $this->validate(['newMapName' => ['required','string','max:120','unique:network_topology_maps,name'], 'newMapDescription' => ['nullable','string','max:1000']]);
         $map = NetworkTopologyMap::create(['name'=>trim($data['newMapName']), 'slug'=>\Illuminate\Support\Str::slug($data['newMapName']).'-'.uniqid(), 'description'=>$data['newMapDescription'] ?: null, 'is_default'=>false, 'created_by'=>auth()->id()]);
         $this->mapId = (int) $map->id;
+        $this->renameMapName = $map->name;
         $this->reset(['newMapName','newMapDescription','source_key','target_key','source_port','target_port']);
         $this->message = 'New topology map created and selected.';
+    }
+
+
+    public function renameMap(): void
+    {
+        if ($this->mode !== 'designer') abort(403);
+
+        $data = $this->validate([
+            'renameMapName' => ['required', 'string', 'max:120', Rule::unique('network_topology_maps', 'name')->ignore($this->mapId)],
+        ]);
+
+        $map = NetworkTopologyMap::findOrFail($this->mapId);
+        $name = trim($data['renameMapName']);
+        $slug = \Illuminate\Support\Str::slug($name) ?: 'diagram';
+
+        $map->update([
+            'name' => $name,
+            'slug' => $slug.'-'.$map->id,
+        ]);
+
+        $this->renameMapName = $map->name;
+        $this->message = 'Diagram renamed.';
+    }
+
+    public function loadSample(): void
+    {
+        if ($this->mode !== 'designer') abort(403);
+
+        $map = NetworkTopologyMap::findOrFail($this->mapId);
+        if ($map->nodes()->exists() || $map->links()->exists()) {
+            $this->message = 'Load Sample is available only for an empty diagram. Create a new diagram first.';
+            return;
+        }
+
+        DB::transaction(function () use ($map): void {
+            $samples = [
+                ['type' => 'server', 'name' => 'Internet', 'location' => 'Sample diagram'],
+                ['type' => 'server', 'name' => 'Global WAN', 'location' => 'Sample diagram'],
+                ['type' => 'server', 'name' => 'MikroTik Router', 'location' => 'Sample diagram'],
+                ['type' => 'server', 'name' => 'OLT Device', 'location' => 'Sample diagram'],
+                ['type' => 'olt_pon', 'name' => 'PON1', 'location' => 'Sample diagram', 'port_reference' => 'PON1'],
+                ['type' => 'olt_pon', 'name' => 'PON2', 'location' => 'Sample diagram', 'port_reference' => 'PON2'],
+                ['type' => 'olt_pon', 'name' => 'PON3', 'location' => 'Sample diagram', 'port_reference' => 'PON3'],
+            ];
+
+            $keys = [];
+            foreach ($samples as $index => $sample) {
+                $node = NetworkTopologyNode::create([
+                    'map_id' => $map->id,
+                    'type' => $sample['type'],
+                    'name' => $sample['name'],
+                    'location' => $sample['location'],
+                    'port_reference' => $sample['port_reference'] ?? null,
+                    'notes' => 'Sample diagram template. Replace with verified inventory details before publishing.',
+                    'is_published' => false,
+                    'verification_status' => 'pending',
+                    'created_by' => auth()->id(),
+                ]);
+                $keys[$index] = 'topology:'.$node->id;
+            }
+
+            $connections = [
+                [0, 1, 'Internet → Global WAN'],
+                [1, 2, 'Global WAN → MikroTik Router'],
+                [2, 3, 'MikroTik Router → OLT Device'],
+                [3, 4, 'OLT → PON1'],
+                [3, 5, 'OLT → PON2'],
+                [3, 6, 'OLT → PON3'],
+            ];
+
+            foreach ($connections as [$source, $target, $label]) {
+                NetworkTopologyLink::create([
+                    'map_id' => $map->id,
+                    'source_key' => $keys[$source],
+                    'target_key' => $keys[$target],
+                    'connection_type' => 'uplink',
+                    'label' => $label,
+                    'status' => 'unknown',
+                    'is_published' => false,
+                    'verification_status' => 'pending',
+                    'created_by' => auth()->id(),
+                ]);
+            }
+        });
+
+        $this->message = 'Sample diagram loaded as draft. Verify actual assets before publishing.';
+    }
+
+    private function normalizeLayoutPositions(array $positions): array
+    {
+        $normalized = [];
+        foreach (array_slice($positions, 0, 2000, true) as $key => $point) {
+            if (!is_string($key) || strlen($key) > 160
+                || !preg_match('/^(router|device|topology|pon|onu|customer|fiber-[a-z-]+):[A-Za-z0-9_.:-]+$/D', $key)
+                || !is_array($point) || !isset($point['x'], $point['y'])
+                || !is_numeric($point['x']) || !is_numeric($point['y'])) {
+                continue;
+            }
+
+            $x = (float) $point['x'];
+            $y = (float) $point['y'];
+            if (!is_finite($x) || !is_finite($y) || abs($x) > 100000 || abs($y) > 100000) {
+                continue;
+            }
+
+            $normalized[$key] = ['x' => round($x, 2), 'y' => round($y, 2)];
+        }
+
+        return $normalized;
+    }
+
+    public function saveLayout(array $positions): void
+    {
+        if ($this->mode !== 'live') abort(403);
+        if (! hasAccess(['Super Admin'], ['mikrotik-setup', 'network-inventory'])) abort(403);
+
+        $normalized = $this->normalizeLayoutPositions($positions);
+        if (!$normalized) {
+            $this->message = 'No valid node positions were received. Move or organize the graph first.';
+            return;
+        }
+
+        NetworkTopologyMap::findOrFail($this->mapId)->update(['layout_positions' => $normalized]);
+        $this->message = 'Diagram layout saved.';
     }
 
     public function deleteMap(): void
@@ -109,6 +237,7 @@ class NetworkTopology extends Component
                 'name' => $name,
                 'slug' => \Illuminate\Support\Str::slug($name) . '-' . uniqid(),
                 'description' => $description !== '' ? $description : $source->description,
+                'layout_positions' => $source->layout_positions,
                 'is_default' => false,
                 'created_by' => auth()->id(),
             ]);
@@ -184,7 +313,7 @@ class NetworkTopology extends Component
         $links = NetworkTopologyLink::where('map_id', $this->mapId)->get();
         $payload = [
             'format' => 'xlink-topology-backup', 'version' => 1, 'exported_at' => now()->toIso8601String(),
-            'map' => ['name'=>$map->name, 'slug'=>$map->slug, 'description'=>$map->description, 'is_default'=>$map->is_default],
+            'map' => ['name'=>$map->name, 'slug'=>$map->slug, 'description'=>$map->description, 'is_default'=>$map->is_default, 'layout_positions'=>$map->layout_positions],
             'nodes' => $nodes->map(fn($n)=>['backup_key'=>'custom:'.$n->id,'type'=>$n->type,'subtype'=>$n->subtype,'name'=>$n->name,'location'=>$n->location,'port_reference'=>$n->port_reference,'splitter_ratio'=>$n->splitter_ratio,'input_ports'=>$n->input_ports,'output_ports'=>$n->output_ports,'port_capacity'=>$n->port_capacity,'fiber_core_count'=>$n->fiber_core_count,'fiber_color_standard'=>$n->fiber_color_standard,'latitude'=>$n->latitude,'longitude'=>$n->longitude,'notes'=>$n->notes,'is_published'=>$n->is_published,'verification_status'=>$n->verification_status])->values()->all(),
             'links' => $links->map(fn($l)=>['source_key'=>$l->source_key,'target_key'=>$l->target_key,'connection_type'=>$l->connection_type,'label'=>$l->label,'capacity_mbps'=>$l->capacity_mbps,'traffic_mbps'=>$l->traffic_mbps,'latency_ms'=>$l->latency_ms,'packet_loss'=>$l->packet_loss,'fiber_core'=>$l->fiber_core,'source_core'=>$l->source_core,'source_core_color'=>$l->source_core_color,'source_core_hex'=>$l->source_core_hex,'target_core'=>$l->target_core,'target_core_color'=>$l->target_core_color,'target_core_hex'=>$l->target_core_hex,'fiber_type'=>$l->fiber_type,'fiber_color_standard'=>$l->fiber_color_standard,'fiber_core_color'=>$l->fiber_core_color,'fiber_core_color_hex'=>$l->fiber_core_color_hex,'fiber_tube_number'=>$l->fiber_tube_number,'fiber_tube_color'=>$l->fiber_tube_color,'source_port'=>$l->source_port,'target_port'=>$l->target_port,'status'=>$l->status,'is_published'=>$l->is_published,'verification_status'=>$l->verification_status])->values()->all(),
         ];
@@ -217,6 +346,7 @@ class NetworkTopology extends Component
                 NetworkTopologyLink::create(['map_id'=>$map->id,'source_key'=>$source,'target_key'=>$target,'connection_type'=>$l['connection_type'],'label'=>$l['label']??null,'capacity_mbps'=>$l['capacity_mbps']??null,'traffic_mbps'=>$l['traffic_mbps']??null,'latency_ms'=>$l['latency_ms']??null,'packet_loss'=>$l['packet_loss']??null,'fiber_core'=>$l['fiber_core']??null,'source_core'=>$l['source_core']??null,'source_core_color'=>$l['source_core_color']??null,'source_core_hex'=>$l['source_core_hex']??null,'target_core'=>$l['target_core']??null,'target_core_color'=>$l['target_core_color']??null,'target_core_hex'=>$l['target_core_hex']??null,'fiber_type'=>$l['fiber_type']??null,'fiber_color_standard'=>$l['fiber_color_standard']??null,'fiber_core_color'=>$l['fiber_core_color']??null,'fiber_core_color_hex'=>$l['fiber_core_color_hex']??null,'fiber_tube_number'=>$l['fiber_tube_number']??null,'fiber_tube_color'=>$l['fiber_tube_color']??null,'source_port'=>$l['source_port']??null,'target_port'=>$l['target_port']??null,'status'=>$l['status']??'unknown','is_published'=>(bool)($l['is_published']??false),'verification_status'=>'pending','verified_at'=>null,'verified_by'=>null,'created_by'=>auth()->id()]);
             }
         });
+        $map->update(['layout_positions' => $this->normalizeLayoutPositions(is_array($payload['map']['layout_positions'] ?? null) ? $payload['map']['layout_positions'] : []) ?: null]);
         $this->reset('topologyImportFile');
         $this->message = 'Topology backup imported into the selected map.';
     }
@@ -1481,6 +1611,8 @@ class NetworkTopology extends Component
         }
 
         $maps = NetworkTopologyMap::orderByDesc('is_default')->orderBy('name')->get();
+        $currentMap = NetworkTopologyMap::findOrFail($this->mapId);
+        $layoutPositions = $currentMap->layout_positions ?? [];
         $nodeOptions = $this->nodeOptions();
         $customNodes = NetworkTopologyNode::query()->where('map_id', $this->mapId)->when($this->mode === 'live', fn ($q) => $q->where('is_published', true))->latest()->get();
         $sourcePortOptions = []; $targetPortOptions = [];
@@ -1504,7 +1636,8 @@ class NetworkTopology extends Component
             $portStats[$splitter->id] = ['in_capacity'=>$inCapacity,'out_capacity'=>$outCapacity,'in_used'=>count($usedIn),'out_used'=>count($usedOut),'in_free'=>max(0,$inCapacity-count($usedIn)),'out_free'=>max(0,$outCapacity-count($usedOut)),'in_ports'=>$usedIn,'out_ports'=>$usedOut];
         }
         $statusSummary = collect($nodes)->countBy('status')->all();
-        return view('livewire.network-topology', compact('nodes', 'links', 'graphEdges', 'nodeOptions', 'customNodes', 'statusSummary', 'mappingHealth', 'fiberSummary', 'portStats', 'sourcePortOptions', 'targetPortOptions', 'branchHealth', 'maps'))
+        return view('livewire.network-topology', compact('nodes', 'links', 'graphEdges', 'nodeOptions', 'customNodes', 'statusSummary', 'mappingHealth', 'fiberSummary', 'portStats', 'sourcePortOptions', 'targetPortOptions', 'branchHealth', 'maps', 'currentMap', 'layoutPositions'))
             ->layout('layouts.app');
     }
 }
+
