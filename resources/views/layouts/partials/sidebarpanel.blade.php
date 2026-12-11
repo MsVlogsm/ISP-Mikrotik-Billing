@@ -241,7 +241,7 @@
                             ['label' => 'Staffs', 'url' => route('staff-team')],
                             ['label' => 'Staff Payments', 'url' => route('attendance-payroll')],
                             ['label' => 'Roles', 'url' => route('admin-roles')],
-                            ['label' => 'Role Permissions', 'url' => route('admin-roles')],
+                            ['label' => 'Role Permissions', 'url' => route('admin-role-permissions')],
                         ]],
                         ['label' => 'Inventory', 'icon' => 'bi-box-seam', 'id' => 'aixInventoryMenu', 'children' => [
                             ['label' => 'Stock Management', 'url' => route('xlink.stock-inventory')],
@@ -275,7 +275,7 @@
                             ['label' => 'Manage Hotspot', 'url' => route('mikrotik-hotspot-manager')],
                             ['label' => 'Hotspot Captive Portal', 'url' => route('hotspot-page-setup')],
                             ['label' => 'Address List', 'url' => route('mikrotik-firewall-setup')],
-                            ['label' => 'Setup DHCP Server', 'url' => route('mikrotik-ip-setup')],
+                            ['label' => 'Setup DHCP Server', 'url' => route('mikrotik-ip-setup', ['tab' => 'dhcp'])],
                             ['label' => 'Upstream Manager', 'url' => route('mikrotik-sync')],
                             ['label' => 'Gaming QoS Optimizer', 'url' => route('mikrotik-queue-setup')],
                         ]],
@@ -305,7 +305,7 @@
                             ['label' => 'App Activation', 'url' => route('site-settings')],
                             ['label' => 'Payment Gateways', 'url' => route('mobile-banking.gateways')],
                             ['label' => 'AI Assistant', 'url' => route('ai-engineer')],
-                            ['label' => 'AI Voice Logs', 'url' => route('ai-engineer')],
+                            ['label' => 'AI Voice Logs', 'url' => route('xlink.support-call-centre', ['tab' => 'history'])],
                             ['label' => 'MFS SMS Log', 'url' => route('mobile-banking.logs')],
                         ]],
                         ['label' => 'Home Page Settings', 'icon' => 'bi-window', 'id' => 'aixHomePageSettingsMenu', 'children' => [
