@@ -1034,6 +1034,23 @@
                 ]
             });
 
+            function prepareCustomerActionDropdowns() {
+                if (!window.bootstrap?.Dropdown) return;
+
+                table.table().container().querySelectorAll('.customer-row-actions .dropdown-toggle').forEach((toggle) => {
+                    window.bootstrap.Dropdown.getOrCreateInstance(toggle, {
+                        boundary: 'viewport',
+                        popperConfig: (defaultPopperConfig) => ({
+                            ...defaultPopperConfig,
+                            strategy: 'fixed',
+                        }),
+                    });
+                });
+            }
+
+            table.on('draw', prepareCustomerActionDropdowns);
+            prepareCustomerActionDropdowns();
+
             function updateCustomerCount() {
                 var count = table.page.info().recordsTotal;
                 $('.btn-check + label span').text(''); // Clear all counts
