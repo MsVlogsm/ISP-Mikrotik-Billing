@@ -2287,5 +2287,13 @@
     "Countdown from login": "লগইন থেকে countdown",
     "Time starts after login, offline time is also deducted": "লগইন করলেই time শুরু, off থাকলেও কমবে",
     "PIN:": "পিন:",
-    "User & Pass": "ইউজার ও পাসওয়ার্ড"
+    "User & Pass": "ইউজার ও পাসওয়ার্ড",
+    "NETWORK DASHBOARD": "নেটওয়ার্ক ড্যাশবোর্ড",
+    "Real-time ISP Infrastructure": "রিয়েল-টাইম ISP অবকাঠামো",
+    "Monitor routes, subscribers, and performance from a single secure interface.": "একটি নিরাপদ ইন্টারফেস থেকে রাউট, গ্রাহক ও নেটওয়ার্কের কার্যক্ষমতা পর্যবেক্ষণ করুন।",
+    "Client Registration": "গ্রাহক নিবন্ধন",
+    "ADMIN ACCESS": "অ্যাডমিন প্রবেশ",
+    "Sign in to :name": ":name-এ লগইন করুন",
+    "Log in to manage your network and subscribers.": "আপনার নেটওয়ার্ক ও গ্রাহক ব্যবস্থাপনার জন্য লগইন করুন।",
+    "Forgot Password?": "পাসওয়ার্ড ভুলে গেছেন?"
 }
