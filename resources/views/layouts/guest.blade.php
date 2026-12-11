@@ -29,6 +29,11 @@
         @livewireStyles
     </head>
     <body>
+        @if (!request()->routeIs('login'))
+            <div class="xlink-language-switcher-guest">
+                @include('layouts.partials.language-switcher')
+            </div>
+        @endif
         <div class="font-sans text-gray-900 dark:text-gray-100 antialiased">
             {{ $slot }}
         </div>

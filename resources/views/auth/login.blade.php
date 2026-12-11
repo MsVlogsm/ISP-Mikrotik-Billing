@@ -219,7 +219,7 @@
         accent-color: #21415b;
     }
     .xlink-login-forgot {
-        color: #0878ef;
+        color: #0868c9;
         font-size: 14px;
         text-decoration: none;
         white-space: nowrap;
@@ -295,8 +295,8 @@
         --xlink-login-surface: #FFFFFF;
         --xlink-login-raised: #F5F5F9;
         --xlink-login-border: #DBDADE;
-        --xlink-login-text: #444050;
-        --xlink-login-muted: #6F6B7D;
+        --xlink-login-text: #343145;
+        --xlink-login-muted: #595568;
         --xlink-login-primary: #7367F0;
         --xlink-login-primary-hover: #6559E8;
         --xlink-login-brand: #0B1522;
@@ -307,7 +307,7 @@
         --xlink-login-raised: #202327;
         --xlink-login-border: #2F3336;
         --xlink-login-text: #E7E9EA;
-        --xlink-login-muted: #A8B0B8;
+        --xlink-login-muted: #C3CAD3;
         --xlink-login-primary: #7367F0;
         --xlink-login-primary-hover: #6559E8;
         --xlink-login-brand: #16181C;
@@ -596,7 +596,7 @@
     }
     body.xlink-login-page .xlink-login-copyright {
         margin: 30px 0 0;
-        color: #94a3b8;
+        color: var(--xlink-login-muted, #595568);
         font-size: 12px;
         text-align: center;
     }
@@ -678,7 +678,7 @@
     html[data-bs-theme="dark"] body.xlink-login-page .xlink-login-heading p,
     html[data-bs-theme="dark"] body.xlink-login-page .xlink-login-copyright,
     html[data-bs-theme="dark"] body.xlink-login-page .xlink-login-options {
-        color: #a8b0b8;
+        color: #c3cad3;
     }
     html[data-bs-theme="dark"] body.xlink-login-page .xlink-login-admin-badge {
         border-color: #2f3336;
@@ -762,9 +762,9 @@
                 </div>
             </div>
             <div class="xlink-login-network-copy">
-                <span class="xlink-login-network-badge">NETWORK DASHBOARD</span>
-                <h1 class="xlink-login-company">Real-time ISP Infrastructure</h1>
-                <p>Monitor routes, subscribers, and performance from a single secure interface.</p>
+                <span class="xlink-login-network-badge">{{ __('NETWORK DASHBOARD') }}</span>
+                <h1 class="xlink-login-company">{{ __('Real-time ISP Infrastructure') }}</h1>
+                <p>{{ __('Monitor routes, subscribers, and performance from a single secure interface.') }}</p>
             </div>
         </div>
         <div class="xlink-login-version">v8.2.4</div>
@@ -772,21 +772,22 @@
 
     <section class="xlink-login-main" aria-label="Sign in">
         <div class="xlink-login-toolbar">
+            @include('layouts.partials.language-switcher')
             @if(Route::has('register'))
-                <a class="xlink-client-registration" href="{{ route('register') }}">Client Registration</a>
+                <a class="xlink-client-registration" href="{{ route('register') }}">{{ __('Client Registration') }}</a>
             @endif
             <div class="xlink-login-theme-switch" role="group" aria-label="Color theme">
-                <button type="button" data-xlink-theme="light" aria-pressed="false">Light</button>
-                <button type="button" data-xlink-theme="dark" aria-pressed="false">Dark</button>
-                <button type="button" data-xlink-theme="auto" aria-pressed="false">System</button>
+                <button type="button" data-xlink-theme="light" aria-pressed="false">{{ __('Light') }}</button>
+                <button type="button" data-xlink-theme="dark" aria-pressed="false">{{ __('Dark') }}</button>
+                <button type="button" data-xlink-theme="auto" aria-pressed="false">{{ __('System') }}</button>
             </div>
         </div>
 
         <div class="xlink-login-content">
             <div class="xlink-login-heading">
-                <span class="xlink-login-admin-badge">ADMIN ACCESS</span>
-                <h2 class="xlink-login-title">Sign in to {{ siteUrlSettings('site_name') ?? 'X-Link Limited' }}</h2>
-                <p>Log in to manage your network and subscribers.</p>
+                <span class="xlink-login-admin-badge">{{ __('ADMIN ACCESS') }}</span>
+                <h2 class="xlink-login-title">{{ __('Sign in to :name', ['name' => siteUrlSettings('site_name') ?? 'X-Link Limited']) }}</h2>
+                <p>{{ __('Log in to manage your network and subscribers.') }}</p>
             </div>
 
             @if(session('status'))
@@ -809,29 +810,29 @@
                     <span class="xlink-login-field-icon" aria-hidden="true">
                         <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM2 14s-1 0-1-1 1-4 7-4 7 3 7 4-1 1-1 1H2Z"/></svg>
                     </span>
-                    <input id="email" type="text" name="email" value="{{ old('email') }}" required autocomplete="username" placeholder="Username" autofocus>
+                    <input id="email" type="text" name="email" value="{{ old('email') }}" required autocomplete="username" placeholder="{{ __('Username') }}" autofocus>
                 </label>
 
                 <label class="xlink-login-field" for="password">
                     <span class="xlink-login-field-icon" aria-hidden="true">
                         <svg viewBox="0 0 16 16" fill="currentColor"><path d="M3.5 11.5a3.5 3.5 0 1 1 2.8-1.4L5 11.4V13H3.5v1.5H1V12l3.1-3.1a3.5 3.5 0 0 1-.6 2.6ZM10.5 1a4.5 4.5 0 0 0-3.9 6.8l2.1-2.1a2 2 0 1 1 1.4 1.4L8 9.2A4.5 4.5 0 1 0 10.5 1Z"/></svg>
                     </span>
-                    <input id="password" type="password" name="password" required autocomplete="current-password" placeholder="Password">
+                    <input id="password" type="password" name="password" required autocomplete="current-password" placeholder="{{ __('Password') }}">
                 </label>
 
                 <div class="xlink-login-options">
                     <label class="xlink-login-remember" for="remember">
                         <input id="remember" type="checkbox" name="remember" value="1" @checked(old('remember'))>
-                        <span>Remember Me</span>
+                        <span>{{ __('Remember me') }}</span>
                     </label>
                     @if(Route::has('password.request'))
-                        <a class="xlink-login-forgot" href="{{ route('password.request') }}">Forgot Password?</a>
+                        <a class="xlink-login-forgot" href="{{ route('password.request') }}">{{ __('Forgot Password?') }}</a>
                     @endif
                 </div>
 
-                <button class="xlink-login-submit" type="submit">Login</button>
+                <button class="xlink-login-submit" type="submit">{{ __('Login') }}</button>
             </form>
-            <p class="xlink-login-copyright">© {{ date('Y') }} {{ siteUrlSettings('site_name') ?? 'X-Link Limited' }}. All rights reserved.</p>
+            <p class="xlink-login-copyright">© {{ date('Y') }} {{ siteUrlSettings('site_name') ?? 'X-Link Limited' }}. {{ __('All rights reserved.') }}</p>
         </div>
     </section>
     <section class="xlink-login-network-panel" aria-label="Network dashboard">
@@ -846,9 +847,9 @@
             </svg>
         </div>
         <div class="xlink-login-network-content">
-            <span class="xlink-login-network-badge">NETWORK DASHBOARD</span>
-            <h2>Real-time ISP Infrastructure</h2>
-            <p>Monitor routes, subscribers, and performance from a single secure interface.</p>
+            <span class="xlink-login-network-badge">{{ __('NETWORK DASHBOARD') }}</span>
+            <h2>{{ __('Real-time ISP Infrastructure') }}</h2>
+            <p>{{ __('Monitor routes, subscribers, and performance from a single secure interface.') }}</p>
         </div>
     </section>
 </main>

@@ -94,6 +94,7 @@ class DashboardLiveMetricsTest extends TestCase
         $response = $this->get(route('dashboard'));
 
         $response->assertOk()
+            ->assertSee('livewire:navigated', false)
             ->assertSee('data-card-key="attendance"', false)
             ->assertSee('1 / 1')
             ->assertSee('data-card-key="open_sales_leads"', false)

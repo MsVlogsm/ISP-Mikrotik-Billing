@@ -63,6 +63,9 @@
 
 
     <li class="nav-item ps-2 pe-0">
+        @include('layouts.partials.language-switcher')
+    </li>
+    <li class="nav-item ps-2 pe-0">
         <div x-data="themeToggle()" x-init="init()"  class="dropdown theme-control-dropdown">
             <a class="nav-link d-flex align-items-center dropdown-toggle fs-9 pe-1 py-0"
                 href="#" role="button" id="themeSwitchDropdown"

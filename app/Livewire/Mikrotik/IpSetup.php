@@ -77,6 +77,10 @@ class IpSetup extends Component
         if (! hasAccess(['Super Admin'], ['mikrotik-setup'])) {
             abort(403);
         }
+        $requestedTab = request()->query('tab');
+        if (in_array($requestedTab, ['addresses', 'pools', 'dhcp'], true)) {
+            $this->activeTab = $requestedTab;
+        }
         $first = RouterList::where('action', 'connected')->first();
         if ($first) {
             $this->selectedRouter = $first->router_name;

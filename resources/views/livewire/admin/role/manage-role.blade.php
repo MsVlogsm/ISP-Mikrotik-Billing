@@ -1,12 +1,22 @@
 <div>
     <x-slot name="header">
-        {{ __('Manage Roles') }}
+        {{ $activeSection === 'permissions' ? __('Role Permissions') : __('Manage Roles') }}
     </x-slot>
 
+    <ul class="nav nav-pills gap-2 mb-3">
+        <li class="nav-item">
+            <a wire:navigate.hover class="nav-link {{ $activeSection === 'roles' ? 'active' : '' }}" href="{{ route('admin-roles') }}">{{ __('Roles') }}</a>
+        </li>
+        <li class="nav-item">
+            <a wire:navigate.hover class="nav-link {{ $activeSection === 'permissions' ? 'active' : '' }}" href="{{ route('admin-role-permissions') }}">{{ __('Role Permissions') }}</a>
+        </li>
+    </ul>
+
+    @if ($activeSection === 'permissions')
     <div class="card border-0 shadow-sm rounded-4 mb-4">
         <div class="card-header bg-white border-0 py-3">
             <h5 class="mb-1 fw-bold text-dark"><i class="bi bi-shield-check text-success me-2"></i>{{ __('Role Permission Matrix') }}</h5>
-            <p class="text-muted small mb-0">{{ __('Default role boundaries. Super Admin can customize Admin and Manager permissions below; Super Admin privilege itself is protected.') }}</p>
+            <p class="text-muted small mb-0">{{ __('Default role boundaries. Super Admin can customize Admin and Manager permissions from the Roles section; Super Admin privilege itself is protected.') }}</p>
         </div>
         <div class="table-responsive">
             <table class="table align-middle mb-0">
@@ -56,7 +66,9 @@
             </table>
         </div>
     </div>
+    @endif
 
+    @if ($activeSection === 'roles')
     <div class="card border-0 shadow-sm rounded-4">
         <div
             class="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -198,4 +210,5 @@
     </div>
 
     @include('livewire.admin.role.role-form')
+    @endif
 </div>

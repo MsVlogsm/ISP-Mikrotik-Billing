@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -169,6 +169,7 @@
     </style>
 </head>
 <body>
+    @include('layouts.partials.language-switcher-standalone')
     <div class="container">
         <div class="icon-container">
             <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
