@@ -433,17 +433,64 @@
             const rgb = rgbFromHex(hex);
             if (!rgb) return hex;
             if (colorFormat === 'RGBA') return 'rgba(' + rgb.join(', ') + ', 1)';
-            if (colorFormat === 'HSLA') return 'hsla(' + rgbToHsl(rgb).join(', ') + ', 1)';
-            if (colorFormat === 'HSVA') return 'hsva(' + rgbToHsv(rgb).join(', ') + ', 1)';
+            if (colorFormat === 'HSLA') {
+                const hsl = rgbToHsl(rgb);
+                return 'hsla(' + hsl[0] + ', ' + hsl[1] + '%, ' + hsl[2] + '%, 1)';
+            }
+            if (colorFormat === 'HSVA') {
+                const hsv = rgbToHsv(rgb);
+                return 'hsva(' + hsv[0] + ', ' + hsv[1] + '%, ' + hsv[2] + '%, 1)';
+            }
             if (colorFormat === 'CMYK') return 'cmyk(' + rgbToCmyk(rgb).join(', ') + ')';
             return hex.toUpperCase();
         };
+        const hslToRgb = (h, s, l) => {
+            h = ((h % 360) + 360) % 360 / 360;
+            s /= 100; l /= 100;
+            const hue = (p, q, t) => {
+                if (t < 0) t += 1;
+                if (t > 1) t -= 1;
+                if (t < 1 / 6) return p + (q - p) * 6 * t;
+                if (t < 1 / 2) return q;
+                if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+                return p;
+            };
+            if (s === 0) return [l * 255, l * 255, l * 255];
+            const q = l < .5 ? l * (1 + s) : l + s - l * s;
+            const p = 2 * l - q;
+            return [hue(p, q, h + 1 / 3) * 255, hue(p, q, h) * 255, hue(p, q, h - 1 / 3) * 255];
+        };
+        const hsvToRgb = (h, s, v) => {
+            h = ((h % 360) + 360) % 360;
+            s /= 100; v /= 100;
+            const c = v * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = v - c;
+            let rgb = [0, 0, 0];
+            if (h < 60) rgb = [c, x, 0];
+            else if (h < 120) rgb = [x, c, 0];
+            else if (h < 180) rgb = [0, c, x];
+            else if (h < 240) rgb = [0, x, c];
+            else if (h < 300) rgb = [x, 0, c];
+            else rgb = [c, 0, x];
+            return rgb.map(value => (value + m) * 255);
+        };
         const colorToHex = (value) => {
-            const direct = rgbFromHex(value);
+            const input = String(value).trim();
+            const direct = rgbFromHex(input);
             if (direct) return hexFromRgb(direct);
-            if (!window.CSS || !CSS.supports('color', value)) return null;
+            const rgbMatch = input.match(/^rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)/i);
+            if (rgbMatch) return hexFromRgb(rgbMatch.slice(1, 4).map(Number));
+            const hslMatch = input.match(/^hsla?\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)%\s*,\s*(\d+(?:\.\d+)?)%/i);
+            if (hslMatch) return hexFromRgb(hslToRgb(...hslMatch.slice(1, 4).map(Number)));
+            const hsvMatch = input.match(/^hsva?\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)%\s*,\s*(\d+(?:\.\d+)?)%/i);
+            if (hsvMatch) return hexFromRgb(hsvToRgb(...hsvMatch.slice(1, 4).map(Number)));
+            const cmykMatch = input.match(/^cmyk\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)/i);
+            if (cmykMatch) {
+                const [cyan, magenta, yellow, black] = cmykMatch.slice(1, 5).map(number => Number(number) / 100);
+                return hexFromRgb([(1 - cyan) * (1 - black) * 255, (1 - magenta) * (1 - black) * 255, (1 - yellow) * (1 - black) * 255]);
+            }
+            if (!window.CSS || !CSS.supports('color', input)) return null;
             const probe = document.createElement('span');
-            probe.style.color = value;
+            probe.style.color = input;
             body.appendChild(probe);
             const rgb = getComputedStyle(probe).color.match(/\d+/g);
             probe.remove();
