@@ -792,3 +792,73 @@ html[data-bs-theme="dark"] body.fi-body :is(button, a, input, select, textarea):
         transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
     }
 }
+
+/* Accessible X-Link text contrast for light and dark modes. */
+html[data-bs-theme="light"] {
+    --xlink-text: #595568;
+    --xlink-heading: #343145;
+    --xlink-muted: #5E5B6D;
+    --xlink-subtle: #595568;
+    --xlink-link: #5749D6;
+    --xlink-link-hover: #3F32B8;
+    --bs-body-color: var(--xlink-text);
+    --bs-emphasis-color: var(--xlink-heading);
+    --bs-secondary-color: var(--xlink-muted);
+    --bs-tertiary-color: var(--xlink-muted);
+    --bs-link-color: var(--xlink-link);
+    --bs-link-hover-color: var(--xlink-link-hover);
+    --cp-body-color: var(--xlink-text);
+    --cp-emphasis-color: var(--xlink-heading);
+    --cp-secondary-color: var(--xlink-muted);
+    --cp-tertiary-color: var(--xlink-muted);
+    --cp-link-color: var(--xlink-link);
+}
+html[data-bs-theme="dark"] {
+    --xlink-text: #E7E9EA;
+    --xlink-muted: #C3CAD3;
+    --xlink-subtle: #C3CAD3;
+    --xlink-link: #1D9BF0;
+    --xlink-link-hover: #64B5F6;
+    --bs-body-color: var(--xlink-text);
+    --bs-secondary-color: var(--xlink-muted);
+    --bs-tertiary-color: var(--xlink-muted);
+    --bs-link-color: var(--xlink-link);
+    --bs-link-hover-color: var(--xlink-link-hover);
+    --cp-body-color: var(--xlink-text);
+    --cp-secondary-color: var(--xlink-muted);
+    --cp-tertiary-color: var(--xlink-muted);
+    --cp-link-color: var(--xlink-link);
+}
+html[data-bs-theme="light"] body.fi-body,
+html[data-bs-theme="light"] body.fi-body .main {
+    --xlink-shell-text: #595568;
+    --xlink-shell-heading: #343145;
+    --xlink-shell-muted: #5E5B6D;
+}
+html[data-bs-theme="dark"] body.fi-body,
+html[data-bs-theme="dark"] body.fi-body .main {
+    --xlink-shell-text: #E7E9EA;
+    --xlink-shell-heading: #E7E9EA;
+    --xlink-shell-muted: #C3CAD3;
+}
+html[data-bs-theme="light"] body.fi-body .content :is(.text-muted, .text-600, .text-secondary, .form-text, .help-block, .help-text, small:not(.badge)),
+html[data-bs-theme="light"] body.fi-body .content :is(.dataTables_info, .dataTables_paginate, .dt-info) {
+    color: #5E5B6D !important;
+}
+html[data-bs-theme="dark"] body.fi-body .content :is(.text-muted, .text-600, .text-secondary, .form-text, .help-block, .help-text, small:not(.badge)),
+html[data-bs-theme="dark"] body.fi-body .content :is(.dataTables_info, .dataTables_paginate, .dt-info) {
+    color: #C3CAD3 !important;
+}
+html[data-bs-theme="light"] body.fi-body .content :is(input, textarea, select)::placeholder {
+    color: #6F6B7D;
+    opacity: 1;
+}
+html[data-bs-theme="dark"] body.fi-body .content :is(input, textarea, select)::placeholder {
+    color: #C3CAD3;
+    opacity: 1;
+}
+html[data-bs-theme="light"] body.fi-body .content .preset-isp-color-cards .dashboard-card :is(.dashboard-card-label, .dashboard-card-value, .dashboard-card-sub),
+html[data-bs-theme="dark"] body.fi-body .content .preset-isp-color-cards .dashboard-card :is(.dashboard-card-label, .dashboard-card-value, .dashboard-card-sub) {
+    color: #FFFFFF !important;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .16);
+}
