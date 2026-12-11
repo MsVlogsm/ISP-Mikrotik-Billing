@@ -1,4 +1,18 @@
 <x-guest-layout>
+<script>
+    (() => {
+        try {
+            const preference = localStorage.getItem('theme') || 'auto';
+            const effective = preference === 'auto'
+                ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+                : preference;
+            document.documentElement.setAttribute('data-bs-theme', effective);
+            document.documentElement.classList.toggle('dark', effective === 'dark');
+        } catch (error) {
+            document.documentElement.setAttribute('data-bs-theme', 'light');
+        }
+    })();
+</script>
 <style>
     html { font-size: 16px !important; min-height: 100%; }
     body.xlink-login-page {
@@ -275,6 +289,199 @@
         .xlink-login-company { font-size: 19px; }
         .xlink-login-main { padding-right: 16px; padding-left: 16px; }
     }
+
+    html[data-bs-theme="light"] body.xlink-login-page {
+        --xlink-login-canvas: #F8F7FA;
+        --xlink-login-surface: #FFFFFF;
+        --xlink-login-raised: #F5F5F9;
+        --xlink-login-border: #DBDADE;
+        --xlink-login-text: #444050;
+        --xlink-login-muted: #6F6B7D;
+        --xlink-login-primary: #7367F0;
+        --xlink-login-primary-hover: #6559E8;
+        --xlink-login-brand: #0B1522;
+    }
+    html[data-bs-theme="dark"] body.xlink-login-page {
+        --xlink-login-canvas: #000000;
+        --xlink-login-surface: #16181C;
+        --xlink-login-raised: #202327;
+        --xlink-login-border: #2F3336;
+        --xlink-login-text: #E7E9EA;
+        --xlink-login-muted: #A8B0B8;
+        --xlink-login-primary: #7367F0;
+        --xlink-login-primary-hover: #6559E8;
+        --xlink-login-brand: #16181C;
+    }
+    body.xlink-login-page {
+        background: var(--xlink-login-canvas, #F8F7FA) !important;
+        color: var(--xlink-login-text, #444050);
+    }
+    body.xlink-login-page .xlink-login-screen {
+        background: var(--xlink-login-canvas, #F8F7FA);
+    }
+    body.xlink-login-page .xlink-login-brand {
+        background: var(--xlink-login-brand, #0B1522);
+        color: #E7E9EA;
+    }
+    body.xlink-login-page .xlink-login-logo-circle {
+        background: var(--xlink-login-raised, #F5F5F9);
+    }
+    body.xlink-login-page .xlink-login-logo-frame {
+        background: var(--xlink-login-surface, #FFFFFF);
+    }
+    body.xlink-login-page .xlink-login-company,
+    body.xlink-login-page .xlink-login-version {
+        color: #E7E9EA;
+    }
+    body.xlink-login-page .xlink-login-main {
+        background: var(--xlink-login-canvas, #F8F7FA);
+    }
+    body.xlink-login-page .xlink-login-toolbar {
+        position: absolute;
+        top: 20px;
+        right: 35px;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    body.xlink-login-page .xlink-login-toolbar .xlink-client-registration {
+        position: static;
+        min-height: 36px;
+        border-color: var(--xlink-login-border);
+        color: var(--xlink-login-text);
+    }
+    body.xlink-login-page .xlink-login-toolbar .xlink-client-registration:hover,
+    body.xlink-login-page .xlink-login-toolbar .xlink-client-registration:focus {
+        border-color: var(--xlink-login-primary);
+        background: var(--xlink-login-primary);
+        color: #FFFFFF;
+    }
+    body.xlink-login-page .xlink-login-theme-switch {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        padding: 3px;
+        border: 1px solid var(--xlink-login-border);
+        border-radius: 8px;
+        background: var(--xlink-login-surface);
+    }
+    body.xlink-login-page .xlink-login-theme-switch button {
+        min-height: 28px;
+        padding: 4px 9px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--xlink-login-muted);
+        font: 600 12px/18px Arial, Helvetica, sans-serif;
+        cursor: pointer;
+    }
+    body.xlink-login-page .xlink-login-theme-switch button:hover,
+    body.xlink-login-page .xlink-login-theme-switch button:focus-visible {
+        outline: 2px solid rgba(115, 103, 240, .24);
+        outline-offset: 1px;
+        color: var(--xlink-login-text);
+    }
+    body.xlink-login-page .xlink-login-theme-switch button[aria-pressed="true"] {
+        background: var(--xlink-login-primary);
+        color: #FFFFFF;
+    }
+    body.xlink-login-page .xlink-login-title {
+        color: var(--xlink-login-text);
+    }
+    body.xlink-login-page .xlink-login-field {
+        border-color: var(--xlink-login-border);
+        background: var(--xlink-login-surface);
+    }
+    body.xlink-login-page .xlink-login-field:focus-within {
+        border-color: var(--xlink-login-primary);
+        box-shadow: 0 0 0 3px rgba(115, 103, 240, .16);
+    }
+    body.xlink-login-page .xlink-login-field-icon {
+        background: var(--xlink-login-primary);
+        color: #FFFFFF;
+    }
+    body.xlink-login-page .xlink-login-field input {
+        background: var(--xlink-login-surface) !important;
+        color: var(--xlink-login-text) !important;
+        caret-color: var(--xlink-login-primary);
+    }
+    body.xlink-login-page .xlink-login-field input::placeholder {
+        color: var(--xlink-login-muted);
+    }
+    body.xlink-login-page .xlink-login-options {
+        color: var(--xlink-login-muted);
+    }
+    body.xlink-login-page .xlink-login-remember input {
+        accent-color: var(--xlink-login-primary);
+    }
+    body.xlink-login-page .xlink-login-forgot {
+        color: var(--xlink-login-primary);
+    }
+    body.xlink-login-page .xlink-login-forgot:hover {
+        color: var(--xlink-login-primary-hover);
+    }
+    body.xlink-login-page .xlink-login-submit {
+        border-color: var(--xlink-login-primary);
+        background: var(--xlink-login-primary);
+        color: #FFFFFF;
+    }
+    body.xlink-login-page .xlink-login-submit:hover,
+    body.xlink-login-page .xlink-login-submit:focus {
+        border-color: var(--xlink-login-primary-hover);
+        background: var(--xlink-login-primary-hover);
+        color: #FFFFFF;
+    }
+    body.xlink-login-page .xlink-login-errors {
+        border-color: #F1B7B7;
+        background: #FFF1F1;
+        color: #912525;
+    }
+    body.xlink-login-page .xlink-login-status {
+        border-color: #A7DCC0;
+        background: #EAF8F0;
+        color: #17663A;
+    }
+    @media (max-width: 640px) {
+        body.xlink-login-page .xlink-login-toolbar {
+            top: 13px;
+            right: 16px;
+            gap: 6px;
+        }
+        body.xlink-login-page .xlink-login-toolbar .xlink-client-registration {
+            min-height: 32px;
+            padding: 5px 9px;
+            font-size: 12px;
+        }
+        body.xlink-login-page .xlink-login-theme-switch button {
+            min-height: 26px;
+            padding: 4px 7px;
+            font-size: 11px;
+        }
+    }
+    @media (max-width: 360px) {
+        body.xlink-login-page .xlink-login-toolbar {
+            right: 10px;
+            gap: 4px;
+        }
+        body.xlink-login-page .xlink-login-toolbar .xlink-client-registration {
+            padding-right: 7px;
+            padding-left: 7px;
+            font-size: 11px;
+        }
+        body.xlink-login-page .xlink-login-theme-switch button {
+            padding-right: 5px;
+            padding-left: 5px;
+            font-size: 10px;
+        }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        body.xlink-login-page .xlink-login-theme-switch button {
+            transition: none !important;
+        }
+    }
 </style>
 <script>
     document.body.classList.add('xlink-login-page');
@@ -299,9 +506,16 @@
     </section>
 
     <section class="xlink-login-main" aria-label="Sign in">
-        @if(Route::has('register'))
-            <a class="xlink-client-registration" href="{{ route('register') }}">Client Registration</a>
-        @endif
+        <div class="xlink-login-toolbar">
+            @if(Route::has('register'))
+                <a class="xlink-client-registration" href="{{ route('register') }}">Client Registration</a>
+            @endif
+            <div class="xlink-login-theme-switch" role="group" aria-label="Color theme">
+                <button type="button" data-xlink-theme="light" aria-pressed="false">Light</button>
+                <button type="button" data-xlink-theme="dark" aria-pressed="false">Dark</button>
+                <button type="button" data-xlink-theme="auto" aria-pressed="false">System</button>
+            </div>
+        </div>
 
         <div class="xlink-login-content">
             <h2 class="xlink-login-title">Login To Your Account</h2>
@@ -351,4 +565,55 @@
         </div>
     </section>
 </main>
+
+<script>
+    (() => {
+        const root = document.documentElement;
+        const buttons = document.querySelectorAll('[data-xlink-theme]');
+        let preference = 'auto';
+
+        try {
+            preference = localStorage.getItem('theme') || 'auto';
+        } catch (error) {
+            preference = 'auto';
+        }
+
+        const applyTheme = (nextPreference, persist = false) => {
+            preference = ['light', 'dark', 'auto'].includes(nextPreference) ? nextPreference : 'auto';
+            const effective = preference === 'auto'
+                ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+                : preference;
+
+            root.setAttribute('data-bs-theme', effective);
+            root.classList.toggle('dark', effective === 'dark');
+
+            buttons.forEach((button) => {
+                button.setAttribute('aria-pressed', String(button.dataset.xlinkTheme === preference));
+            });
+
+            if (persist) {
+                try {
+                    localStorage.setItem('theme', preference);
+                } catch (error) {
+                    // Theme remains active for this page when storage is unavailable.
+                }
+            }
+        };
+
+        buttons.forEach((button) => {
+            button.addEventListener('click', () => applyTheme(button.dataset.xlinkTheme, true));
+        });
+
+        applyTheme(preference);
+
+        if (window.matchMedia) {
+            const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+            systemTheme.addEventListener('change', () => {
+                if (preference === 'auto') {
+                    applyTheme('auto');
+                }
+            });
+        }
+    })();
+</script>
 </x-guest-layout>
