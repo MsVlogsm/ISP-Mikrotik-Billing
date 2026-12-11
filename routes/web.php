@@ -244,6 +244,7 @@ Route::middleware([
         Route::get('/new/customers', CustomerList::class)->name('customers-new');
         Route::get('/admin-users', ManageUser::class)->name('admin-users');
         Route::get('/admin-roles', ManageRole::class)->name('admin-roles');
+        Route::get('/admin-role-permissions', ManageRole::class)->name('admin-role-permissions');
         Route::get('/support-tickets', ManageTickets::class)->name('admin-tickets');
         Route::get('/mikrotik', MikrotikSync::class)->name('mikrotik-sync');
         Route::get('/mikrotik-bridge-hosts', [MikrotikBridgeHostController::class, 'index'])->name('mikrotik-bridge-hosts');
