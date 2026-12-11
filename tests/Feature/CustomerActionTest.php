@@ -6,6 +6,7 @@ use App\Livewire\CustomerList;
 use App\Models\BillingInfo;
 use App\Models\CollectionSummary;
 use App\Models\CustomersInfo;
+use App\Models\OfficialInfo;
 use App\Models\PPPSecrets;
 use App\Models\RouterList;
 use App\Models\User;
@@ -459,4 +460,78 @@ class CustomerActionTest extends TestCase
         ]);
     }
 
+
+    public function test_class_action_displays_free_and_sets_an_approved_customer_to_free(): void
+    {
+        $customer = CustomersInfo::create([
+            'customer_unique_id' => 'ACTION-CLASS-FREE',
+            'customer_name' => 'Class Free Test',
+            'status' => 'active',
+        ]);
+
+        OfficialInfo::create([
+            'customer_office_unique_id' => $customer->customer_unique_id,
+            'billing_type' => 'prepaid',
+            'connection_type' => 'fiber',
+            'connectivity_type' => 'shared',
+            'client_type' => 'home',
+            'connected_by' => auth()->id(),
+        ]);
+
+        $actionRoute = [
+            'id' => encrypt($customer->customer_unique_id),
+            'action' => 'class',
+        ];
+
+        $this->get(route('customer.actions', $actionRoute))
+            ->assertOk()
+            ->assertSee('value="free"', false);
+
+        $this->post(route('customer.actions.handle', $actionRoute), [
+            'client_type' => 'free',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('customers_infos', [
+            'id' => $customer->id,
+            'status' => 'free',
+        ]);
+        $this->assertDatabaseHas('official_infos', [
+            'customer_office_unique_id' => $customer->customer_unique_id,
+            'client_type' => 'free',
+        ]);
+    }
+
+    public function test_class_action_preserves_a_disabled_customer_status_when_free_is_selected(): void
+    {
+        $customer = CustomersInfo::create([
+            'customer_unique_id' => 'ACTION-CLASS-FREE-DISABLED',
+            'customer_name' => 'Disabled Class Free Test',
+            'status' => 'disable',
+        ]);
+
+        OfficialInfo::create([
+            'customer_office_unique_id' => $customer->customer_unique_id,
+            'billing_type' => 'prepaid',
+            'connection_type' => 'fiber',
+            'connectivity_type' => 'shared',
+            'client_type' => 'home',
+            'connected_by' => auth()->id(),
+        ]);
+
+        $this->post(route('customer.actions.handle', [
+            'id' => encrypt($customer->customer_unique_id),
+            'action' => 'class',
+        ]), [
+            'client_type' => 'free',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('customers_infos', [
+            'id' => $customer->id,
+            'status' => 'disable',
+        ]);
+        $this->assertDatabaseHas('official_infos', [
+            'customer_office_unique_id' => $customer->customer_unique_id,
+            'client_type' => 'free',
+        ]);
+    }
 }
