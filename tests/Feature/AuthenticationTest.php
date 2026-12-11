@@ -31,6 +31,39 @@ class AuthenticationTest extends TestCase
         $response->assertSee('xlink-login-network-panel', false);
     }
 
+    public function test_login_screen_includes_the_language_switcher(): void
+    {
+        $response = $this->get('http://bill.xlinkbd.net:8081/login');
+
+        $response->assertStatus(200);
+        $response->assertSee('Change language');
+        $response->assertSee('/lang/en');
+        $response->assertSee('/lang/bn');
+    }
+
+    public function test_login_screen_uses_bengali_when_bengali_is_selected(): void
+    {
+        $response = $this->withSession(['main_site_locale' => 'bn'])
+            ->get('http://bill.xlinkbd.net:8081/login');
+
+        $response->assertStatus(200);
+        $response->assertSee('নেটওয়ার্ক ড্যাশবোর্ড');
+        $response->assertSee('গ্রাহক নিবন্ধন');
+        $response->assertSee('ইউজারনেম');
+        $response->assertSee('পাসওয়ার্ড');
+        $response->assertSee('লগইন');
+    }
+
+    public function test_language_switch_stores_the_selected_locale_in_session(): void
+    {
+        $response = $this->withHeaders([
+            'referer' => 'http://bill.xlinkbd.net:8081/login',
+        ])->get('http://bill.xlinkbd.net:8081/lang/bn');
+
+        $response->assertRedirect('http://bill.xlinkbd.net:8081/login');
+        $response->assertSessionHas('main_site_locale', 'bn');
+    }
+
     public function test_users_can_authenticate_using_the_login_screen(): void
     {
         $user = User::factory()->create();
