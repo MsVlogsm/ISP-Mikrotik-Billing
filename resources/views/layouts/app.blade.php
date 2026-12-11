@@ -171,6 +171,9 @@
     <!--    End of Main Content-->
     <!-- ===============================================-->
     @include('layouts.partials.customize')
+    @if (auth()->check() && !auth()->user()->hasRole('Reseller') && (auth()->user()->roles()->exists() || auth()->user()->permissions()->exists()))
+        @include('layouts.partials.template-customizer')
+    @endif
     @auth
         @include('layouts.partials.ai-engineer-floating')
     @endauth

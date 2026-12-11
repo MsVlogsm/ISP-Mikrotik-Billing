@@ -18,6 +18,19 @@ class AuthenticationTest extends TestCase
         $response->assertStatus(200);
     }
 
+    public function test_login_screen_includes_light_dark_and_system_theme_controls(): void
+    {
+        $response = $this->get('http://bill.xlinkbd.net:8081/login');
+
+        $response->assertStatus(200);
+        $response->assertSee('data-xlink-theme="light"', false);
+        $response->assertSee('data-xlink-theme="dark"', false);
+        $response->assertSee('data-xlink-theme="auto"', false);
+        $response->assertSee('NETWORK DASHBOARD');
+        $response->assertSee('Real-time ISP Infrastructure');
+        $response->assertSee('xlink-login-network-panel', false);
+    }
+
     public function test_users_can_authenticate_using_the_login_screen(): void
     {
         $user = User::factory()->create();
