@@ -146,9 +146,14 @@ $newConnectionValues=json_encode($newConnections);
 $revenueValues=json_encode([(float)($monthCollectionPppoe??0),(float)($monthCollectionHotspot??0)]);
 @endphp
 <script>
-document.addEventListener('DOMContentLoaded',function(){
+const initXlinkDashboard = function(){
+const dashboardShell=document.querySelector('.dashboard-shell');
+if(!dashboardShell||dashboardShell.dataset.xlinkDashboardInitialized==='true')return;
+dashboardShell.dataset.xlinkDashboardInitialized='true';
 const clock=document.getElementById('dashboardLocalClock');
-const renderClock=()=>{if(!clock)return;const now=new Date();clock.textContent=new Intl.DateTimeFormat('en-BD',{weekday:'short',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true,timeZone:'Asia/Dhaka'}).format(now)+' BST';};renderClock();window.setInterval(renderClock,1000);
+const renderClock=()=>{if(!clock)return;const now=new Date();clock.textContent=new Intl.DateTimeFormat('en-BD',{weekday:'short',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true,timeZone:'Asia/Dhaka'}).format(now)+' BST';};renderClock();
+if(window.__xlinkDashboardClockTimer)window.clearInterval(window.__xlinkDashboardClockTimer);
+window.__xlinkDashboardClockTimer=window.setInterval(renderClock,1000);
 
 const telemetryGrid=document.getElementById('dashboardRouterTelemetry');
 if(telemetryGrid){
@@ -226,19 +231,32 @@ if(telemetryGrid){
             telemetryRequestInFlight=false;
         }
     };
-    window.setInterval(refreshTelemetry,30000);
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshTelemetry();});
+    if(window.__xlinkDashboardTelemetryTimer)window.clearInterval(window.__xlinkDashboardTelemetryTimer);
+    window.__xlinkDashboardTelemetryTimer=window.setInterval(refreshTelemetry,30000);
+    if(window.__xlinkDashboardVisibilityHandler)document.removeEventListener('visibilitychange',window.__xlinkDashboardVisibilityHandler);
+    window.__xlinkDashboardVisibilityHandler=()=>{if(!document.hidden)refreshTelemetry();};
+    document.addEventListener('visibilitychange',window.__xlinkDashboardVisibilityHandler);
 }
 
 const deck=document.querySelector('.dashboard-card-deck');const expand=document.getElementById('dashboardExpandMetrics');
 if(deck&&expand){const cards=Array.from(deck.querySelectorAll('.dashboard-card'));const visibleCount=15;const apply=(showAll)=>{cards.forEach((card,index)=>{card.hidden=!showAll&&index>=visibleCount;});expand.setAttribute('aria-expanded',String(showAll));expand.querySelector('span').textContent=showAll?'Show fewer metrics':'Expand metrics';const count=cards.length-visibleCount;const badge=expand.querySelector('.dashboard-metric-count');if(badge)badge.textContent=showAll?'Collapse':'+'+Math.max(0,count);};apply(false);expand.addEventListener('click',()=>apply(expand.getAttribute('aria-expanded')!=='true'));}
-const m=(id,c)=>{const e=document.getElementById(id);if(e&&window.Chart)new Chart(e,c)};
+const m=(id,c)=>{const e=document.getElementById(id);if(e&&window.Chart){window.__xlinkDashboardCharts=window.__xlinkDashboardCharts||{};if(window.__xlinkDashboardCharts[id])window.__xlinkDashboardCharts[id].destroy();window.__xlinkDashboardCharts[id]=new Chart(e,c)}};
 const v={!!$customerChartValues!!};
 m('customerRingChart',{type:'doughnut',data:{labels:['Total','Active','Pending','Free','Temporary Disable','Inactive','Recent'],datasets:[{data:v}]},options:{responsive:true,maintainAspectRatio:false,cutout:'68%',plugins:{legend:{display:false}}}});
 const n={!!$newConnectionValues!!};
 m('newConnectionChart',{type:'bar',data:{labels:Object.keys(n),datasets:[{data:Object.values(n).map(x=>Number(x.total||0)),borderRadius:6}]},options:{responsive:true,maintainAspectRatio:false,scales:{y:{beginAtZero:true}},plugins:{legend:{display:false}}}});
 m('revenueMixChart',{type:'doughnut',data:{labels:['Broadband','Hotspot'],datasets:[{data:{!!$revenueValues!!}}]},options:{responsive:true,maintainAspectRatio:false,cutout:'68%',plugins:{legend:{display:false}}}});
-});
+};
+window.__xlinkDashboardInit = initXlinkDashboard;
+if (!window.__xlinkDashboardNavigationBound) {
+    document.addEventListener('livewire:navigated', () => window.__xlinkDashboardInit?.());
+    window.__xlinkDashboardNavigationBound = true;
+}
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => window.__xlinkDashboardInit?.(), { once: true });
+} else {
+    window.__xlinkDashboardInit?.();
+}
 </script>
 @endpush
 </x-app-layout>
