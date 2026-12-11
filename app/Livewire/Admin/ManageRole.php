@@ -14,6 +14,8 @@ class ManageRole extends Component
 {
     use WithoutUrlPagination, WithPagination;
 
+    public string $activeSection = 'roles';
+
     public $roleType;
 
     public $name;
@@ -35,6 +37,7 @@ class ManageRole extends Component
     public function mount(): void
     {
         $this->authorizeRoleManagement();
+        $this->activeSection = request()->routeIs('admin-role-permissions') ? 'permissions' : 'roles';
     }
 
     /** Role permissions can grant access to every protected module, so only a Super Admin may edit them. */
