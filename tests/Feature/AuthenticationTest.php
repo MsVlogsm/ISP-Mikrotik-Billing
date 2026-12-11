@@ -26,6 +26,9 @@ class AuthenticationTest extends TestCase
         $response->assertSee('data-xlink-theme="light"', false);
         $response->assertSee('data-xlink-theme="dark"', false);
         $response->assertSee('data-xlink-theme="auto"', false);
+        $response->assertSee('NETWORK DASHBOARD');
+        $response->assertSee('Real-time ISP Infrastructure');
+        $response->assertSee('xlink-login-network-panel', false);
     }
 
     public function test_users_can_authenticate_using_the_login_screen(): void
