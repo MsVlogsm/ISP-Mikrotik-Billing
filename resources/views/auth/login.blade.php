@@ -777,9 +777,9 @@
                 <a class="xlink-client-registration" href="{{ route('register') }}">{{ __('Client Registration') }}</a>
             @endif
             <div class="xlink-login-theme-switch" role="group" aria-label="Color theme">
-                <button type="button" data-xlink-theme="light" aria-pressed="false">Light</button>
-                <button type="button" data-xlink-theme="dark" aria-pressed="false">Dark</button>
-                <button type="button" data-xlink-theme="auto" aria-pressed="false">System</button>
+                <button type="button" data-xlink-theme="light" aria-pressed="false">{{ __('Light') }}</button>
+                <button type="button" data-xlink-theme="dark" aria-pressed="false">{{ __('Dark') }}</button>
+                <button type="button" data-xlink-theme="auto" aria-pressed="false">{{ __('System') }}</button>
             </div>
         </div>
 
