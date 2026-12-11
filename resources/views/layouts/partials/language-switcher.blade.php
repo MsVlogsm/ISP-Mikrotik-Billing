@@ -96,7 +96,7 @@
         <li>
             <a
                 class="dropdown-item {{ app()->getLocale() === 'en' ? 'active' : '' }}"
-                href="{{ url('/lang/en') }}"
+                href="{{ route('welcome.lang', 'en') }}"
                 lang="en"
                 hreflang="en"
                 @if (app()->getLocale() === 'en') aria-current="page" @endif
@@ -110,7 +110,7 @@
         <li>
             <a
                 class="dropdown-item {{ app()->getLocale() === 'bn' ? 'active' : '' }}"
-                href="{{ url('/lang/bn') }}"
+                href="{{ route('welcome.lang', 'bn') }}"
                 lang="bn"
                 hreflang="bn"
                 @if (app()->getLocale() === 'bn') aria-current="page" @endif
