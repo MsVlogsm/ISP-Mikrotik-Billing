@@ -203,6 +203,11 @@ class NetworkTopologyTest extends TestCase
         Livewire::test(NetworkTopology::class, ['mode' => 'live'])
             ->call('saveLayout', [
                 'router:1' => ['x' => 120.25, 'y' => -80.5],
+                'device:2' => ['x' => 50, 'y' => 60],
+                'pon:3:PON1' => ['x' => -30, 'y' => 15],
+                'splitter:4' => ['x' => 25, 'y' => 35],
+                'fiber-cable:5' => ['x' => 80, 'y' => 90],
+                'fiber:splice:6:source' => ['x' => 95, 'y' => 105],
                 '../../invalid' => ['x' => 10, 'y' => 20],
                 'device:99' => ['x' => 1000000, 'y' => 0],
                 'onu:4' => ['x' => 'NaN', 'y' => 10],
@@ -210,7 +215,14 @@ class NetworkTopologyTest extends TestCase
             ->assertSee('Diagram layout saved.');
 
         $this->assertSame(
-            ['router:1' => ['x' => 120.25, 'y' => -80.5]],
+            [
+                'router:1' => ['x' => 120.25, 'y' => -80.5],
+                'device:2' => ['x' => 50, 'y' => 60],
+                'pon:3:PON1' => ['x' => -30, 'y' => 15],
+                'splitter:4' => ['x' => 25, 'y' => 35],
+                'fiber-cable:5' => ['x' => 80, 'y' => 90],
+                'fiber:splice:6:source' => ['x' => 95, 'y' => 105],
+            ],
             $map->fresh()->layout_positions
         );
     }

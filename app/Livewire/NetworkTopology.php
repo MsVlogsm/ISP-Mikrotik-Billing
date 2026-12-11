@@ -175,7 +175,7 @@ class NetworkTopology extends Component
         $normalized = [];
         foreach (array_slice($positions, 0, 2000, true) as $key => $point) {
             if (!is_string($key) || strlen($key) > 160
-                || !preg_match('/^(router|device|topology|pon|onu|customer|fiber-[a-z-]+):[A-Za-z0-9_.:-]+$/D', $key)
+                || !preg_match('/^[A-Za-z][A-Za-z0-9_.-]{0,63}:[A-Za-z0-9_.:-]+$/D', $key)
                 || !is_array($point) || !isset($point['x'], $point['y'])
                 || !is_numeric($point['x']) || !is_numeric($point['y'])) {
                 continue;
