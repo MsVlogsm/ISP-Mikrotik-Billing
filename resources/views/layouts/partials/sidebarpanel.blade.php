@@ -164,6 +164,11 @@
         @php
             $aixSidebarSections = [
                 [
+                    'items' => [
+                        ['label' => 'Template Customizer', 'description' => 'Customize and preview in real time', 'icon' => 'bi-palette2', 'target' => 'aixTemplateCustomizer'],
+                    ],
+                ],
+                [
                     'heading' => 'Overview',
                     'items' => [
                         ['label' => 'Dashboard', 'icon' => 'bi-speedometer2', 'url' => route('dashboard')],
@@ -328,7 +333,12 @@
                         </div>
                     @endif
                     @foreach ($section['items'] as $item)
-                        @if (!empty($item['children']))
+                        @if (!empty($item['target']))
+                            <a class="nav-link" href="#{{ $item['target'] }}" data-bs-toggle="offcanvas" role="button" aria-controls="{{ $item['target'] }}">
+                                <div class="d-flex align-items-center"><span class="nav-link-icon"><i class="bi {{ $item['icon'] }}"></i></span><span class="nav-link-text ps-1">{{ __($item['label']) }}</span></div>
+                                <span class="d-block small text-muted ps-4">{{ __($item['description']) }}</span>
+                            </a>
+                        @elseif (!empty($item['children']))
                             <a class="nav-link dropdown-indicator collapsed" href="#{{ $item['id'] }}" role="button" data-bs-toggle="collapse" aria-expanded="false" aria-controls="{{ $item['id'] }}">
                                 <div class="d-flex align-items-center"><span class="nav-link-icon"><i class="bi {{ $item['icon'] }}"></i></span><span class="nav-link-text ps-1">{{ __($item['label']) }}</span></div>
                             </a>
