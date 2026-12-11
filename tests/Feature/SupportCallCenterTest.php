@@ -39,6 +39,6 @@ class SupportCallCenterTest extends TestCase
             ->get(route('xlink.support-call-centre', ['tab' => 'history']))
             ->assertOk()
             ->assertSee('Call history')
-            ->assertDontSee('Waiting now');
+            ->assertSee('Filter history');
     }
 }
