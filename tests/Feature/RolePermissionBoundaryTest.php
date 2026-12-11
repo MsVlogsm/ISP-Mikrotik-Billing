@@ -106,7 +106,13 @@ class RolePermissionBoundaryTest extends TestCase
 
         $this->actingAs($superAdmin)->get('/admin-roles')
             ->assertOk()
-            ->assertSee('Role Permission Matrix');
+            ->assertSee('Role Management')
+            ->assertDontSee('Role Permission Matrix');
+
+        $this->get('/admin-role-permissions')
+            ->assertOk()
+            ->assertSee('Role Permission Matrix')
+            ->assertDontSee('Role Management');
 
         $this->assertArrayHasKey('Admin', config('role_permission_matrix'));
         $this->assertArrayHasKey('Manager', config('role_permission_matrix'));
