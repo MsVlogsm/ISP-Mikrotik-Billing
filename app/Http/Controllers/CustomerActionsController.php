@@ -231,7 +231,14 @@ class CustomerActionsController extends Controller
         } elseif ($action==='class') {
             $data=$request->validate(['client_type'=>['required','string','max:80']]);
             OfficialInfo::updateOrCreate(['customer_office_unique_id'=>$uid],['client_type'=>$data['client_type']]);
-            if ($customer->pppUser && $customer->pppUser->router_name) {
+            if (strcasecmp(trim((string) $data['client_type']), 'free') === 0) {
+                // Free is a billing status, not a MikroTik PPP profile.
+                // Preserve pending/disabled/inactive states, matching the Edit Customer flow.
+                if (in_array((string) $customer->status, ['active', 'free'], true)) {
+                    $customer->status = 'free';
+                    $customer->save();
+                }
+            } elseif ($customer->pppUser && $customer->pppUser->router_name) {
                 $routerName=$customer->pppUser->router_name;
                 if (RouterList::where('router_name',$routerName)->where('action','connected')->exists()) {
                     $profiles=app(MikrotikController::class)->singleRead($routerName,'/ppp/profile/print','/ppp profile print without-paging terse',[],false,true);
