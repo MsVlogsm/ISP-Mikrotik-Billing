@@ -1,0 +1,211 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global Default-Deny Catch-All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Bootstrapped Admin (MD Asraful Kabir - afkmamunbd@gmail.com) or document in /admins/{uid}
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == "afkmamunbd@gmail.com" ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Validation Blueprint: AdminProfile
+    function isValidAdminProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'role']) &&
+        data.keys().hasOnly(['uid', 'email', 'name', 'role']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.role == 'admin';
+    }
+
+    // Validation Blueprint: Customer
+    function isValidCustomer(data) {
+      return data.keys().hasAll([
+          'id', 'customerId', 'name', 'email', 'phone', 'role',
+          'address', 'packageId', 'connectionStatus', 'allocatedIp',
+          'macAddress', 'balance'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'customerId', 'name', 'email', 'phone', 'role', 'twoFactorEnabled',
+          'address', 'packageId', 'connectionStatus', 'gracePeriodDaysLeft',
+          'allocatedIp', 'macAddress', 'onuMac', 'onuRxPowerDbm', 'routerModel',
+          'joinDate', 'nextBillingDate', 'balance', 'pppoeUsername', 'pppoePassword',
+          'routerName', 'zone', 'connectionType', 'isOnline', 'uptime',
+          'currentDownloadMbps', 'currentUploadMbps', 'ownerUid'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 &&
+        data.customerId is string && data.customerId.size() >= 1 && data.customerId.size() <= 64 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.email is string && data.email.size() <= 160 &&
+        data.phone is string && data.phone.size() >= 3 && data.phone.size() <= 32 &&
+        data.role in ['customer', 'admin'] &&
+        data.address is string && data.address.size() <= 300 &&
+        data.packageId is string && data.packageId.size() <= 64 &&
+        data.connectionStatus in ['active', 'grace_period', 'suspended'] &&
+        data.allocatedIp is string && data.allocatedIp.size() <= 64 &&
+        data.macAddress is string && data.macAddress.size() <= 64 &&
+        data.balance is number;
+    }
+
+    // Validation Blueprint: Invoice
+    function isValidInvoice(data) {
+      return data.keys().hasAll([
+          'id', 'invoiceNumber', 'customerId', 'customerName',
+          'month', 'issueDate', 'dueDate', 'subTotal', 'vatAmount',
+          'discountAmount', 'totalAmount', 'status'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'invoiceNumber', 'customerId', 'customerName', 'customerPhone',
+          'month', 'issueDate', 'dueDate', 'subTotal', 'vatAmount',
+          'discountAmount', 'totalAmount', 'status', 'paidDate',
+          'paymentMethod', 'transactionId', 'items', 'ownerEmail'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 &&
+        data.invoiceNumber is string && data.invoiceNumber.size() >= 1 && data.invoiceNumber.size() <= 80 &&
+        data.customerId is string && data.customerId.size() >= 1 && data.customerId.size() <= 64 &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+        data.month is string && data.month.size() <= 60 &&
+        data.issueDate is string && data.issueDate.size() <= 40 &&
+        data.dueDate is string && data.dueDate.size() <= 40 &&
+        data.subTotal is number && data.subTotal >= 0 &&
+        data.vatAmount is number && data.vatAmount >= 0 &&
+        data.discountAmount is number && data.discountAmount >= 0 &&
+        data.totalAmount is number && data.totalAmount >= 0 &&
+        data.status in ['paid', 'unpaid', 'overdue'];
+    }
+
+    // Validation Blueprint: PaymentTransaction
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+          'id', 'transactionId', 'invoiceId', 'customerId',
+          'customerName', 'amount', 'method', 'timestamp', 'status'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'transactionId', 'invoiceId', 'customerId',
+          'customerName', 'amount', 'method', 'timestamp', 'status', 'notes'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 &&
+        data.transactionId is string && data.transactionId.size() >= 1 && data.transactionId.size() <= 80 &&
+        data.invoiceId is string && data.invoiceId.size() >= 1 && data.invoiceId.size() <= 64 &&
+        data.customerId is string && data.customerId.size() >= 1 && data.customerId.size() <= 64 &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+        data.amount is number && data.amount >= 0 &&
+        data.method in ['bkash', 'nagad', 'rocket', 'upay', 'card', 'cash'] &&
+        data.timestamp is string && data.timestamp.size() <= 40 &&
+        data.status in ['completed', 'pending', 'failed'];
+    }
+
+
+    // Private profile documents used by the X-Link Android app. The UID is the document owner.
+    function isValidMobileProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'phoneNumber', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'phoneNumber', 'createdAt', 'updatedAt']) &&
+        data.uid == uid &&
+        data.displayName is string && data.displayName.size() <= 120 &&
+        data.email is string && data.email.size() <= 160 &&
+        data.phoneNumber is string && data.phoneNumber.size() <= 32 &&
+        data.updatedAt is timestamp &&
+        (!data.keys().hasAny(['createdAt']) || data.createdAt is timestamp);
+    }
+
+    match /mobile_profiles/{uid} {
+      allow get: if isSignedIn() && request.auth.uid == uid;
+      allow list: if false;
+      allow create: if isSignedIn() && request.auth.uid == uid &&
+        isValidMobileProfile(incoming(), uid) && incoming().keys().hasAny(['createdAt']);
+      allow update: if isSignedIn() && request.auth.uid == uid &&
+        isValidMobileProfile(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'phoneNumber', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Collection: /admins/{adminId}
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminId) && isValidAdminProfile(incoming());
+      allow update: if isAdmin() && isValidId(adminId) && isValidAdminProfile(incoming());
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // Collection: /customers/{customerId}
+    match /customers/{customerId} {
+      allow get: if isVerifiedUser() && isValidId(customerId) && (
+        isAdmin() || existing().email == request.auth.token.email
+      );
+      allow list: if isVerifiedUser() && (
+        isAdmin() || resource.data.email == request.auth.token.email
+      );
+      allow create: if isAdmin() && isValidId(customerId) && isValidCustomer(incoming());
+      allow update: if isVerifiedUser() && isValidId(customerId) && isValidCustomer(incoming()) && (
+        isAdmin() ||
+        (
+          existing().email == request.auth.token.email &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'connectionStatus', 'balance', 'gracePeriodDaysLeft', 'nextBillingDate', 'onuRxPowerDbm', 'isOnline'
+          ])
+        )
+      );
+      allow delete: if isAdmin() && isValidId(customerId);
+    }
+
+    // Collection: /invoices/{invoiceId}
+    match /invoices/{invoiceId} {
+      allow get: if isVerifiedUser() && isValidId(invoiceId) && (
+        isAdmin() || existing().ownerEmail == request.auth.token.email
+      );
+      allow list: if isVerifiedUser() && (
+        isAdmin() || resource.data.ownerEmail == request.auth.token.email
+      );
+      allow create: if isAdmin() && isValidId(invoiceId) && isValidInvoice(incoming());
+      allow update: if isVerifiedUser() && isValidId(invoiceId) && isValidInvoice(incoming()) && (
+        isAdmin() ||
+        (
+          existing().ownerEmail == request.auth.token.email &&
+          existing().status != 'paid' &&
+          incoming().status == 'paid' &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentMethod', 'transactionId', 'paidDate'])
+        )
+      );
+      allow delete: if isAdmin() && isValidId(invoiceId);
+    }
+
+    // Collection: /transactions/{transactionId}
+    match /transactions/{transactionId} {
+      allow get: if isVerifiedUser() && isValidId(transactionId) && isAdmin();
+      allow list: if isVerifiedUser() && isAdmin();
+      allow create: if isVerifiedUser() && isValidId(transactionId) && isValidTransaction(incoming());
+      allow update: if isAdmin() && isValidId(transactionId) && isValidTransaction(incoming());
+      allow delete: if isAdmin() && isValidId(transactionId);
+    }
+  }
+}
