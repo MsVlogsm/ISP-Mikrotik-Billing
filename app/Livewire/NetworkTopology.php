@@ -8,6 +8,7 @@ use App\Models\NetworkTopologyNode;
 use App\Models\NetworkTopologyMap;
 use App\Models\OltOnuCustomerMapping;
 use App\Models\OltLiveMetricSnapshot;
+use App\Models\NetworkEvent;
 use App\Models\RouterList;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
@@ -195,7 +196,7 @@ class NetworkTopology extends Component
 
     public function saveLayout(array $positions): void
     {
-        if ($this->mode !== 'live') abort(403);
+        if (! in_array($this->mode, ['live', 'designer'], true)) abort(403);
         if (! hasAccess(['Super Admin'], ['mikrotik-setup', 'network-inventory'])) abort(403);
 
         $normalized = $this->normalizeLayoutPositions($positions);
@@ -206,6 +207,41 @@ class NetworkTopology extends Component
 
         NetworkTopologyMap::findOrFail($this->mapId)->update(['layout_positions' => $normalized]);
         $this->message = 'Diagram layout saved.';
+    }
+
+    public function saveFlowConnection(array $connection): void
+    {
+        if ($this->mode !== 'designer') abort(403);
+        if (! hasAccess(['Super Admin'], ['mikrotik-setup', 'network-inventory'])) abort(403);
+
+        $source = (string) ($connection['source'] ?? '');
+        $target = (string) ($connection['target'] ?? '');
+        $allowed = array_keys($this->nodeOptions());
+
+        validator(
+            ['source' => $source, 'target' => $target],
+            ['source' => ['required', 'string', Rule::in($allowed)], 'target' => ['required', 'string', Rule::in($allowed), 'different:source']]
+        )->validate();
+
+        $link = NetworkTopologyLink::firstOrCreate(
+            [
+                'map_id' => $this->mapId,
+                'source_key' => $source,
+                'target_key' => $target,
+                'connection_type' => 'logical_service',
+            ],
+            [
+                'label' => 'Draft diagram connection',
+                'status' => 'unknown',
+                'is_published' => false,
+                'verification_status' => 'pending',
+                'created_by' => auth()->id(),
+            ]
+        );
+
+        $this->message = $link->wasRecentlyCreated
+            ? 'Draft connection created. Verify its physical path before publishing.'
+            : 'This connection already exists in the selected diagram.';
     }
 
     public function deleteMap(): void
@@ -1497,55 +1533,141 @@ class NetworkTopology extends Component
         if ($this->mode === 'live') {
             $mappings = OltOnuCustomerMapping::with(['customer', 'olt'])->latest('last_seen_at')->limit(500)->get();
             $existing = collect($nodes)->keyBy('id');
+            $ponStats = [];
+
             foreach ($mappings as $mapping) {
                 if (! $mapping->olt || ! $mapping->onu_id) continue;
+
                 $onuKey = 'onu:'.$mapping->id;
                 $ponRef = trim((string) ($mapping->pon_port ?: 'PON'));
                 $ponKey = 'pon:'.$mapping->olt_device_id.':'.preg_replace('/[^A-Za-z0-9_.:-]/', '_', $ponRef);
-                if (! $existing->has($ponKey)) {
-                    $nodes[] = [
-                        'id' => $ponKey, 'label' => 'PON '.$ponRef, 'group' => 'olt_pon', 'status' => 'online',
-                        'title' => 'OLT PON Port '.$ponRef, 'url' => route('network-inventory.olt.customers', $mapping->olt_device_id),
-                    ];
-                    $existing->put($ponKey, true);
-                    $oltKey = 'device:'.$mapping->olt_device_id;
-                    if ($existing->has($oltKey)) $graphEdges[] = ['id'=>'auto:olt-pon:'.$ponKey,'from'=>$oltKey,'to'=>$ponKey,'label'=>$ponRef,'connection_type'=>'fiber_core','arrows'=>'to','capacity_mbps'=>null,'traffic_mbps'=>null,'utilization'=>null];
-                }
-                $customerName = $mapping->customer?->customer_name ?: $mapping->customer?->customer_unique_id ?: 'Unmapped ONU';
+                $customer = $mapping->customer;
+                $resellerId = $customer?->reseller_id ? (int) $customer->reseller_id : null;
                 $mappingStatus = strtolower(trim((string) $mapping->status));
                 $status = in_array($mappingStatus, ['online', 'up', 'active', 'connected', 'ready'], true)
                     ? 'online'
                     : (in_array($mappingStatus, ['offline', 'down', 'failed', 'unreachable'], true) ? 'offline' : 'unknown');
-                if ($mapping->last_seen_at && $mapping->last_seen_at->lt(now()->subMinutes(15)) && $status === 'online') {
-                    $status = 'unknown';
+                $telemetryFresh = $mapping->last_seen_at && $mapping->last_seen_at->greaterThanOrEqualTo(now()->subMinutes(15));
+                if (! $telemetryFresh) $status = 'unknown';
+
+                $stats = $ponStats[$ponKey] ?? ['total' => 0, 'online' => 0, 'offline' => 0, 'unknown' => 0, 'reseller_customers' => 0];
+                $stats['total']++;
+                $stats[$status]++;
+                if ($resellerId) $stats['reseller_customers']++;
+                $ponStats[$ponKey] = $stats;
+
+                if (! $existing->has($ponKey)) {
+                    $nodes[] = [
+                        'id' => $ponKey, 'label' => 'PON '.$ponRef, 'group' => 'olt_pon',
+                        'scope' => 'core', 'status' => 'unknown',
+                        'title' => 'OLT PON Port '.$ponRef,
+                        'url' => route('network-inventory.olt.customers', $mapping->olt_device_id),
+                    ];
+                    $existing->put($ponKey, true);
+                    $oltKey = 'device:'.$mapping->olt_device_id;
+                    if ($existing->has($oltKey)) $graphEdges[] = [
+                        'id' => 'auto:olt-pon:'.$ponKey, 'from' => $oltKey, 'to' => $ponKey,
+                        'label' => $ponRef, 'connection_type' => 'fiber_core', 'arrows' => 'to',
+                        'capacity_mbps' => null, 'traffic_mbps' => null, 'utilization' => null,
+                    ];
                 }
+
+                $customerName = $customer?->customer_name ?: $customer?->customer_unique_id ?: 'Unmapped ONU';
                 $lastSeen = $mapping->last_seen_at?->format('Y-m-d H:i:s') ?: 'Not available';
                 $nodes[] = [
                     'id' => $onuKey, 'label' => 'ONU '.$mapping->onu_id, 'group' => 'onu',
-                    'status' => $status,
-                    'title' => $customerName.' · PON '.($mapping->pon_port ?: '—').' · '.($mapping->onu_serial ?: $mapping->onu_mac ?: 'No serial/MAC').' · Last seen '.$lastSeen,
+                    'status' => $status, 'scope' => $resellerId ? 'reseller' : 'core',
+                    'reseller_id' => $resellerId,
+                    'onu_serial' => $mapping->onu_serial, 'onu_mac' => $mapping->onu_mac,
+                    'rx_power' => $telemetryFresh ? $mapping->rx_power : null,
+                    'tx_power' => $telemetryFresh ? $mapping->tx_power : null,
+                    'last_seen_at' => $mapping->last_seen_at?->toIso8601String(),
+                    'title' => $customerName.' · PON '.$ponRef.' · '.($mapping->onu_serial ?: $mapping->onu_mac ?: 'No serial/MAC').' · Last seen '.$lastSeen,
                     'url' => route('network-inventory.olt.customers', $mapping->olt_device_id),
                 ];
+
                 $oltKey = 'device:'.$mapping->olt_device_id;
                 if ($existing->has($oltKey) && !$this->hasPhysicalTopologyPath($links, $ponKey, $onuKey)) {
                     // Keep a synthetic PON→ONU edge only until an operator has drawn the
                     // actual published fiber/splitter route. Otherwise the graph would
                     // visually bypass the very splitter chain being identified.
-                    $graphEdges[] = ['id'=>'auto:pon-onu:'.$mapping->id,'from'=>$ponKey,'to'=>$onuKey,'label'=>'PON → ONU · splitter path not mapped','connection_type'=>'logical_service','arrows'=>'to','dashes'=>true,'capacity_mbps'=>null,'traffic_mbps'=>null,'utilization'=>null];
+                    $graphEdges[] = [
+                        'id' => 'auto:pon-onu:'.$mapping->id, 'from' => $ponKey, 'to' => $onuKey,
+                        'label' => 'PON → ONU · splitter path not mapped',
+                        'connection_type' => 'logical_service', 'arrows' => 'to', 'dashes' => true,
+                        'capacity_mbps' => null, 'traffic_mbps' => null, 'utilization' => null,
+                    ];
                 }
-                if ($mapping->customer_id && $mapping->customer) {
+
+                if ($mapping->customer_id && $customer) {
                     $customerKey = 'customer:'.$mapping->customer_id;
                     if (! $existing->has($customerKey)) {
                         $nodes[] = [
                             'id' => $customerKey, 'label' => $customerName, 'group' => 'customer',
-                            'status' => $mapping->customer->status ?: 'unknown',
-                            'title' => 'Customer '.$mapping->customer->customer_unique_id,
-                            'url' => route('customer.details', encrypt($mapping->customer->customer_unique_id)),
+                            'status' => $customer->status ?: 'unknown',
+                            'scope' => $resellerId ? 'reseller' : 'core',
+                            'reseller_id' => $resellerId,
+                            'title' => 'Customer '.$customer->customer_unique_id,
+                            'url' => route('customer.details', encrypt($customer->customer_unique_id)),
                         ];
                         $existing->put($customerKey, true);
                     }
-                    $graphEdges[] = ['id'=>'auto:onu-customer:'.$mapping->id,'from'=>$onuKey,'to'=>$customerKey,'label'=>'service','connection_type'=>'logical_service','arrows'=>'to','dashes'=>true,'capacity_mbps'=>null,'traffic_mbps'=>null,'utilization'=>null];
+                    $graphEdges[] = [
+                        'id' => 'auto:onu-customer:'.$mapping->id, 'from' => $onuKey, 'to' => $customerKey,
+                        'label' => 'service', 'connection_type' => 'logical_service', 'arrows' => 'to',
+                        'dashes' => true, 'capacity_mbps' => null, 'traffic_mbps' => null, 'utilization' => null,
+                    ];
                 }
+            }
+
+            foreach ($nodes as &$node) {
+                if (($node['group'] ?? null) !== 'olt_pon') continue;
+                $stats = $ponStats[$node['id']] ?? null;
+                if (!$stats) continue;
+                $node['onu_total'] = $stats['total'];
+                $node['onu_online'] = $stats['online'];
+                $node['onu_offline'] = $stats['offline'];
+                $node['onu_unknown'] = $stats['unknown'];
+                $node['reseller_customers'] = $stats['reseller_customers'];
+                $node['status'] = $stats['online'] > 0 ? 'online' : ($stats['offline'] > 0 ? 'offline' : 'unknown');
+
+                $oltId = (int) (explode(':', $node['id'])[1] ?? 0);
+                $olt = collect($nodes)->firstWhere('id', 'device:'.$oltId);
+                $ponNumber = preg_replace('/\D+/', '', (string) ($node['label'] ?? ''));
+                $port = collect($olt['ports'] ?? [])->first(function ($port) use ($ponNumber) {
+                    return ($port['role'] ?? null) === 'pon'
+                        && preg_match('/(?:EPON\d+\/|PON\s*)0*'.preg_quote($ponNumber, '/').'$/i', (string) ($port['name'] ?? ''));
+                });
+                $node['telemetry_fresh'] = (bool) ($olt['port_telemetry_fresh'] ?? false);
+                $node['traffic_rx_bps'] = $node['telemetry_fresh'] ? ($port['rx_bps'] ?? null) : null;
+                $node['traffic_tx_bps'] = $node['telemetry_fresh'] ? ($port['tx_bps'] ?? null) : null;
+                $node['port_status'] = $node['telemetry_fresh'] ? ($port['status'] ?? 'unknown') : 'unknown';
+                $node['avg_rx_dbm'] = $node['telemetry_fresh'] ? ($port['avg_rx_dbm'] ?? null) : null;
+                $node['sampled_at'] = $node['telemetry_fresh'] ? ($olt['port_sampled_at'] ?? null) : null;
+            }
+            unset($node);
+
+            // The external hand-off and WAN are logical boundary cards; all equipment and
+            // subscriber identities remain discovered from Billing inventory and mappings.
+            $nodes[] = [
+                'id' => 'internet:public', 'label' => 'Internet', 'group' => 'internet',
+                'status' => 'unknown', 'scope' => 'core', 'title' => 'External network boundary · reachability not probed here',
+            ];
+            $nodes[] = [
+                'id' => 'wan:global', 'label' => 'Global WAN', 'group' => 'wan',
+                'status' => 'unknown', 'scope' => 'core', 'title' => 'ISP upstream boundary · live upstream state not configured',
+            ];
+            $graphEdges[] = [
+                'id' => 'auto:internet-wan', 'from' => 'internet:public', 'to' => 'wan:global',
+                'label' => 'Upstream', 'connection_type' => 'logical_service', 'arrows' => 'to',
+                'dashes' => true, 'capacity_mbps' => null, 'traffic_mbps' => null, 'utilization' => null,
+            ];
+            foreach (collect($nodes)->where('group', 'router') as $router) {
+                $graphEdges[] = [
+                    'id' => 'auto:wan-router:'.$router['id'], 'from' => 'wan:global', 'to' => $router['id'],
+                    'label' => 'Core hand-off', 'connection_type' => 'logical_service', 'arrows' => 'to',
+                    'dashes' => true, 'capacity_mbps' => null, 'traffic_mbps' => null, 'utilization' => null,
+                ];
             }
         }
 
@@ -1610,10 +1732,100 @@ class NetworkTopology extends Component
             ];
         }
 
-        $maps = NetworkTopologyMap::orderByDesc('is_default')->orderBy('name')->get();
+        $maps = NetworkTopologyMap::withCount(['nodes', 'links'])->orderByDesc('is_default')->orderBy('name')->get();
         $currentMap = NetworkTopologyMap::findOrFail($this->mapId);
-        $layoutPositions = $currentMap->layout_positions ?? [];
         $nodeOptions = $this->nodeOptions();
+        $alarmByNode = collect($nodes)->mapWithKeys(fn ($node) => [(string) $node['id'] => $node['alarm'] ?? 'unknown'])->all();
+        $nodeScopeById = collect($nodes)->mapWithKeys(fn ($node) => [(string) $node['id'] => $node['scope'] ?? 'core'])->all();
+        $layoutPositions = $currentMap->layout_positions ?? [];
+        $networkAlerts = $this->mode === 'live'
+            ? NetworkEvent::with('device:id,name')->whereIn('status', ['open', 'acknowledged'])->latest('last_seen_at')->limit(50)->get()
+            : collect();
+        $flowNodes = collect($nodes)->map(function (array $node) use ($layoutPositions, $nodeOptions) {
+            $id = (string) $node['id'];
+            return [
+                'id' => $id,
+                'type' => 'deviceCard',
+                'position' => $layoutPositions[$id] ?? ['x' => 0, 'y' => 0],
+                'draggable' => true,
+                'data' => [
+                    'label' => $node['label'] ?? $id,
+                    'kind' => $node['group'] ?? 'device',
+                    'connectable' => array_key_exists($id, $nodeOptions),
+                    'status' => $node['status'] ?? 'unknown',
+                    'alarm' => $node['alarm'] ?? 'unknown',
+                    'scope' => $node['scope'] ?? 'core',
+                    'reseller_id' => $node['reseller_id'] ?? null,
+                    'description' => $node['title'] ?? '',
+                    'url' => $node['url'] ?? null,
+                    'ip_address' => $node['ip_address'] ?? null,
+                    'vendor' => $node['device_vendor'] ?? null,
+                    'model' => $node['device_model'] ?? null,
+                    'serial' => $node['device_serial'] ?? null,
+                    'onu_serial' => $node['onu_serial'] ?? null,
+                    'onu_mac' => $node['onu_mac'] ?? null,
+                    'rx_power' => $node['rx_power'] ?? null,
+                    'tx_power' => $node['tx_power'] ?? null,
+                    'port_counts' => $node['port_counts'] ?? [],
+                    'onu_total' => $node['onu_total'] ?? null,
+                    'onu_online' => $node['onu_online'] ?? null,
+                    'onu_offline' => $node['onu_offline'] ?? null,
+                    'onu_unknown' => $node['onu_unknown'] ?? null,
+                    'reseller_customers' => $node['reseller_customers'] ?? 0,
+                    'ports' => $node['ports'] ?? [],
+                    'port_telemetry_fresh' => $node['port_telemetry_fresh'] ?? $node['telemetry_fresh'] ?? false,
+                    'port_sampled_at' => $node['port_sampled_at'] ?? $node['sampled_at'] ?? null,
+                    'traffic_rx_bps' => $node['traffic_rx_bps'] ?? null,
+                    'traffic_tx_bps' => $node['traffic_tx_bps'] ?? null,
+                    'cpu_percent' => $node['cpu_percent'] ?? null,
+                    'memory_percent' => $node['memory_percent'] ?? null,
+                    'latency_ms' => $node['last_latency_ms'] ?? null,
+                    'avg_rx_dbm' => $node['avg_rx_dbm'] ?? null,
+                    'port_status' => $node['port_status'] ?? null,
+                    'latitude' => $node['latitude'] ?? null,
+                    'longitude' => $node['longitude'] ?? null,
+                ],
+            ];
+        })->values()->all();
+        $flowEdges = collect($graphEdges)->map(function (array $edge) use ($alarmByNode, $nodeScopeById) {
+            return [
+                'id' => (string) $edge['id'],
+                'source' => (string) $edge['from'],
+                'target' => (string) $edge['to'],
+                'type' => 'smoothstep',
+                'label' => $edge['label'] ?? null,
+                'animated' => false,
+                'data' => [
+                    'connection_type' => $edge['connection_type'] ?? 'ethernet',
+                    'traffic_mbps' => $edge['traffic_mbps'] ?? null,
+                    'capacity_mbps' => $edge['capacity_mbps'] ?? null,
+                    'utilization' => $edge['utilization'] ?? null,
+                    'latency_ms' => $edge['latency_ms'] ?? null,
+                    'packet_loss' => $edge['packet_loss'] ?? null,
+                    'dashes' => (bool) ($edge['dashes'] ?? false),
+                    'source_core_color' => $edge['source_core_hex'] ?? null,
+                    'target_core_color' => $edge['target_core_hex'] ?? null,
+                    'fiber_core_color' => $edge['fiber_core_color_hex'] ?? null,
+                    'alarm' => in_array('critical', [$alarmByNode[$edge['from']] ?? 'unknown', $alarmByNode[$edge['to']] ?? 'unknown'], true)
+                        ? 'critical'
+                        : (in_array('warning', [$alarmByNode[$edge['from']] ?? 'unknown', $alarmByNode[$edge['to']] ?? 'unknown'], true) ? 'warning' : 'online'),
+                    'baseLabel' => $edge['label'] ?? null,
+                    'scope' => ($nodeScopeById[$edge['from']] ?? 'core') === 'reseller' && ($nodeScopeById[$edge['to']] ?? 'core') === 'reseller' ? 'reseller' : 'core',
+                ],
+            ];
+        })->values()->all();
+        $telemetrySummary = [
+            'routers' => collect($nodes)->where('group', 'router')->count(),
+            'olts' => collect($nodes)->where('group', 'olt')->count(),
+            'pons' => collect($nodes)->where('group', 'olt_pon')->count(),
+            'onus' => collect($nodes)->where('group', 'onu')->count(),
+            'customers' => collect($nodes)->where('group', 'customer')->count(),
+            'fresh_olts' => collect($nodes)->where('group', 'olt')->where('port_telemetry_fresh', true)->count(),
+            'online' => collect($nodes)->where('status', 'online')->count(),
+            'offline' => collect($nodes)->where('status', 'offline')->count(),
+            'unknown' => collect($nodes)->where('status', 'unknown')->count(),
+            'open_alerts' => $networkAlerts->count(),
+        ];
         $customNodes = NetworkTopologyNode::query()->where('map_id', $this->mapId)->when($this->mode === 'live', fn ($q) => $q->where('is_published', true))->latest()->get();
         $sourcePortOptions = []; $targetPortOptions = [];
         foreach ($customNodes->where('type', 'splitter') as $splitter) {
@@ -1636,7 +1848,7 @@ class NetworkTopology extends Component
             $portStats[$splitter->id] = ['in_capacity'=>$inCapacity,'out_capacity'=>$outCapacity,'in_used'=>count($usedIn),'out_used'=>count($usedOut),'in_free'=>max(0,$inCapacity-count($usedIn)),'out_free'=>max(0,$outCapacity-count($usedOut)),'in_ports'=>$usedIn,'out_ports'=>$usedOut];
         }
         $statusSummary = collect($nodes)->countBy('status')->all();
-        return view('livewire.network-topology', compact('nodes', 'links', 'graphEdges', 'nodeOptions', 'customNodes', 'statusSummary', 'mappingHealth', 'fiberSummary', 'portStats', 'sourcePortOptions', 'targetPortOptions', 'branchHealth', 'maps', 'currentMap', 'layoutPositions'))
+        return view('livewire.network-topology-v2', compact('nodes', 'links', 'graphEdges', 'nodeOptions', 'customNodes', 'statusSummary', 'mappingHealth', 'fiberSummary', 'portStats', 'sourcePortOptions', 'targetPortOptions', 'branchHealth', 'maps', 'currentMap', 'layoutPositions', 'flowNodes', 'flowEdges', 'telemetrySummary', 'networkAlerts'))
             ->layout('layouts.app');
     }
 }

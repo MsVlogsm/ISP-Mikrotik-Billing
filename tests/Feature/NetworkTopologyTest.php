@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Livewire\NetworkTopology;
 use App\Livewire\NetworkMap;
 use App\Models\NetworkInventoryDevice;
+use App\Models\NetworkEvent;
 use App\Models\OltLiveMetricSnapshot;
 use App\Models\OltLiveMetricPort;
 use App\Models\MainSiteData;
@@ -15,6 +16,7 @@ use App\Models\RouterList;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -148,8 +150,8 @@ class NetworkTopologyTest extends TestCase
 
     public function test_topology_and_optical_audit_routes_render_for_network_admin(): void
     {
-        $this->get(route('network-topology.designer'))->assertOk()->assertSee('Diagrams')->assertSee('Load Sample');
-        $this->get(route('network-topology.live'))->assertOk()->assertSee('Network Topology v2')->assertSee('Auto Organize')->assertSee('Save Layout')->assertSee('Health & RCA');
+        $this->get(route('network-topology.designer'))->assertOk()->assertSee('Diagrams')->assertSee('Saved Diagrams')->assertSee('New Diagram')->assertSee('Load Sample')->assertSee('Diagram ID');
+        $this->get(route('network-topology.live'))->assertOk()->assertSee('Network Topology v2')->assertSee('Auto Organize')->assertSee('Save Layout')->assertSee('Health & RCA')->assertSee('Live Traffic')->assertSee('Live Telemetry')->assertSee('All Infrastructure (Core + Resellers)')->assertSee('xlink-network-topology-v2');
         $this->get(route('optical-audit'))->assertOk()->assertSee('Virtual OTDR / Optical Audit');
     }
 
@@ -192,7 +194,7 @@ class NetworkTopologyTest extends TestCase
 
         Livewire::test(NetworkTopology::class, ['mode' => 'live'])
             ->assertViewHas('nodes', function ($nodes) {
-                return !collect($nodes)->contains(fn ($node) => ($node['label'] ?? '') === 'Internet');
+                return !collect($nodes)->contains(fn ($node) => in_array(($node['label'] ?? ''), ['MikroTik Router', 'OLT Device'], true));
             });
     }
 
@@ -305,6 +307,112 @@ class NetworkTopologyTest extends TestCase
             });
     }
 
+
+    public function test_flow_canvas_connection_is_saved_only_as_an_unpublished_draft(): void
+    {
+        $router = RouterList::create([
+            'router_name' => 'Draft Source Router',
+            'ip_address' => '192.0.2.88',
+            'username' => 'private-router-user',
+            'password' => 'private-router-password',
+            'action' => 'connected',
+        ]);
+        $device = NetworkInventoryDevice::create([
+            'type' => 'switch',
+            'name' => 'Draft Target Switch',
+            'ip_address' => '192.0.2.89',
+            'status' => 'unknown',
+            'health_status' => 'unknown',
+        ]);
+
+        Livewire::test(NetworkTopology::class, ['mode' => 'designer'])
+            ->call('saveFlowConnection', [
+                'source' => 'router:'.$router->id,
+                'target' => 'device:'.$device->id,
+            ])
+            ->assertSee('Draft connection created.');
+
+        $this->assertDatabaseHas('network_topology_links', [
+            'source_key' => 'router:'.$router->id,
+            'target_key' => 'device:'.$device->id,
+            'connection_type' => 'logical_service',
+            'is_published' => false,
+            'verification_status' => 'pending',
+        ]);
+    }
+
+    public function test_telemetry_endpoint_returns_fresh_inventory_and_alerts_without_credentials(): void
+    {
+        Queue::fake();
+
+        $olt = NetworkInventoryDevice::create([
+            'type' => 'olt',
+            'name' => 'Telemetry API OLT',
+            'vendor' => 'VSOL',
+            'model' => 'V1600D4',
+            'ip_address' => '192.0.2.90',
+            'status' => 'online',
+            'health_status' => 'online',
+            'last_checked_at' => now(),
+            'is_active' => true,
+            'username' => 'must-not-leak-username',
+            'password' => 'must-not-leak-password',
+            'snmp_community' => 'must-not-leak-community',
+        ]);
+        $snapshot = OltLiveMetricSnapshot::create([
+            'olt_device_id' => $olt->id,
+            'sampled_at' => now(),
+            'poll_status' => 'success',
+            'interface_count' => 1,
+            'pon_up' => 1,
+            'onu_total' => 2,
+            'onu_online' => 2,
+        ]);
+        OltLiveMetricPort::create([
+            'snapshot_id' => $snapshot->id,
+            'olt_device_id' => $olt->id,
+            'if_index' => 101,
+            'interface_name' => 'EPON0/1',
+            'role' => 'pon',
+            'oper_status' => 'up',
+            'in_bps' => 1250000,
+            'out_bps' => 2500000,
+            'sampled_at' => now(),
+        ]);
+        \App\Models\OltOnuCustomerMapping::create([
+            'olt_device_id' => $olt->id,
+            'onu_id' => '1',
+            'pon_port' => '1',
+            'status' => 'online',
+            'last_seen_at' => now(),
+        ]);
+        NetworkEvent::create([
+            'device_id' => $olt->id,
+            'source_type' => 'monitoring',
+            'event_type' => 'pon_alarm',
+            'severity' => 'critical',
+            'title' => 'Telemetry API test alarm',
+            'message' => 'Read-only alert payload.',
+            'status' => 'open',
+            'first_seen_at' => now(),
+            'last_seen_at' => now(),
+        ]);
+
+        $response = $this->getJson(route('network-topology.telemetry'))
+            ->assertOk()
+            ->assertJsonPath('devices.'.$olt->id.'.telemetry_fresh', true)
+            ->assertJsonPath('devices.'.$olt->id.'.ports.0.name', 'EPON0/1')
+            ->assertJsonPath('devices.'.$olt->id.'.ports.0.rx_bps', 1250000)
+            ->assertJsonPath('pons.pon:'.$olt->id.':1.telemetry_fresh', true)
+            ->assertJsonPath('pons.pon:'.$olt->id.':1.traffic_rx_bps', 1250000)
+            ->assertJsonPath('pons.pon:'.$olt->id.':1.traffic_tx_bps', 2500000)
+            ->assertJsonPath('alerts.0.title', 'Telemetry API test alarm');
+
+        $payload = $response->getContent();
+        $this->assertStringNotContainsString('must-not-leak-username', $payload);
+        $this->assertStringNotContainsString('must-not-leak-password', $payload);
+        $this->assertStringNotContainsString('must-not-leak-community', $payload);
+    }
 
     public function test_live_topology_builds_physical_paths_from_verified_fiber_records_only(): void
     {
