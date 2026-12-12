@@ -18,7 +18,6 @@
 @media(max-width:575px){.dashboard-priority-metrics{grid-template-columns:1fr 1fr;gap:7px}.dashboard-priority-metrics .dashboard-card{grid-template-columns:42px minmax(0,1fr)}.dashboard-priority-metrics .dashboard-card-icon{width:42px;min-height:70px;font-size:1.3rem}.dashboard-priority-metrics .dashboard-card-value{font-size:1.1rem}}
 </style>
 @endpush
-<x-slot name="header">{{ __('Dashboard') }}</x-slot>
 @php
 $total=(int)($activeCustomerTotal??0); $online=(int)($onlineNow??0); $livePpp=$livePppSessions??null; $livePppTelemetry=$livePppTelemetry??[];
 $company=(int)($activeCompany??0); $reseller=(int)($activeReseller??0);

@@ -318,7 +318,7 @@
         border-color: var(--aix-template-primary);
     }
     html[data-aix-navbar-type="sticky"] .navbar-vertical {
-        position: sticky !important;
+        position: fixed !important;
         top: 0 !important;
         align-self: flex-start;
         height: 100vh !important;
