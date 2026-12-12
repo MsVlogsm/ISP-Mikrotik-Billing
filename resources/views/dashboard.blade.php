@@ -1,6 +1,6 @@
 <x-app-layout>
 @push('styles')
-<link rel="stylesheet" href="{{ asset('xlink-dashboard/dashboard-presets.css') }}">
+<link rel="stylesheet" href="{{ asset('xlink-dashboard/dashboard-presets.css') }}?v={{ filemtime(public_path('xlink-dashboard/dashboard-presets.css')) }}">
 <link rel="stylesheet" href="{{ asset('xlink-dashboard/dashboard-live.css') }}">
 <link rel="stylesheet" href="{{ asset('xlink-dashboard/layout-fixes.css') }}">
 <link rel="stylesheet" href="{{ asset('xlink-dashboard/report-ux.css') }}">
