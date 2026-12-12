@@ -164,11 +164,6 @@
         @php
             $aixSidebarSections = [
                 [
-                    'items' => [
-                        ['label' => 'Template Customizer', 'description' => 'Customize and preview in real time', 'icon' => 'bi-palette2', 'target' => 'aixTemplateCustomizer'],
-                    ],
-                ],
-                [
                     'heading' => 'Overview',
                     'items' => [
                         ['label' => 'Dashboard', 'icon' => 'bi-speedometer2', 'url' => route('dashboard')],
@@ -303,6 +298,7 @@
                     'items' => [
                         ['label' => 'Settings', 'icon' => 'bi-gear', 'id' => 'aixSettingsMenu', 'children' => [
                             ['label' => 'System Settings', 'url' => route('xlink.system-settings')],
+                            ['label' => 'Template Customizer', 'target' => 'aixTemplateCustomizer'],
                             ['label' => 'App Activation', 'url' => route('site-settings')],
                             ['label' => 'Payment Gateways', 'url' => route('mobile-banking.gateways')],
                             ['label' => 'AI Assistant', 'url' => route('ai-engineer')],
@@ -346,7 +342,11 @@
                             <ul class="nav collapse" id="{{ $item['id'] }}">
                                 @foreach ($item['children'] as $child)
                                     @if (empty($child['permission']) || auth()->user()->can($child['permission']))
-                                        <li class="nav-item"><a wire:navigate.hover wire:current="active" class="nav-link" href="{{ $child['url'] }}"><span class="nav-link-text ps-1">{{ __($child['label']) }}</span></a></li>
+                                        @if (!empty($child['target']))
+                                            <li class="nav-item"><a class="nav-link" href="#{{ $child['target'] }}" data-bs-toggle="offcanvas" role="button" aria-controls="{{ $child['target'] }}"><span class="nav-link-text ps-1">{{ __($child['label']) }}</span></a></li>
+                                        @else
+                                            <li class="nav-item"><a wire:navigate.hover wire:current="active" class="nav-link" href="{{ $child['url'] }}"><span class="nav-link-text ps-1">{{ __($child['label']) }}</span></a></li>
+                                        @endif
                                     @endif
                                 @endforeach
                             </ul>
