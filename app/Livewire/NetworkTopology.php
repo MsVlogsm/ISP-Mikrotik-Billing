@@ -1515,6 +1515,34 @@ class NetworkTopology extends Component
             return $link;
         });
 
+        if ($this->mode === 'designer') {
+            $customNodeKeys = NetworkTopologyNode::query()
+                ->where('map_id', $this->mapId)
+                ->pluck('id')
+                ->map(fn ($id) => 'topology:'.$id);
+            $diagramNodeKeys = $links->flatMap(fn ($link) => [$link->source_key, $link->target_key])
+                ->merge($customNodeKeys)
+                ->filter()
+                ->unique()
+                ->values();
+            $diagramNodes = collect($nodes)->keyBy('id');
+
+            foreach ($diagramNodeKeys as $key) {
+                if ($diagramNodes->has($key)) continue;
+
+                $diagramNodes->put($key, [
+                    'id' => $key,
+                    'label' => 'Unresolved endpoint · '.$key,
+                    'group' => 'unresolved',
+                    'status' => 'unknown',
+                    'title' => 'This saved connection references a network inventory record that is not currently available.',
+                    'url' => null,
+                ]);
+            }
+
+            $nodes = $diagramNodeKeys->map(fn ($key) => $diagramNodes->get($key))->values()->all();
+        }
+
         $graphEdges = [];
         $nodeKeys = collect($nodes)->pluck('id')->all();
         foreach ($links as $link) {
@@ -1733,7 +1761,24 @@ class NetworkTopology extends Component
         }
 
         $maps = NetworkTopologyMap::withCount(['nodes', 'links'])->orderByDesc('is_default')->orderBy('name')->get();
-        $currentMap = NetworkTopologyMap::findOrFail($this->mapId);
+        $mapNodeKeys = NetworkTopologyNode::query()
+            ->whereIn('map_id', $maps->pluck('id'))
+            ->get(['map_id', 'id'])
+            ->groupBy('map_id')
+            ->map(fn ($mapNodes) => $mapNodes->map(fn ($node) => 'topology:'.$node->id));
+        $mapLinkEndpoints = NetworkTopologyLink::query()
+            ->whereIn('map_id', $maps->pluck('id'))
+            ->get(['map_id', 'source_key', 'target_key'])
+            ->groupBy('map_id');
+        foreach ($maps as $map) {
+            $keys = $mapNodeKeys->get($map->id, collect());
+            $keys = $keys->merge($mapLinkEndpoints->get($map->id, collect())
+                ->flatMap(fn ($link) => [$link->source_key, $link->target_key])
+                ->map(fn ($key) => str_starts_with((string) $key, 'custom:') ? 'topology:'.substr((string) $key, 7) : $key));
+            $map->setAttribute('canvas_nodes_count', $keys->filter()->unique()->count());
+        }
+        $currentMap = $maps->firstWhere('id', $this->mapId);
+        abort_unless($currentMap, 404);
         $nodeOptions = $this->nodeOptions();
         $alarmByNode = collect($nodes)->mapWithKeys(fn ($node) => [(string) $node['id'] => $node['alarm'] ?? 'unknown'])->all();
         $nodeScopeById = collect($nodes)->mapWithKeys(fn ($node) => [(string) $node['id'] => $node['scope'] ?? 'core'])->all();
