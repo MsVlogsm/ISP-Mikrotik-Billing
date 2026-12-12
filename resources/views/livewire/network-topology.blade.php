@@ -6,14 +6,15 @@
 </style>
 <link rel="stylesheet" href="https://unpkg.com/vis-network/styles/vis-network.min.css">
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
- <div><span class="text-uppercase small text-muted fw-semibold">Network Centre</span><h3 class="mb-0">{{ $mode==='designer'?'Topology Designer':'Live Topology' }}</h3><small class="nt-muted">Device links, uplinks, fiber cores and logical service paths. Live view includes saved OLT/ONU/customer relationships.</small></div>
+ <div><span class="text-uppercase small text-muted fw-semibold">Network Centre</span><h3 class="mb-0">{{ $mode==='designer'?'Diagrams':'Network Topology v2' }}</h3><small class="nt-muted">{{ $mode==='designer'?'Create, select and manage network diagrams.':'Auto-discovered physical topology mapping' }}</small></div>
  <div class="d-flex gap-2"><a class="btn btn-outline-secondary" href="{{ route('device-manager') }}"><i class="bi bi-hdd-network me-1"></i>Device Manager</a><a class="btn btn-outline-primary" href="{{ route('network-map') }}"><i class="bi bi-map me-1"></i>Geographic Map</a><a class="btn btn-outline-primary" href="{{ route('fiber-mapping') }}"><i class="bi bi-diagram-3 me-1"></i>Manual Fiber Mapping</a><a class="btn btn-outline-info" href="{{ route('optical-audit') }}"><i class="bi bi-activity me-1"></i>Optical Audit</a>
  @if($mode==='designer')<a class="btn btn-success" href="{{ route('network-topology.live') }}"><i class="bi bi-broadcast me-1"></i>Open Live Topology</a>@else<a class="btn btn-outline-primary" href="{{ route('network-topology.designer') }}"><i class="bi bi-pencil-square me-1"></i>Topology Designer</a>@endif</div>
 </div>
 @if($message)<div class="alert alert-success py-2">{{ $message }}</div>@endif
-<div class="nt-card p-3 mb-3"><div class="row g-2 align-items-end"><div class="col-md-5"><label class="form-label small fw-semibold mb-1">Topology Map</label><select wire:model.live="mapId" class="form-select form-select-sm">@foreach($maps as $map)<option value="{{ $map->id }}">{{ $map->name }}{{ $map->is_default ? ' · Default' : '' }}</option>@endforeach</select></div>@if($mode==='designer')<div class="col-md-3"><input wire:model="newMapName" class="form-control form-control-sm" placeholder="New map name"></div><div class="col-md-3"><input wire:model="newMapDescription" class="form-control form-control-sm" placeholder="Description (optional)"></div><div class="col-md-1 d-grid"><button wire:click="createMap" class="btn btn-sm btn-primary">New</button></div><div class="col-12 d-flex flex-wrap gap-2 justify-content-between align-items-center"><span class="nt-muted">New = empty map · Clone = full independent copy of the selected map.</span><div class="d-flex flex-wrap gap-2"><button wire:click="cloneMap" class="btn btn-sm btn-outline-primary"><i class="bi bi-copy me-1"></i>Clone Selected</button><button wire:click="exportMap" class="btn btn-sm btn-outline-primary"><i class="bi bi-download me-1"></i>Export / Backup</button><label class="btn btn-sm btn-outline-success mb-0"><i class="bi bi-upload me-1"></i>Import Backup<input type="file" wire:model="topologyImportFile" accept=".json,application/json" hidden></label><button wire:click="importMap" wire:loading.attr="disabled" class="btn btn-sm btn-success">Restore Selected Map</button><button wire:click="deleteMap" wire:confirm="Delete this topology map and all its saved nodes/connections?" class="btn btn-sm btn-outline-danger">Delete Selected Map</button></div></div><div class="col-12">@error('topologyImportFile')<div class="text-danger small">{{ $message }}</div>@enderror@if($topologyImportFile)<div class="small text-success">Backup selected: {{ $topologyImportFile->getClientOriginalName() }} — Restore will replace the selected map.</div>@endif</div>@else<div class="col-md-7"><span class="nt-muted">Live view follows the selected saved topology map.</span></div>@endif</div></div>
+<div class="nt-card p-3 mb-3">@if($mode==='designer')<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><strong>Diagrams</strong><span class="nt-muted">Diagram ID: {{ $mapId }}</span></div>@endif<div class="row g-2 align-items-end"><div class="col-md-5"><label class="form-label small fw-semibold mb-1">Topology Map</label><select wire:model.live="mapId" class="form-select form-select-sm">@foreach($maps as $map)<option value="{{ $map->id }}">{{ $map->name }} #{{ $map->id }}{{ $map->is_default ? ' · Default' : '' }}</option>@endforeach</select></div>@if($mode==='designer')<div class="col-md-3"><input wire:model="newMapName" class="form-control form-control-sm" placeholder="New map name"></div><div class="col-md-3"><input wire:model="newMapDescription" class="form-control form-control-sm" placeholder="Description (optional)"></div><div class="col-md-1 d-grid"><button wire:click="createMap" class="btn btn-sm btn-primary">New</button></div><div class="col-12 d-flex flex-wrap gap-2 justify-content-between align-items-center"><span class="nt-muted">New = empty map · Clone = full independent copy of the selected map.</span><div class="d-flex flex-wrap gap-2"><button wire:click="cloneMap" class="btn btn-sm btn-outline-primary"><i class="bi bi-copy me-1"></i>Clone Selected</button><button wire:click="exportMap" class="btn btn-sm btn-outline-primary"><i class="bi bi-download me-1"></i>Export / Backup</button><label class="btn btn-sm btn-outline-success mb-0"><i class="bi bi-upload me-1"></i>Import Backup<input type="file" wire:model="topologyImportFile" accept=".json,application/json" hidden></label><button wire:click="importMap" wire:loading.attr="disabled" class="btn btn-sm btn-success">Restore Selected Map</button><button wire:click="deleteMap" wire:confirm="Delete this topology map and all its saved nodes/connections?" class="btn btn-sm btn-outline-danger">Delete Selected Map</button></div></div><div class="col-12">@error('topologyImportFile')<div class="text-danger small">{{ $message }}</div>@enderror@if($topologyImportFile)<div class="small text-success">Backup selected: {{ $topologyImportFile->getClientOriginalName() }} — Restore will replace the selected map.</div>@endif</div>@else<div class="col-md-7"><span class="nt-muted">Live view follows the selected saved topology map.</span></div>@endif</div></div>
+@if($mode==='designer')<div class="nt-card p-3 mb-3"><div class="d-flex flex-wrap align-items-end gap-2"><div class="me-auto"><strong>Selected Diagram</strong><div class="nt-muted">{{ $currentMap->name }} · Diagram ID: {{ $currentMap->id }}</div></div><div style="min-width:220px"><label class="form-label small mb-1" for="xlink-diagram-rename">Rename</label><input id="xlink-diagram-rename" wire:model="renameMapName" class="form-control form-control-sm" maxlength="120"></div><button wire:click="renameMap" class="btn btn-sm btn-outline-primary">Rename</button><button wire:click="loadSample" class="btn btn-sm btn-outline-success"><i class="bi bi-diagram-3 me-1"></i>Load Sample</button></div></div>@endif
 @if($mode==='live')<div class="alert alert-info py-2"><strong>Read-only live view.</strong> Device availability comes from the latest saved snapshot. ONU/customer links come from the current OLT mapping ledger; no demo devices are inserted.</div>@endif
-@if($mode==='live')<div class="nt-card p-3 mb-3"><div class="d-flex justify-content-between mb-2"><strong>Fiber Branch Health</strong><span class="nt-muted">OLT/PON & Splitter downstream impact</span><span class="badge bg-light text-dark border">Live impact</span></div><div class="row g-2">@forelse(array_slice($branchHealth,0,8) as $b)<div class="col-md-6 col-xl-3"><div class="border rounded-3 p-2"><div class="d-flex justify-content-between"><strong>{{ $b['label'] }}</strong><span class="badge {{ $b['alarm']==='critical'?'bg-danger':($b['alarm']==='warning'?'bg-warning text-dark':'bg-success') }}">{{ strtoupper($b['alarm']) }}</span></div><div class="small text-muted mt-1">{{ $b['offline'] }} offline · {{ $b['affected'] }} affected</div><div class="progress mt-2" style="height:5px"><div class="progress-bar {{ $b['offline']>0?'bg-danger':($b['affected']>0?'bg-warning':'bg-success') }}" style="width:{{ min(100, max(4, $b['affected']*10)) }}%"></div></div></div></div>@empty<div class="col-12 text-muted">No OLT/PON or splitter branches available.</div>@endforelse</div></div>@endif@if($mode==='live' && $mappingHealth)<div class="row g-2 mb-3"><div class="col-md-3"><div class="nt-card p-3"><div class="nt-muted">ONU mappings</div><strong class="fs-5">{{ $mappingHealth['total'] }}</strong></div></div><div class="col-md-3"><div class="nt-card p-3"><div class="nt-muted">Unmapped customer</div><strong class="fs-5">{{ $mappingHealth['unmapped_customer'] }}</strong></div></div><div class="col-md-3"><div class="nt-card p-3"><div class="nt-muted">Stale &gt; 15 min</div><strong class="fs-5">{{ $mappingHealth['stale'] }}</strong></div></div><div class="col-md-3"><div class="nt-card p-3"><div class="nt-muted">Data issues</div><strong class="fs-5">{{ $mappingHealth['missing_olt'] + $mappingHealth['missing_identifier'] + $mappingHealth['missing_identity'] + $mappingHealth['invalid_status'] }}</strong></div></div></div>@endif
+@if($mode==='live')<div id="xlink-topology-health-panel" class="nt-card p-3 mb-3 d-none"><div class="d-flex justify-content-between mb-2"><strong>Fiber Branch Health</strong><span class="nt-muted">OLT/PON & Splitter downstream impact</span><span class="badge bg-light text-dark border">Live impact</span></div><div class="row g-2">@forelse(array_slice($branchHealth,0,8) as $b)<div class="col-md-6 col-xl-3"><div class="border rounded-3 p-2"><div class="d-flex justify-content-between"><strong>{{ $b['label'] }}</strong><span class="badge {{ $b['alarm']==='critical'?'bg-danger':($b['alarm']==='warning'?'bg-warning text-dark':'bg-success') }}">{{ strtoupper($b['alarm']) }}</span></div><div class="small text-muted mt-1">{{ $b['offline'] }} offline · {{ $b['affected'] }} affected</div><div class="progress mt-2" style="height:5px"><div class="progress-bar {{ $b['offline']>0?'bg-danger':($b['affected']>0?'bg-warning':'bg-success') }}" style="width:{{ min(100, max(4, $b['affected']*10)) }}%"></div></div></div></div>@empty<div class="col-12 text-muted">No OLT/PON or splitter branches available.</div>@endforelse</div></div>@endif@if($mode==='live' && $mappingHealth)<div class="row g-2 mb-3"><div class="col-md-3"><div class="nt-card p-3"><div class="nt-muted">ONU mappings</div><strong class="fs-5">{{ $mappingHealth['total'] }}</strong></div></div><div class="col-md-3"><div class="nt-card p-3"><div class="nt-muted">Unmapped customer</div><strong class="fs-5">{{ $mappingHealth['unmapped_customer'] }}</strong></div></div><div class="col-md-3"><div class="nt-card p-3"><div class="nt-muted">Stale &gt; 15 min</div><strong class="fs-5">{{ $mappingHealth['stale'] }}</strong></div></div><div class="col-md-3"><div class="nt-card p-3"><div class="nt-muted">Data issues</div><strong class="fs-5">{{ $mappingHealth['missing_olt'] + $mappingHealth['missing_identifier'] + $mappingHealth['missing_identity'] + $mappingHealth['invalid_status'] }}</strong></div></div></div>@endif
 @if($mode==='live' && $fiberSummary)
 <div class="nt-card p-3 mb-3">
  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"><strong>Verified Physical Fiber Plant</strong><a href="{{ route('fiber-mapping') }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-diagram-3 me-1"></i>Manage Fiber Records</a></div>
@@ -32,11 +33,12 @@
 @endif
 <div class="row g-3">
  <div class="{{ $mode==='designer'?'col-xl-8':'col-12' }}"><div class="nt-card p-3">
-  <div class="d-flex justify-content-between align-items-center mb-2"><div><strong>Network Graph</strong><div class="nt-muted"><span id="xlink-topology-visible-count">{{ count($nodes) }} / {{ count($nodes) }} nodes shown</span> · {{ count($graphEdges) }} connections</div></div><div class="d-flex align-items-center gap-2">@if($mode==='live')<button type="button" id="xlink-topology-show-all" class="btn btn-sm btn-outline-primary">Show everything</button><button type="button" id="xlink-topology-overview" class="btn btn-sm btn-outline-secondary">Overview</button>@endif<span class="badge bg-light text-dark">Click node = next hop</span><button type="button" id="xlink-auto-layout" class="btn btn-sm btn-outline-success">Auto Layout</button><button type="button" id="xlink-weathermap" class="btn btn-sm btn-outline-info">WeatherMap</button><button type="button" id="xlink-fullscreen" class="btn btn-sm btn-outline-dark">Fullscreen</button>@if($mode==='live')<span id="xlink-topology-live-state" class="badge bg-success">LIVE</span><button type="button" id="xlink-topology-refresh" class="btn btn-sm btn-outline-primary"><i class="bi bi-arrow-clockwise me-1"></i>Refresh</button><button type="button" id="xlink-topology-sync" class="btn btn-sm btn-outline-warning"><i class="bi bi-lightning-charge me-1"></i>Sync Live</button>@endif</div></div>
+  <div class="d-flex justify-content-between align-items-center mb-2"><div><strong>Network Graph</strong><div class="nt-muted"><span id="xlink-topology-visible-count">{{ count($nodes) }} / {{ count($nodes) }} nodes shown</span> · {{ count($graphEdges) }} connections</div></div><div class="d-flex align-items-center gap-2">@if($mode==='live')<button type="button" id="xlink-topology-show-all" class="btn btn-sm btn-outline-primary">Show everything</button><button type="button" id="xlink-topology-overview" class="btn btn-sm btn-outline-secondary">Overview</button>@endif<span class="badge bg-light text-dark">Click node = next hop</span><button type="button" id="xlink-auto-layout" class="btn btn-sm btn-outline-success">{{ $mode==='live'?'Auto Organize':'Auto Layout' }}</button><button type="button" id="xlink-weathermap" class="btn btn-sm btn-outline-info">WeatherMap</button><button type="button" id="xlink-fullscreen" class="btn btn-sm btn-outline-dark">Fullscreen</button>@if($mode==='live')<span id="xlink-topology-live-state" class="badge bg-success">LIVE</span><button type="button" id="xlink-topology-refresh" class="btn btn-sm btn-outline-primary"><i class="bi bi-arrow-clockwise me-1"></i>Refresh</button><button type="button" id="xlink-topology-sync" class="btn btn-sm btn-outline-warning"><i class="bi bi-lightning-charge me-1"></i>Sync Live</button>@endif</div></div>
+  @if($mode==='live')<div class="d-flex flex-wrap align-items-center gap-3 mb-2"><label class="small fw-semibold mb-0" for="xlink-topology-scope">Infrastructure</label><select id="xlink-topology-scope" class="form-select form-select-sm" style="max-width:300px"><option value="all">All Infrastructure (Core + Resellers)</option><option value="core">ISP Core Infrastructure Only</option></select><label class="form-check form-switch small mb-0"><input id="xlink-topology-health-toggle" class="form-check-input" type="checkbox"><span class="form-check-label">Health &amp; RCA <span id="xlink-topology-health-label">OFF</span></span></label><label class="form-check form-switch small mb-0"><input id="xlink-topology-traffic-toggle" class="form-check-input" type="checkbox"><span class="form-check-label">Live Traffic <span id="xlink-topology-traffic-label">OFF</span></span></label><button type="button" id="xlink-topology-save-layout" class="btn btn-sm btn-outline-primary"><i class="bi bi-save me-1"></i>Save Layout</button></div>@endif
   <div class="input-group input-group-sm mb-2"><span class="input-group-text"><i class="bi bi-search"></i></span><input id="xlink-topology-search" class="form-control" placeholder="Search customer, ONU, OLT, splitter, port…"><button type="button" id="xlink-topology-locate" class="btn btn-primary">Locate</button></div><div class="d-flex flex-wrap align-items-center gap-2 mb-2"><span class="small text-muted fw-semibold">POP / Site:</span><select id="xlink-pop-filter" class="form-select form-select-sm" style="max-width:240px"><option value="">All POPs / Sites</option>@foreach($nodes as $popNode)@if(in_array($popNode['group'] ?? '', ['pop']))<option value="{{ $popNode['id'] }}">{{ $popNode['label'] }}</option>@endif@endforeach</select></div><div id="xlink-topology-search-result" class="small text-muted mb-2"></div><div class="d-flex flex-wrap gap-2 mb-2" id="xlink-topology-filters"><button type="button" class="btn btn-sm btn-outline-dark active" data-status-filter="all">All</button><button type="button" class="btn btn-sm btn-outline-success" data-status-filter="online">Online</button><button type="button" class="btn btn-sm btn-outline-danger" data-status-filter="offline">Offline</button><button type="button" class="btn btn-sm btn-outline-secondary" data-status-filter="unknown">Unknown</button></div>
   <div id="xlink-topology-graph" class="nt-canvas"></div>
   <div id="xlink-node-detail" class="nt-card mt-2 d-none"><div class="p-3 border-bottom d-flex justify-content-between align-items-center"><strong>Node Details</strong><button type="button" id="xlink-node-detail-close" class="btn btn-sm btn-outline-secondary">Close</button></div><div id="xlink-node-detail-body" class="p-3"></div></div>
-  <div class="d-flex flex-wrap gap-2 mt-2"><span class="badge bg-success">Online {{ $statusSummary['online'] ?? 0 }}</span><span class="badge bg-danger">Offline {{ $statusSummary['offline'] ?? 0 }}</span><span class="badge bg-secondary">Unknown {{ $statusSummary['unknown'] ?? 0 }}</span><span class="badge bg-light text-dark border">{{ count($graphEdges) }} paths</span><span class="badge bg-warning text-dark">Alarm propagation active</span></div><div class="nt-muted mt-2">Green = online · Red = offline · Grey = unknown · Fiber = solid green · Dashed = logical service. Link labels show utilization where capacity/traffic are configured.</div>
+  <div class="d-flex flex-wrap gap-2 mt-2"><span class="badge bg-success">Online {{ $statusSummary['online'] ?? 0 }}</span><span class="badge bg-danger">Offline {{ $statusSummary['offline'] ?? 0 }}</span><span class="badge bg-secondary">Unknown {{ $statusSummary['unknown'] ?? 0 }}</span><span class="badge bg-light text-dark border">{{ count($graphEdges) }} paths</span>@if($mode==='live')<span id="xlink-topology-health-state" class="badge bg-secondary">Health &amp; RCA OFF</span>@else<span class="badge bg-warning text-dark">Alarm propagation active</span>@endif</div><div class="nt-muted mt-2">Green = online · Red = offline · Grey = unknown · Fiber = solid green · Dashed = logical service. Link labels show utilization where capacity/traffic are configured.</div>
  </div></div>
  @if($mode==='designer')
  <div class="col-xl-4"><div class="nt-card p-3"><h5 class="mb-1">Create Connection</h5><p class="nt-muted">Select existing inventory nodes. New connections remain drafts until published.</p>
@@ -83,6 +85,11 @@ window.initXlinkTopology = function () {
  const rawNodes = @json($nodes);
  const rawEdges = @json($graphEdges);
  const progressiveLive = @json($mode === 'live');
+ const savedPositions = @json($layoutPositions);
+ const hasSavedPositions = savedPositions && Object.keys(savedPositions).length > 0;
+ let infrastructureScope = 'all';
+ let healthRcaEnabled = !progressiveLive;
+ let showLiveTraffic = !progressiveLive;
  const incomingNodes = new Set(rawEdges.map(edge => edge.to));
  const overviewRoots = new Set(rawNodes.filter(node => !progressiveLive || ['router', 'olt', 'pop'].includes(node.group) || !incomingNodes.has(node.id)).map(node => node.id));
  const overviewNodes = new Set(overviewRoots);
@@ -102,7 +109,7 @@ window.initXlinkTopology = function () {
   const online = n.status === 'online';
   const offline = n.status === 'offline';
   const statusColor = online ? '#20c36b' : (offline ? '#ef4444' : '#8a96a3');
-  const alarmColor = n.alarm === 'critical' ? '#ef4444' : (n.alarm === 'warning' ? '#f59e0b' : '#536170');
+  const alarmColor = healthRcaEnabled && n.alarm === 'critical' ? '#ef4444' : (healthRcaEnabled && n.alarm === 'warning' ? '#f59e0b' : '#536170');
   const counts = n.port_counts || {};
   let ports = Array.isArray(n.ports) ? n.ports.slice(0, 16) : [];
   if (!ports.length && n.group === 'olt') {
@@ -127,30 +134,59 @@ window.initXlinkTopology = function () {
   const model = xml(n.device_model || (n.group === 'router' ? 'MikroTik Router' : n.group.toUpperCase()));
   const name = xml(String(n.label || '').slice(0,30));
   const sample = n.port_telemetry_fresh ? 'SNMP IF-MIB · '+xml(n.port_sampled_at || 'sample time unavailable') : (n.group === 'olt' ? 'Port telemetry stale / unavailable' : 'Per-port telemetry unavailable');
-  const traffic = n.port_telemetry_fresh ? 'RX '+formatRate(n.traffic_rx_bps)+'  ·  TX '+formatRate(n.traffic_tx_bps) : 'Live port traffic unavailable';
+  const traffic = !showLiveTraffic ? 'Live traffic OFF' : (n.port_telemetry_fresh ? 'RX '+formatRate(n.traffic_rx_bps)+'  ·  TX '+formatRate(n.traffic_tx_bps) : 'Live port traffic unavailable');
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="310" height="142" viewBox="0 0 310 142"><defs><linearGradient id="metal" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#344453"/><stop offset="1" stop-color="#17232e"/></linearGradient></defs><rect x="3" y="4" width="304" height="134" rx="11" fill="url(#metal)" stroke="#65788a" stroke-width="1.2"/><rect x="10" y="11" width="290" height="123" rx="7" fill="#1a2733" stroke="#405464"/><text x="18" y="24" fill="#f2f6fa" font-size="8" font-weight="700">X-LINK  ·  '+name+'</text><text x="18" y="37" fill="#9fb1c0" font-size="6.5">'+model+'</text>'+led(250,statusColor,'PWR',online)+led(270,n.port_telemetry_fresh?'#28d17c':'#647487','LINK',!!n.port_telemetry_fresh)+led(290,alarmColor,'ALM',n.alarm==='critical')+'<path d="M15 47 H295" stroke="#536777" stroke-width="1"/>'+portMarkup+'<text x="18" y="124" fill="#b7c5d1" font-size="6.3">'+xml(sample.slice(0,72))+'</text><text x="18" y="132" fill="#83c8ff" font-size="7">'+xml(traffic)+'</text></svg>';
   return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
  };
  const nodes = new vis.DataSet(rawNodes.map(n => {
   const deviceImage = buildXLinkDeviceImage(n);
   const deviceShape = deviceImage ? 'image' : ({router:'box',olt:'database',onu:'diamond',customer:'ellipse',splitter:'triangle',odf:'hexagon',pop:'star',fiber_segment:'text',olt_pon:'dot',rack:'box'}[n.group] || 'box');
+  const nodeColor = healthRcaEnabled && n.alarm === 'critical' ? '#dc2626' : (healthRcaEnabled && n.alarm === 'warning' ? '#f59e0b' : (n.status === 'online' ? '#22c55e' : (n.status === 'offline' ? '#ef4444' : (n.group === 'splitter' ? '#f59e0b' : '#94a3b8'))));
+  const saved = savedPositions && savedPositions[n.id];
+  const position = saved && Number.isFinite(Number(saved.x)) && Number.isFinite(Number(saved.y)) ? {x:Number(saved.x), y:Number(saved.y)} : {};
   return {
-   ...n, hidden: progressiveLive && !shownNodes.has(n.id), color: n.alarm === 'critical' ? '#dc2626' : (n.alarm === 'warning' ? '#f59e0b' : (n.status === 'online' ? '#22c55e' : (n.status === 'offline' ? '#ef4444' : (n.group === 'splitter' ? '#f59e0b' : '#94a3b8')))),
+   ...n, ...position, hidden: progressiveLive && !shownNodes.has(n.id), color: nodeColor,
    shape: deviceShape,
    ...(deviceImage ? {image:deviceImage,brokenImage:deviceImage,size:78,shapeProperties:{useBorderWithImage:true}} : {}),
    font: {color:getGraphTextColor(), size:13}, borderWidth:1, margin:12
   };
  }));
- const nodeAlarm=Object.fromEntries(rawNodes.map(n=>[n.id,n.alarm])); const edgeRows = rawEdges.map(e => { const u=Number(e.utilization||0); const metrics=[e.traffic_mbps!=null?e.traffic_mbps+' Mbps traffic':null,e.capacity_mbps?e.capacity_mbps+' Mbps capacity':null,e.latency_ms!=null?e.latency_ms+' ms latency':null,e.packet_loss!=null?e.packet_loss+'% loss':null].filter(Boolean).join(' · '); const alarm=nodeAlarm[e.from]==='critical'||nodeAlarm[e.to]==='critical'?'critical':(nodeAlarm[e.from]==='warning'||nodeAlarm[e.to]==='warning'?'warning':''); const color=alarm==='critical'?'#dc2626':(alarm==='warning'?'#f59e0b':(e.source_core_hex || e.target_core_hex || e.fiber_core_color_hex || (e.connection_type==='fiber_core'||e.connection_type==='splitter'?(u>=90?'#dc2626':u>=70?'#f59e0b':'#16a34a'):(e.connection_type==='uplink'?'#2563eb':'#94a3b8')))); const metric=e.utilization!==null&&e.utilization!==undefined ? ' · '+e.utilization+'%' : ''; return {...e,hidden:progressiveLive && !(shownNodes.has(e.from) && shownNodes.has(e.to)),label:(e.label||'')+metric,title:[metrics,e.source_core?'SRC Core '+e.source_core+' · '+(e.source_core_color||''):'',e.target_core?'DST Core '+e.target_core+' · '+(e.target_core_color||''):'',e.fiber_core?'Core '+e.fiber_core+' · '+(e.fiber_core_color||'colour pending'):'',e.fiber_tube_number?'Tube '+e.fiber_tube_number+' · '+(e.fiber_tube_color||''):''].filter(Boolean).join(' · ') || (e.connection_type||'Connection'),color:{color,highlight:color},width:e.utilization>=90?5:e.utilization>=70?4:2,font:{color:getGraphTextColor(),size:10,align:'middle'},smooth:{type:'dynamic'},dashes:e.dashes||false}; });
+ const nodeAlarm=Object.fromEntries(rawNodes.map(n=>[n.id,n.alarm]));
+ const edgeRows = rawEdges.map(e => {
+  const utilization = Number(e.utilization || 0);
+  const metrics = [e.traffic_mbps != null ? e.traffic_mbps + ' Mbps traffic' : null, e.capacity_mbps ? e.capacity_mbps + ' Mbps capacity' : null, e.latency_ms != null ? e.latency_ms + ' ms latency' : null, e.packet_loss != null ? e.packet_loss + '% loss' : null].filter(Boolean).join(' · ');
+  const alarm = nodeAlarm[e.from] === 'critical' || nodeAlarm[e.to] === 'critical' ? 'critical' : (nodeAlarm[e.from] === 'warning' || nodeAlarm[e.to] === 'warning' ? 'warning' : '');
+  const baseColor = e.source_core_hex || e.target_core_hex || e.fiber_core_color_hex || (e.connection_type === 'fiber_core' || e.connection_type === 'splitter' ? (utilization >= 90 ? '#dc2626' : utilization >= 70 ? '#f59e0b' : '#16a34a') : (e.connection_type === 'uplink' ? '#2563eb' : '#94a3b8'));
+  const color = healthRcaEnabled && alarm === 'critical' ? '#dc2626' : (healthRcaEnabled && alarm === 'warning' ? '#f59e0b' : baseColor);
+  const metric = showLiveTraffic && e.utilization !== null && e.utilization !== undefined ? ' · ' + e.utilization + '%' : '';
+  const baseTitle = [e.source_core ? 'SRC Core ' + e.source_core + ' · ' + (e.source_core_color || '') : '', e.target_core ? 'DST Core ' + e.target_core + ' · ' + (e.target_core_color || '') : '', e.fiber_core ? 'Core ' + e.fiber_core + ' · ' + (e.fiber_core_color || 'colour pending') : '', e.fiber_tube_number ? 'Tube ' + e.fiber_tube_number + ' · ' + (e.fiber_tube_color || '') : ''].filter(Boolean).join(' · ') || (e.connection_type || 'Connection');
+  return {
+   ...e,
+   _xlinkBaseColor: baseColor,
+   _xlinkAlarm: alarm,
+   _xlinkBaseLabel: e.label || '',
+   _xlinkTrafficTitle: [metrics, baseTitle].filter(Boolean).join(' · '),
+   _xlinkBaseTitle: baseTitle,
+   hidden: progressiveLive && !(shownNodes.has(e.from) && shownNodes.has(e.to)),
+   label: (e.label || '') + metric,
+   title: showLiveTraffic ? [metrics, baseTitle].filter(Boolean).join(' · ') : baseTitle,
+   color: {color, highlight:color},
+   width: showLiveTraffic && utilization >= 90 ? 5 : (showLiveTraffic && utilization >= 70 ? 4 : 2),
+   font: {color:getGraphTextColor(),size:10,align:'middle'},
+   smooth: {type:'dynamic'},
+   dashes: e.dashes || false
+  };
+ });
  const edges = new vis.DataSet(edgeRows);
  const network = new vis.Network(el, {nodes, edges}, {
   autoResize:true, interaction:{hover:true,navigationButtons:true,keyboard:{enabled:true}},
-  physics:{enabled:true, stabilization:{iterations:180}, barnesHut:{gravitationalConstant:-4500,springLength:150,springConstant:0.035}},
+  physics:{enabled:!hasSavedPositions, stabilization:{iterations:180}, barnesHut:{gravitationalConstant:-4500,springLength:150,springConstant:0.035}},
   edges:{arrows:{to:{enabled:true,scaleFactor:0.65}},width:2},
   groups:{router:{shape:'box'},olt:{shape:'database'},onu:{shape:'diamond'},customer:{shape:'ellipse'},splitter:{shape:'triangle'},olt_pon:{shape:'dot'},odf:{shape:'hexagon'},rack:{shape:'box'},pop:{shape:'star'},fiber_segment:{shape:'text'}}
  });
  const applyGraphVisibility = () => {
   const visible = new Set(rawNodes.filter(n => shownNodes.has(n.id)
+   && (infrastructureScope !== 'core' || !['onu','customer','reseller','subscriber'].includes(String(n.group || '').toLowerCase()))
    && (statusFilter === 'all' || n.status === statusFilter)
    && (!branchFilter || branchFilter.has(n.id))).map(n => n.id));
   nodes.update(rawNodes.map(n => ({id:n.id, hidden:!visible.has(n.id)})));
@@ -189,6 +225,68 @@ window.initXlinkTopology = function () {
   network.fit({animation:{duration:350,easingFunction:'easeInOutQuad'}});
  });
  applyGraphVisibility();
+ const scopeFilter = document.getElementById('xlink-topology-scope');
+ scopeFilter?.addEventListener('change', () => {
+  infrastructureScope = scopeFilter.value === 'core' ? 'core' : 'all';
+  applyGraphVisibility();
+  network.fit({animation:{duration:350,easingFunction:'easeInOutQuad'}});
+ });
+ const autoOrganize = document.getElementById('xlink-auto-layout');
+ autoOrganize?.addEventListener('click', () => {
+  network.setOptions({physics:{enabled:true, stabilization:{iterations:260}}});
+  network.stabilize(260);
+  network.once('stabilizationIterationsDone', () => network.setOptions({physics:{enabled:false}}));
+ });
+ const healthPanel = document.getElementById('xlink-topology-health-panel');
+ const healthToggle = document.getElementById('xlink-topology-health-toggle');
+ const healthLabel = document.getElementById('xlink-topology-health-label');
+ const healthState = document.getElementById('xlink-topology-health-state');
+ const applyHealthRca = enabled => {
+  healthRcaEnabled = !!enabled;
+  nodes.update(rawNodes.map(n => ({
+   id:n.id,
+   color:healthRcaEnabled && n.alarm === 'critical' ? '#dc2626' : (healthRcaEnabled && n.alarm === 'warning' ? '#f59e0b' : (n.status === 'online' ? '#22c55e' : (n.status === 'offline' ? '#ef4444' : (n.group === 'splitter' ? '#f59e0b' : '#94a3b8'))))
+  })));
+  edges.update(edgeRows.map(e => {
+   const color = healthRcaEnabled && e._xlinkAlarm === 'critical' ? '#dc2626' : (healthRcaEnabled && e._xlinkAlarm === 'warning' ? '#f59e0b' : e._xlinkBaseColor);
+   return {id:e.id,color:{color,highlight:color}};
+  }));
+  const imageUpdates = rawNodes.filter(n => ['router','olt','switch','access-point'].includes(n.group)).map(n => ({id:n.id,image:buildXLinkDeviceImage(n)}));
+  if (imageUpdates.length) nodes.update(imageUpdates);
+  healthPanel?.classList.toggle('d-none', !healthRcaEnabled);
+  if (healthLabel) healthLabel.textContent = healthRcaEnabled ? 'ON' : 'OFF';
+  if (healthState) { healthState.textContent = 'Health & RCA ' + (healthRcaEnabled ? 'ON' : 'OFF'); healthState.className = 'badge ' + (healthRcaEnabled ? 'bg-warning text-dark' : 'bg-secondary'); }
+ };
+ healthToggle?.addEventListener('change', () => applyHealthRca(healthToggle.checked));
+ const trafficToggle = document.getElementById('xlink-topology-traffic-toggle');
+ const trafficLabel = document.getElementById('xlink-topology-traffic-label');
+ const applyLiveTraffic = enabled => {
+  showLiveTraffic = !!enabled;
+  if (trafficLabel) trafficLabel.textContent = showLiveTraffic ? 'ON' : 'OFF';
+  edges.update(edgeRows.map(e => ({
+   id:e.id,
+   label:e._xlinkBaseLabel + (showLiveTraffic && e.utilization != null ? ' · ' + e.utilization + '%' : ''),
+   title:showLiveTraffic ? e._xlinkTrafficTitle : e._xlinkBaseTitle,
+   dashes:e.dashes || (showLiveTraffic && Number(e.traffic_mbps || 0) > 0),
+   width:showLiveTraffic && Number(e.utilization || 0) >= 90 ? 5 : (showLiveTraffic && Number(e.utilization || 0) >= 70 ? 4 : 2)
+  })));
+  const imageUpdates = rawNodes.filter(n => ['router','olt','switch','access-point'].includes(n.group)).map(n => ({id:n.id,image:buildXLinkDeviceImage(n)}));
+  if (imageUpdates.length) nodes.update(imageUpdates);
+ };
+ trafficToggle?.addEventListener('change', () => applyLiveTraffic(trafficToggle.checked));
+ const saveLayoutButton = document.getElementById('xlink-topology-save-layout');
+ saveLayoutButton?.addEventListener('click', () => {
+  const original = saveLayoutButton.innerHTML;
+  saveLayoutButton.disabled = true;
+  saveLayoutButton.textContent = 'Saving…';
+  @this.$call('saveLayout', network.getPositions()).then(() => {
+   saveLayoutButton.innerHTML = '<i class="bi bi-check2 me-1"></i>Saved';
+   setTimeout(() => { saveLayoutButton.disabled = false; saveLayoutButton.innerHTML = original; }, 1400);
+  }).catch(() => {
+   saveLayoutButton.disabled = false;
+   saveLayoutButton.innerHTML = original;
+  });
+ });
  const applyGraphTheme = () => {
   const color = getGraphTextColor();
   nodes.update(nodes.getIds().map(id => { const node = nodes.get(id); return {id, font: {...(node.font || {}), color, size: (node.font && node.font.size) || 13}}; }));
@@ -211,7 +309,7 @@ window.initXlinkTopology = function () {
    weatherBtn.dataset.active = active ? '0' : '1';
    weatherBtn.textContent = active ? 'WeatherMap' : 'WeatherMap ON';
    network.setOptions({physics:{enabled:!active, stabilization:{iterations:120}}, interaction:{hover:true,navigationButtons:true,keyboard:{enabled:true}}});
-   edgeRows.forEach(e => { if ((e.traffic_mbps||0)>0) { e.dashes=true; e.width=active?2:(Number(e.utilization||0)>=90?6:Number(e.utilization||0)>=70?5:3); }});
+   edgeRows.forEach(e => { if (showLiveTraffic && (e.traffic_mbps||0)>0) { e.dashes=true; e.width=active?2:(Number(e.utilization||0)>=90?6:Number(e.utilization||0)>=70?5:3); }});
    edges.update(edgeRows.map(e => ({id:e.id,dashes:e.dashes,width:e.width})));
  });
  const popFilter = document.getElementById('xlink-pop-filter');
@@ -269,7 +367,7 @@ network.on('click', function(params) {
 document.getElementById('xlink-node-detail-close')?.addEventListener('click',()=>document.getElementById('xlink-node-detail')?.classList.add('d-none'));
  // WeatherMap-style traffic pulse: active links periodically animate their dash offset.
  let pulse=0;
- const pulseTimer=setInterval(()=>{ if(!el._network) return; pulse=(pulse+1)%20; const pulseUpdates=[]; edgeRows.forEach(e=>{ const u=Number(e.utilization||0); if((e.traffic_mbps||0)>0 && shownNodes.has(e.from) && shownNodes.has(e.to)){ e.dashes=true; e.dashOffset=pulse; e.width=u>=90?6:u>=70?5:3; pulseUpdates.push({id:e.id,dashes:e.dashes,dashOffset:e.dashOffset,width:e.width}); }}); if(pulseUpdates.length) edges.update(pulseUpdates); }, 700);
+ const pulseTimer=setInterval(()=>{ if(!el._network || !showLiveTraffic) return; pulse=(pulse+1)%20; const pulseUpdates=[]; edgeRows.forEach(e=>{ const u=Number(e.utilization||0); if((e.traffic_mbps||0)>0 && shownNodes.has(e.from) && shownNodes.has(e.to)){ e.dashes=true; e.dashOffset=pulse; e.width=u>=90?6:u>=70?5:3; pulseUpdates.push({id:e.id,dashes:e.dashes,dashOffset:e.dashOffset,width:e.width}); }}); if(pulseUpdates.length) edges.update(pulseUpdates); }, 700);
  el._pulseTimer=pulseTimer;
  @if($mode==='live')
  const sync=document.getElementById('xlink-topology-sync'); sync?.addEventListener('click',()=>{ sync.disabled=true; sync.innerText='Syncing…'; @this.$refresh().then(()=>{ setTimeout(()=>{ sync.disabled=false; sync.innerHTML='<i class=\"bi bi-lightning-charge me-1\"></i>Sync Live'; window.initXlinkTopology?.(); },200); }); });
@@ -282,3 +380,4 @@ document.addEventListener('livewire:navigated', () => window.initXlinkTopology?.
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => window.initXlinkTopology?.()); else window.initXlinkTopology?.();
 </script>
 </div>
+

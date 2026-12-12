@@ -36,8 +36,8 @@ class IpilotIntegrationTest extends TestCase
         $this->get(route('ipilot.gis.operations'))->assertOk()->assertSee('Network Operations');
         $this->get(route('ipilot.gis.planning'))->assertOk()->assertSee('Planning');
         $this->get(route('network-map'))->assertOk();
-        $this->get(route('network-topology.designer'))->assertOk()->assertSee('Topology Designer');
-        $this->get(route('network-topology.live'))->assertOk()->assertSee('Live Topology');
+        $this->get(route('network-topology.designer'))->assertOk()->assertSee('Diagrams');
+        $this->get(route('network-topology.live'))->assertOk()->assertSee('Network Topology v2');
         $this->get(route('ipilot.integrations'))->assertOk()->assertSee('Integration Center');
         $this->get(route('ipilot.api-docs'))->assertOk()->assertSee('X-Link API v2 Documentation');
         $this->get(route('ipilot.zabbix'))->assertOk()->assertSee('Zabbix Monitoring');
@@ -315,3 +315,4 @@ class IpilotIntegrationTest extends TestCase
             ->assertJsonPath('data.0.mobile', '01712345678');
     }
 }
+

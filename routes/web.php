@@ -262,6 +262,7 @@ Route::middleware([
         Route::get('/network-topology/designer', NetworkTopology::class)->name('network-topology.designer');
         Route::get('/fiber-mapping', \App\Livewire\FiberMapping::class)->name('fiber-mapping');
         Route::get('/network-topology/live', NetworkTopology::class)->defaults('mode', 'live')->name('network-topology.live');
+        Route::get('/network-topology/telemetry', \App\Http\Controllers\NetworkTopologyTelemetryController::class)->name('network-topology.telemetry');
         Route::get('/optical-audit', OpticalAudit::class)->name('optical-audit');
         Route::get('/traffic-monitor', TrafficMonitor::class)->name('traffic-monitor');
         Route::get('/high-usage-monitor', HighUsageMonitor::class)->name('high-usage-monitor');
