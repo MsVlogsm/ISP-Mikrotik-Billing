@@ -98,3 +98,94 @@ html[data-bs-theme="dark"] .preset-portal-action-cards .dashboard-card-icon{back
 
 /* Compact live status/date line and collapsible KPI deck, aligned with the ISP Radar reference. */
 .dashboard-heading-main{min-width:0}.dashboard-meta-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px}.dashboard-local-clock{font-size:.72rem;font-weight:700;color:var(--bs-secondary-color);font-variant-numeric:tabular-nums}.dashboard-monitor-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border:1px solid var(--bs-border-color);border-radius:999px;background:var(--bs-tertiary-bg);font-size:.68rem;line-height:1.2;color:var(--bs-secondary-color);white-space:nowrap}.dashboard-monitor-pill strong{color:var(--bs-emphasis-color);font-variant-numeric:tabular-nums}.dashboard-monitor-dot{width:6px;height:6px;border-radius:50%;background:#16a34a;box-shadow:0 0 0 3px rgba(22,163,74,.12);animation:dashboardMonitorPulse 1.8s infinite}.dashboard-expand-metrics{white-space:nowrap;align-self:center}.dashboard-metric-count{display:inline-block;min-width:1.6em;margin-left:3px;padding:1px 4px;border-radius:6px;background:var(--bs-tertiary-bg);font-size:.68rem;font-weight:800}.dashboard-card[hidden]{display:none!important}@keyframes dashboardMonitorPulse{0%,100%{box-shadow:0 0 0 2px rgba(22,163,74,.10)}50%{box-shadow:0 0 0 5px rgba(22,163,74,.03)}}@media(prefers-reduced-motion:reduce){.dashboard-monitor-dot{animation:none}}@media(max-width:575px){.dashboard-controlbar{gap:8px}.dashboard-expand-metrics{font-size:.72rem;padding:.3rem .45rem}.dashboard-local-clock{font-size:.66rem}}
+
+
+/* X-Link Billing KPI refinement: tone-led cards with light and dark theme surfaces. */
+.preset-isp-color-cards .tone-blue,
+.preset-isp-color-cards .tone-cyan { --tone: #0284c7; }
+.preset-isp-color-cards .tone-green,
+.preset-isp-color-cards .tone-emerald,
+.preset-isp-color-cards .tone-teal { --tone: #0f9f83; }
+.preset-isp-color-cards .tone-purple,
+.preset-isp-color-cards .tone-indigo { --tone: #7554c8; }
+.preset-isp-color-cards .tone-slate { --tone: #64748b; }
+.preset-isp-color-cards .tone-red,
+.preset-isp-color-cards .tone-rose { --tone: #dc3f50; }
+.preset-isp-color-cards .tone-amber,
+.preset-isp-color-cards .tone-orange { --tone: #c77c12; }
+
+.preset-isp-color-cards .dashboard-card {
+    color: #182230 !important;
+    background: color-mix(in srgb, var(--tone, #1d9bf0) 8%, #ffffff) !important;
+    border: 1px solid color-mix(in srgb, var(--tone, #1d9bf0) 24%, #dce3eb) !important;
+    border-radius: 14px !important;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, .06) !important;
+}
+.preset-isp-color-cards .dashboard-card:before {
+    background: none;
+}
+.preset-isp-color-cards .dashboard-card:hover {
+    transform: translateY(-1px);
+    border-color: color-mix(in srgb, var(--tone, #1d9bf0) 42%, #cbd5e1) !important;
+    box-shadow: 0 8px 18px rgba(15, 23, 42, .09) !important;
+}
+.preset-isp-color-cards .dashboard-card-icon {
+    width: 42px;
+    height: 42px;
+    min-height: 42px;
+    flex-basis: 42px;
+    margin: 0 6px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--tone, #1d9bf0) 14%, #ffffff);
+    color: var(--tone, #1d9bf0);
+    font-size: 1.25rem;
+    text-shadow: none;
+}
+.preset-isp-color-cards .dashboard-card-label,
+.preset-isp-color-cards .dashboard-card-sub {
+    color: #475569;
+}
+.preset-isp-color-cards .dashboard-card-value {
+    color: #182230;
+}
+.preset-isp-color-cards .dashboard-card-sub {
+    background: color-mix(in srgb, var(--tone, #1d9bf0) 6%, #f8fafc);
+}
+.preset-isp-color-cards.size-compact .dashboard-card-icon {
+    width: 38px;
+    height: 38px;
+    min-height: 38px;
+    flex-basis: 38px;
+    margin: 0 8px;
+    border-radius: 11px;
+    font-size: 1.1rem;
+}
+
+html[data-bs-theme="dark"] .preset-isp-color-cards .dashboard-card {
+    color: #e7e9ea !important;
+    background: color-mix(in srgb, var(--tone, #1d9bf0) 16%, #16181c) !important;
+    border-color: color-mix(in srgb, var(--tone, #1d9bf0) 32%, #2f3336) !important;
+    box-shadow: none !important;
+}
+html[data-bs-theme="dark"] .preset-isp-color-cards .dashboard-card:hover {
+    border-color: color-mix(in srgb, var(--tone, #1d9bf0) 48%, #2f3336) !important;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--tone, #1d9bf0) 18%, transparent) !important;
+}
+html[data-bs-theme="dark"] .preset-isp-color-cards .dashboard-card-icon {
+    background: color-mix(in srgb, var(--tone, #1d9bf0) 22%, #202327);
+    color: color-mix(in srgb, var(--tone, #1d9bf0) 68%, #e7e9ea);
+}
+html[data-bs-theme="dark"] .preset-isp-color-cards .dashboard-card-label {
+    color: #c8cdd2;
+}
+html[data-bs-theme="dark"] .preset-isp-color-cards .dashboard-card-value {
+    color: #e7e9ea;
+}
+html[data-bs-theme="dark"] .preset-isp-color-cards .dashboard-card-sub {
+    color: #a8b0b8;
+    background: color-mix(in srgb, var(--tone, #1d9bf0) 10%, #202327);
+}
+.preset-isp-color-cards .dashboard-card:focus-visible {
+    outline: 2px solid var(--tone, #1d9bf0);
+    outline-offset: 3px;
+}
