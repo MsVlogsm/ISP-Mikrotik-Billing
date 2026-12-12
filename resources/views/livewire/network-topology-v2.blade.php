@@ -53,7 +53,7 @@
                                 @if($map->is_default)<span class="badge text-bg-primary">Default</span>@elseif((int) $map->id === (int) $mapId)<span class="badge text-bg-success">Selected</span>@endif
                             </div>
                             <div class="d-flex gap-3 small text-muted mt-2">
-                                <span><i class="bi bi-square me-1"></i>{{ $map->nodes_count }} nodes</span>
+                                <span><i class="bi bi-square me-1"></i>{{ $map->canvas_nodes_count }} nodes</span>
                                 <span><i class="bi bi-bezier2 me-1"></i>{{ $map->links_count }} links</span>
                             </div>
                             <div class="small text-muted mt-2">{{ $map->description ?: 'Network diagram workspace' }}</div>
@@ -84,7 +84,7 @@
                 <div>
                     <div class="small text-uppercase text-muted fw-semibold">Selected diagram</div>
                     <h5 class="mb-1">{{ $currentMap->name }}</h5>
-                    <div class="small text-muted">Diagram ID: {{ $currentMap->id }} · {{ $currentMap->nodes_count ?? $currentMap->nodes()->count() }} nodes · {{ $currentMap->links_count ?? $currentMap->links()->count() }} connections</div>
+                    <div class="small text-muted">Diagram ID: {{ $currentMap->id }} · {{ $currentMap->canvas_nodes_count }} nodes · {{ $currentMap->links_count ?? $currentMap->links()->count() }} connections</div>
                 </div>
                 <div class="d-flex flex-wrap align-items-end gap-2">
                     <div>

@@ -525,5 +525,64 @@ class NetworkTopologyTest extends TestCase
     }
 
 
+    public function test_designer_canvas_is_scoped_to_the_selected_diagram_and_keeps_missing_link_endpoints_visible(): void
+    {
+        $map = NetworkTopologyMap::create([
+            'name' => 'Scoped diagram test',
+            'slug' => 'scoped-diagram-test',
+            'created_by' => auth()->id(),
+        ]);
+        $customNode = NetworkTopologyNode::create([
+            'map_id' => $map->id,
+            'type' => 'cabinet',
+            'name' => 'Selected diagram cabinet',
+        ]);
+        $linkedDevice = NetworkInventoryDevice::create([
+            'type' => 'olt',
+            'name' => 'Selected diagram OLT',
+            'ip_address' => '192.0.2.90',
+            'status' => 'unknown',
+            'health_status' => 'unknown',
+        ]);
+        $unrelatedDevice = NetworkInventoryDevice::create([
+            'type' => 'switch',
+            'name' => 'Unrelated inventory switch',
+            'ip_address' => '192.0.2.91',
+            'status' => 'unknown',
+            'health_status' => 'unknown',
+        ]);
+        $link = NetworkTopologyLink::create([
+            'map_id' => $map->id,
+            'source_key' => 'router:999999',
+            'target_key' => 'device:'.$linkedDevice->id,
+            'connection_type' => 'fiber_core',
+            'label' => 'Saved core uplink',
+            'status' => 'unknown',
+            'is_published' => false,
+            'verification_status' => 'verified',
+            'created_by' => auth()->id(),
+        ]);
+
+        Livewire::test(NetworkTopology::class, ['mode' => 'designer'])
+            ->set('mapId', $map->id)
+            ->assertViewHas('flowNodes', function ($flowNodes) use ($customNode, $linkedDevice, $unrelatedDevice) {
+                $nodes = collect($flowNodes)->keyBy('id');
+
+                return $nodes->count() === 3
+                    && $nodes->has('topology:'.$customNode->id)
+                    && $nodes->has('device:'.$linkedDevice->id)
+                    && $nodes->has('router:999999')
+                    && ! $nodes->has('device:'.$unrelatedDevice->id)
+                    && ($nodes->get('router:999999')['data']['label'] ?? null) === 'Unresolved endpoint · router:999999';
+            })
+            ->assertViewHas('flowEdges', function ($flowEdges) use ($link, $linkedDevice) {
+                return count($flowEdges) === 1
+                    && ($flowEdges[0]['id'] ?? null) === 'link:'.$link->id
+                    && ($flowEdges[0]['source'] ?? null) === 'router:999999'
+                    && ($flowEdges[0]['target'] ?? null) === 'device:'.$linkedDevice->id;
+            })
+            ->assertViewHas('currentMap', fn ($currentMap) => $currentMap->canvas_nodes_count === 3);
+    }
+
 }
 
