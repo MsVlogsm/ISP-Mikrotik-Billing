@@ -213,6 +213,7 @@
                             ['label' => 'Speed Boosters', 'url' => route('package-list-setup', ['tab' => 'boosters'])],
                         ]],
                         ['label' => 'Payments', 'icon' => 'bi-cash-stack', 'id' => 'aixPaymentsMenu', 'children' => [
+                            ['label' => 'Payment Collection', 'url' => route('payment-collection'), 'permission' => 'payment-collection'],
                             ['label' => 'Invoices', 'url' => route('payment-invoice')],
                             ['label' => 'Manual Payment', 'url' => route('payment-submissions.index')],
                         ]],
@@ -344,7 +345,9 @@
                             </a>
                             <ul class="nav collapse" id="{{ $item['id'] }}">
                                 @foreach ($item['children'] as $child)
-                                    <li class="nav-item"><a wire:navigate.hover wire:current="active" class="nav-link" href="{{ $child['url'] }}"><span class="nav-link-text ps-1">{{ __($child['label']) }}</span></a></li>
+                                    @if (empty($child['permission']) || auth()->user()->can($child['permission']))
+                                        <li class="nav-item"><a wire:navigate.hover wire:current="active" class="nav-link" href="{{ $child['url'] }}"><span class="nav-link-text ps-1">{{ __($child['label']) }}</span></a></li>
+                                    @endif
                                 @endforeach
                             </ul>
                         @else
