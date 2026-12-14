@@ -353,7 +353,8 @@ class SyncOltOnuMappings extends Command
                     ->filter(fn (string $id) => $id !== '')
                     ->unique()
                     ->values();
-                $liveTotal = $liveOnuIds->count();
+                // ONU IDs repeat on separate PON ports; count each verified physical ONU row.
+                $liveTotal = count($rows);
                 $liveOnline = collect($rows)
                     ->filter(fn (array $row) => $this->normalizeStatus($row) === 'online')
                     ->count();
