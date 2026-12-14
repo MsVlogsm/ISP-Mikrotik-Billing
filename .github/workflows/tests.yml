@@ -30,6 +30,9 @@ jobs:
       - name: Validate Composer manifest and lockfile
         run: composer validate --no-check-publish
 
+      - name: Audit locked Composer dependencies
+        run: composer audit --locked --no-interaction
+
       - name: Install Composer dependencies
         run: composer install --no-interaction --prefer-dist --no-progress --optimize-autoloader
 
