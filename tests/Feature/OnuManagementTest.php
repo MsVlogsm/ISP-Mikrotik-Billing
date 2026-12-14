@@ -58,7 +58,7 @@ class OnuManagementTest extends TestCase
 
         $this->get(route('network-inventory.olt'))
             ->assertOk()
-            ->assertSee('FTTH OLT Devices')
+            ->assertSee('Manage your Optical Line Terminals')
             ->assertSee('Test EPON OLT')
             ->assertSee('ONU Total');
 
