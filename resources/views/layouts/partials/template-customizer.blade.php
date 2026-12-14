@@ -317,6 +317,7 @@
         background-color: var(--aix-template-primary);
         border-color: var(--aix-template-primary);
     }
+    @media (min-width: 1200px) {
     html[data-aix-navbar-type="sticky"] .navbar-vertical {
         position: fixed !important;
         top: 0 !important;
@@ -328,6 +329,7 @@
         top: auto !important;
         height: auto !important;
         min-height: 100vh;
+    }
     }
     html[data-aix-navbar-type="hidden"] .navbar-vertical {
         display: none !important;
