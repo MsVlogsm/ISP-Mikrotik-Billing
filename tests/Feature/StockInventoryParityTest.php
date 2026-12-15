@@ -10,7 +10,11 @@ use App\Models\StockInventorySaleInvoice;
 use App\Models\StockInventorySupplier;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -60,6 +64,37 @@ class StockInventoryParityTest extends TestCase
             'id' => $category->id,
             'name' => 'Network Hardware',
         ]);
+    }
+
+    public function test_stock_inventory_parity_migration_recovers_from_a_partial_schema_application(): void
+    {
+        $category = StockInventoryCategory::create(['name' => 'Existing Category']);
+        $migration = '2026_12_15_000001_expand_stock_inventory_reference_parity';
+        $indexName = 'stock_inventory_sale_invoice_items_sale_invoice_id_product_id_index';
+
+        Schema::table('stock_inventory_sale_invoice_items', function (Blueprint $table) use ($indexName) {
+            $table->dropIndex($indexName);
+        });
+
+        DB::table('migrations')->where('migration', $migration)->delete();
+
+        $exitCode = Artisan::call('migrate', [
+            '--path' => "database/migrations/{$migration}.php",
+            '--force' => true,
+            '--no-interaction' => true,
+        ]);
+
+        $this->assertSame(0, $exitCode, Artisan::output());
+        $this->assertTrue(Schema::hasIndex(
+            'stock_inventory_sale_invoice_items',
+            'stock_inv_sale_items_invoice_product_idx'
+        ));
+        $this->assertDatabaseHas('stock_inventory_categories', [
+            'id' => $category->id,
+            'name' => 'Existing Category',
+        ]);
+        $this->assertSame(1, StockInventoryCategory::where('name', 'Existing Category')->count());
+        $this->assertDatabaseHas('migrations', ['migration' => $migration]);
     }
 
     public function test_provider_supports_reference_fields_and_public_logo_upload(): void
