@@ -22,11 +22,18 @@
             <div class="card-header bg-transparent d-flex flex-wrap justify-content-between align-items-center gap-2"><strong>Month-wise Paid Ledger</strong><span class="small text-muted">Based on monthly bill summaries and confirmed paid transactions</span></div>
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
-                    <thead><tr><th>Month</th><th class="text-end">Bill Amount</th><th class="text-end">Received</th><th class="text-end">Return / Refund</th><th class="text-end">Net Paid</th><th class="text-end">Due / Advance</th><th class="text-center">Transactions</th></tr></thead>
+                    <thead><tr><th>Month</th><th>Payment Date(s)</th><th class="text-end">Bill Amount</th><th class="text-end">Received</th><th class="text-end">Return / Refund</th><th class="text-end">Net Paid</th><th class="text-end">Due / Advance</th><th class="text-center">Transactions</th></tr></thead>
                     <tbody>
                     @forelse($paidLedger as $row)
                         <tr>
                             <td class="fw-semibold">{{ $row['month']->format('F Y') }}</td>
+                            <td>
+                                @forelse($row['payment_dates'] as $paymentDate)
+                                    <div class="small text-nowrap">{{ $paymentDate['date']->format('d M Y') }} <span class="text-muted">({{ number_format($paymentDate['amount'],2) }} ৳)</span></div>
+                                @empty
+                                    <span class="text-muted">—</span>
+                                @endforelse
+                            </td>
                             <td class="text-end">{{ $row['has_bill'] ? number_format($row['bill'],2).' ৳' : '—' }}</td>
                             <td class="text-end text-success">{{ number_format($row['received'],2) }} ৳</td>
                             <td class="text-end text-danger">{{ number_format($row['returned'],2) }} ৳</td>
@@ -35,15 +42,15 @@
                             <td class="text-center">{{ $row['transactions'] }}</td>
                         </tr>
                     @empty
-                        <tr><td colspan="7" class="text-center text-muted py-5">No monthly billing or paid transaction history found for this customer.</td></tr>
+                        <tr><td colspan="8" class="text-center text-muted py-5">No monthly billing or paid transaction history found for this customer.</td></tr>
                     @endforelse
                     </tbody>
                     @if($paidLedger->isNotEmpty())
-                        <tfoot class="table-light"><tr class="fw-bold"><td>Total</td><td class="text-end">{{ number_format($totals['bill'],2) }} ৳</td><td class="text-end">{{ number_format($totals['received'],2) }} ৳</td><td class="text-end">{{ number_format($totals['returned'],2) }} ৳</td><td class="text-end">{{ number_format($totals['net_paid'],2) }} ৳</td><td></td><td class="text-center">{{ $totals['transactions'] }}</td></tr></tfoot>
+                        <tfoot class="table-light"><tr class="fw-bold"><td>Total</td><td></td><td class="text-end">{{ number_format($totals['bill'],2) }} ৳</td><td class="text-end">{{ number_format($totals['received'],2) }} ৳</td><td class="text-end">{{ number_format($totals['returned'],2) }} ৳</td><td class="text-end">{{ number_format($totals['net_paid'],2) }} ৳</td><td></td><td class="text-center">{{ $totals['transactions'] }}</td></tr></tfoot>
                     @endif
                 </table>
             </div>
-            <div class="card-footer bg-transparent small text-muted">A month with no saved bill summary may still appear when a payment was recorded. In that case, Bill Amount and Due / Advance are shown as — rather than estimated.</div>
+            <div class="card-footer bg-transparent small text-muted">Payment dates show when paid collections were recorded; multiple collections on the same day are combined. A month with no saved bill summary may still appear when a payment was recorded. In that case, Bill Amount and Due / Advance are shown as — rather than estimated.</div>
         </div>
         <div class="card border-0 shadow-sm mt-3">
             <div class="card-header bg-transparent d-flex flex-wrap justify-content-between align-items-center gap-2">

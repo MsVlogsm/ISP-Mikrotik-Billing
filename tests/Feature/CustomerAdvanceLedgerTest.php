@@ -418,4 +418,39 @@ class CustomerAdvanceLedgerTest extends TestCase
         $this->assertDatabaseCount('collection_summaries', 1);
         $this->assertSame(100.0, app(CustomerAdvanceLedgerService::class)->balance($customer->customer_unique_id));
     }
+
+    public function test_paid_ledger_shows_actual_dates_for_positive_paid_collections(): void
+    {
+        $customer = $this->customerWithBill('PAID-LEDGER-DATES-001');
+
+        foreach ([
+            ['date' => '2026-11-05 09:15:00', 'amount' => 250, 'status' => 'paid'],
+            ['date' => '2026-11-05 16:30:00', 'amount' => 100, 'status' => 'paid'],
+            ['date' => '2026-11-15 12:00:00', 'amount' => 250, 'status' => 'paid'],
+            ['date' => '2026-11-20 10:00:00', 'amount' => -20, 'status' => 'paid'],
+            ['date' => '2026-11-28 10:00:00', 'amount' => 100, 'status' => 'pending'],
+        ] as $payment) {
+            CollectionSummary::create([
+                'customer_collection_unique_id' => $customer->customer_unique_id,
+                'collection_date' => Carbon::parse($payment['date'], 'Asia/Dhaka'),
+                'collection_amount' => $payment['amount'],
+                'invoice_no' => CollectionSummary::nextInvoiceNumber(),
+                'collected_by' => 'test@example.com',
+                'payment_type' => 'cash',
+                'payment_method' => 'cash',
+                'payment_status' => $payment['status'],
+            ]);
+        }
+
+        $response = $this->get(route('customer.paid-ledger', encrypt($customer->customer_unique_id)));
+
+        $response->assertOk()
+            ->assertSee('Payment Date(s)')
+            ->assertSee('05 Nov 2026')
+            ->assertSee('(350.00 ৳)')
+            ->assertSee('15 Nov 2026')
+            ->assertSee('(250.00 ৳)')
+            ->assertDontSee('20 Nov 2026')
+            ->assertDontSee('28 Nov 2026');
+    }
 }

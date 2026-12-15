@@ -10,6 +10,7 @@ use App\Models\CustomerAdvanceTransaction;
 use App\Services\CustomerAdvanceLedgerService;
 use Carbon\Carbon;
 use App\Models\OltOnuCustomerMapping;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Spatie\Activitylog\Models\Activity;
 use Illuminate\Support\Str;
@@ -113,16 +114,21 @@ class CustomerDetailsController extends Controller
                 'returned' => 0.0,
                 'net_paid' => 0.0,
                 'transactions' => 0,
+                'payment_dates' => [],
                 'has_bill' => true,
             ];
             $months[$monthKey]['bill'] += (float) $summary->total;
             $months[$monthKey]['has_bill'] = true;
         }
 
+        $driver = DB::connection()->getDriverName();
+        $collectionMonthExpression = $driver === 'sqlite'
+            ? "strftime('%Y-%m', collection_date)"
+            : "DATE_FORMAT(collection_date, '%Y-%m')";
         $collectionMonths = CollectionSummary::postedForAccounting()
             ->where('customer_collection_unique_id', $customer->customer_unique_id)
-            ->selectRaw("DATE_FORMAT(collection_date, '%Y-%m') as month_key, COUNT(*) as transaction_count, SUM(CASE WHEN collection_amount > 0 THEN collection_amount ELSE 0 END) as received_amount, SUM(CASE WHEN collection_amount < 0 THEN ABS(collection_amount) ELSE 0 END) as returned_amount, SUM(collection_amount) as net_paid_amount")
-            ->groupByRaw("DATE_FORMAT(collection_date, '%Y-%m')")
+            ->selectRaw("{$collectionMonthExpression} as month_key, COUNT(*) as transaction_count, SUM(CASE WHEN collection_amount > 0 THEN collection_amount ELSE 0 END) as received_amount, SUM(CASE WHEN collection_amount < 0 THEN ABS(collection_amount) ELSE 0 END) as returned_amount, SUM(collection_amount) as net_paid_amount")
+            ->groupByRaw($collectionMonthExpression)
             ->get();
 
         foreach ($collectionMonths as $collectionMonth) {
@@ -134,12 +140,33 @@ class CustomerDetailsController extends Controller
                 'returned' => 0.0,
                 'net_paid' => 0.0,
                 'transactions' => 0,
+                'payment_dates' => [],
                 'has_bill' => false,
             ];
             $months[$monthKey]['received'] = (float) $collectionMonth->received_amount;
             $months[$monthKey]['returned'] = (float) $collectionMonth->returned_amount;
             $months[$monthKey]['net_paid'] = (float) $collectionMonth->net_paid_amount;
             $months[$monthKey]['transactions'] = (int) $collectionMonth->transaction_count;
+        }
+
+        $collectionDays = CollectionSummary::postedForAccounting()
+            ->where('customer_collection_unique_id', $customer->customer_unique_id)
+            ->where('collection_amount', '>', 0)
+            ->selectRaw('DATE(collection_date) as payment_date, SUM(collection_amount) as amount')
+            ->groupByRaw('DATE(collection_date)')
+            ->orderBy('payment_date')
+            ->get();
+
+        foreach ($collectionDays as $collectionDay) {
+            $paymentDate = Carbon::parse($collectionDay->payment_date);
+            $monthKey = $paymentDate->format('Y-m');
+
+            if (isset($months[$monthKey])) {
+                $months[$monthKey]['payment_dates'][] = [
+                    'date' => $paymentDate,
+                    'amount' => (float) $collectionDay->amount,
+                ];
+            }
         }
 
         krsort($months);
