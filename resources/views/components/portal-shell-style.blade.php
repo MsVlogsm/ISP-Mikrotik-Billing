@@ -363,3 +363,36 @@ body.fi-body :is(a, button, input, select, textarea, [tabindex]):focus-visible {
     outline-offset: 2px;
 }
 </style>
+
+<style>
+/* Keep the Customer Portal on the same responsive sizing scale as the Billing workspace. */
+body.fi-body {
+    --xlink-layout-content-gutter: clamp(.55rem, 1.25vw, 1.25rem);
+}
+body.fi-body :is(.fi-main, .fi-main-ctn, .fi-page, .fi-page-content, .fi-section, .fi-section-content, .fi-wi, .portal-card) {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+}
+body.fi-body .fi-page {
+    width: 100%;
+    padding-inline: var(--xlink-layout-content-gutter) !important;
+}
+body.fi-body :is(.fi-ta-ctn, .fi-ta-content, .fi-ta-content-ctn, .cp-overflow-x-auto, .overflow-x-auto) {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+body.fi-body .fi-page :is(img, video, canvas, iframe) {
+    max-width: 100%;
+}
+@media (max-width: 767.98px) {
+    body.fi-body .fi-page-header {
+        min-width: 0;
+    }
+    body.fi-body .fi-page-header-heading {
+        overflow-wrap: anywhere;
+    }
+}
+</style>
