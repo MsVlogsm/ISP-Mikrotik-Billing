@@ -84,6 +84,26 @@ class StockInventoryParityTest extends TestCase
         Storage::disk('public')->assertExists($provider->logo_path);
     }
 
+    public function test_client_and_sale_invoice_registers_render(): void
+    {
+        StockInventoryClient::create([
+            'name' => 'Inventory Client',
+            'contact_person' => 'Accounts Contact',
+            'phone' => '01900000000',
+            'status' => 'active',
+        ]);
+
+        $this->get(route('stock-inventory.clients'))
+            ->assertOk()
+            ->assertSee('Client Register')
+            ->assertSee('Inventory Client');
+
+        $this->get(route('stock-inventory.sale-invoices'))
+            ->assertOk()
+            ->assertSee('Create Sale Invoice')
+            ->assertSee('Sale Invoice Register');
+    }
+
     public function test_sale_invoice_deducts_stock_and_records_a_sale_movement(): void
     {
         $client = StockInventoryClient::create([
