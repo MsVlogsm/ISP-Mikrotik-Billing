@@ -857,11 +857,14 @@ body.fi-body {
     --xlink-layout-content-gutter: clamp(.55rem, 1.25vw, 1.25rem);
 }
 body.fi-body .main,
-body.fi-body .main > [data-layout="container"],
 body.fi-body .content {
     box-sizing: border-box;
     min-width: 0;
     max-width: 100%;
+}
+body.fi-body .main > [data-layout="container"] {
+    box-sizing: border-box;
+    min-width: 0;
 }
 body.fi-body .content {
     padding-inline: var(--xlink-layout-content-gutter);
