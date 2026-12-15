@@ -29,6 +29,8 @@ class StockInventoryParityTest extends TestCase
 
     public function test_item_categories_can_be_managed_and_keep_existing_products_linked_by_name(): void
     {
+        $category = StockInventoryCategory::create(['name' => 'Networking']);
+
         $product = StockInventoryProduct::create([
             'sku' => 'CAT-001',
             'name' => 'Reference Router',
