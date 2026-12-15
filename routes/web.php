@@ -1160,7 +1160,7 @@ Route::middleware([
         Route::post('/stock-inventory/products/{product}/update', function(\Illuminate\Http\Request $r, \App\Models\StockInventoryProduct $product){ $d=$r->validate(['sku'=>'required|string|max:80|unique:stock_inventory_products,sku,'.$product->id,'name'=>'required|string|max:160','category'=>'nullable|string|max:100','unit'=>'required|string|max:20','reorder_level'=>'required|integer|min:0','unit_cost'=>'required|numeric|min:0','selling_price'=>'nullable|numeric|min:0','status'=>'required|in:active,inactive','notes'=>'nullable|string|max:1000']); $product->update($d); return back()->with('inventory_message','Product updated.'); })->name('stock-inventory.products.update');
         Route::post('/stock-inventory/products/{product}/delete', function(\App\Models\StockInventoryProduct $product){ abort_if($product->movements()->exists(),422,'Product with movement history cannot be deleted.'); $product->delete(); return back()->with('inventory_message','Product deleted.'); })->name('stock-inventory.products.delete');
         Route::get('/stock-inventory/categories', function(){
-            $categories = \App\Models\StockInventoryCategory::with('parent')->withCount('products')->orderBy('name')->paginate(25)->withQueryString();
+            $categories = \App\Models\StockInventoryCategory::with('parent')->withCount(['products','children'])->orderBy('name')->paginate(25)->withQueryString();
             $categoryParents = \App\Models\StockInventoryCategory::where('status','active')->orderBy('name')->get();
             return view('xlink.stock-inventory',['tab'=>'categories','categories'=>$categories,'categoryParents'=>$categoryParents,'stats'=>[]]);
         })->name('stock-inventory.categories');
@@ -1230,21 +1230,45 @@ Route::middleware([
         Route::post('/stock-inventory/suppliers/{supplier}/payments', function(\Illuminate\Http\Request $r, \App\Models\StockInventorySupplier $supplier){ $d=$r->validate(['payment_date'=>'required|date','amount'=>'required|numeric|min:0.01','method'=>'required|in:cash,bank,bkash,nagad,rocket,other','reference'=>'nullable|string|max:120','notes'=>'nullable|string|max:1000']); \App\Models\StockInventorySupplierPayment::create($d+['supplier_id'=>$supplier->id,'recorded_by'=>auth()->id()]); return back()->with('inventory_message','Supplier payment recorded.'); })->name('stock-inventory.suppliers.payments.store');
         Route::get('/stock-inventory/purchases', function(){ return view('xlink.stock-inventory',['tab'=>'purchases','title'=>'Purchases','products'=>\App\Models\StockInventoryProduct::orderBy('name')->get(),'suppliers'=>\App\Models\StockInventorySupplier::withSum('purchases as purchase_total','total_amount')->withSum('payments as paid_total','amount')->orderBy('name')->get(),'purchases'=>\App\Models\StockInventoryPurchase::with(['supplier','items.product'])->latest('purchase_date')->paginate(25),'stats'=>[]]); })->name('stock-inventory.purchases');
         Route::post('/stock-inventory/purchases', function(\Illuminate\Http\Request $r){
-            $d=$r->validate(['supplier_id'=>'nullable|exists:stock_inventory_suppliers,id','invoice_no'=>'nullable|string|max:120','purchase_date'=>'required|date','product_id'=>'required|exists:stock_inventory_products,id','quantity'=>'required|integer|min:1','unit_cost'=>'required|numeric|min:0','notes'=>'nullable|string|max:1000']);
-            $total=(float)$d['quantity']*(float)$d['unit_cost'];
+            if (!$r->has('items') && $r->filled('product_id')) {
+                $r->merge(['items'=>[['product_id'=>$r->input('product_id'),'quantity'=>$r->input('quantity'),'unit_cost'=>$r->input('unit_cost')]]]);
+            }
+            $d=$r->validate([
+                'supplier_id'=>'nullable|exists:stock_inventory_suppliers,id',
+                'invoice_no'=>'nullable|string|max:120',
+                'purchase_date'=>'required|date',
+                'items'=>'required|array|min:1',
+                'items.*.product_id'=>'required|integer|distinct|exists:stock_inventory_products,id',
+                'items.*.quantity'=>'required|integer|min:1',
+                'items.*.unit_cost'=>'required|numeric|min:0',
+                'notes'=>'nullable|string|max:1000',
+            ]);
+            $total=round(collect($d['items'])->sum(fn($item)=>(int)$item['quantity']*(float)$item['unit_cost']),2);
             \Illuminate\Support\Facades\DB::transaction(function() use($d,$total){
-                $product=\App\Models\StockInventoryProduct::whereKey($d['product_id'])->lockForUpdate()->firstOrFail();
-                abort_if($product->status!=='active',422,'Inactive products cannot receive purchases.');
-                $oldQuantity=(int)$product->quantity;
-                $newQuantity=$oldQuantity+(int)$d['quantity'];
-                $oldValue=$oldQuantity*(float)$product->unit_cost;
-                $newAverageCost=$newQuantity>0 ? (($oldValue+$total)/$newQuantity) : (float)$d['unit_cost'];
-                $purchase=\App\Models\StockInventoryPurchase::create(['supplier_id'=>$d['supplier_id']??null,'invoice_no'=>$d['invoice_no']??null,'purchase_date'=>$d['purchase_date'],'total_amount'=>$total,'status'=>'received','notes'=>$d['notes']??null]);
-                \App\Models\StockInventoryPurchaseItem::create(['purchase_id'=>$purchase->id,'product_id'=>$product->id,'quantity'=>$d['quantity'],'unit_cost'=>$d['unit_cost'],'line_total'=>$total]);
-                $product->update(['quantity'=>$newQuantity,'unit_cost'=>round($newAverageCost,2)]);
-                \App\Models\StockInventoryMovement::create(['product_id'=>$product->id,'movement_type'=>'stock-in','quantity'=>(int)$d['quantity'],'reference'=>$d['invoice_no']??('Purchase #'.$purchase->id),'source'=>isset($d['supplier_id'])?\App\Models\StockInventorySupplier::whereKey($d['supplier_id'])->value('name'):null,'notes'=>'Received purchase #'.$purchase->id.($d['notes']?' — '.$d['notes']:'')]);
+                $purchase=\App\Models\StockInventoryPurchase::create([
+                    'supplier_id'=>$d['supplier_id']??null,'invoice_no'=>$d['invoice_no']??null,
+                    'purchase_date'=>$d['purchase_date'],'total_amount'=>$total,'status'=>'received','notes'=>$d['notes']??null,
+                ]);
+                $providerName=isset($d['supplier_id']) ? \App\Models\StockInventorySupplier::whereKey($d['supplier_id'])->value('name') : null;
+                foreach (collect($d['items'])->sortBy('product_id') as $item) {
+                    $product=\App\Models\StockInventoryProduct::whereKey($item['product_id'])->lockForUpdate()->firstOrFail();
+                    abort_if($product->status!=='active',422,'Inactive products cannot receive purchases.');
+                    $quantity=(int)$item['quantity'];
+                    $lineTotal=round($quantity*(float)$item['unit_cost'],2);
+                    $oldQuantity=(int)$product->quantity;
+                    $newQuantity=$oldQuantity+$quantity;
+                    $oldValue=$oldQuantity*(float)$product->unit_cost;
+                    $newAverageCost=$newQuantity>0 ? (($oldValue+$lineTotal)/$newQuantity) : (float)$item['unit_cost'];
+                    $purchase->items()->create(['product_id'=>$product->id,'quantity'=>$quantity,'unit_cost'=>$item['unit_cost'],'line_total'=>$lineTotal]);
+                    $product->update(['quantity'=>$newQuantity,'unit_cost'=>round($newAverageCost,2)]);
+                    \App\Models\StockInventoryMovement::create([
+                        'product_id'=>$product->id,'movement_type'=>'stock-in','quantity'=>$quantity,
+                        'reference'=>$d['invoice_no']??('Purchase #'.$purchase->id),'source'=>$providerName,
+                        'notes'=>'Received purchase #'.$purchase->id.($d['notes']?' — '.$d['notes']:''),
+                    ]);
+                }
             });
-            return back()->with('inventory_message','Purchase received, stock updated, and movement ledger recorded.');
+            return back()->with('inventory_message','Purchase bill received, stock updated, and movement ledger recorded.');
         })->name('stock-inventory.purchases.store');
 
         Route::get('/stock-inventory/clients', function(){
