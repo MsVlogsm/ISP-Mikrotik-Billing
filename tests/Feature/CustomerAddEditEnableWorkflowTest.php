@@ -541,4 +541,84 @@ class CustomerAddEditEnableWorkflowTest extends TestCase
             (string) BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)->value('auto_disable_date')
         );
     }
+
+    public function test_add_customer_profile_dropdown_refreshes_options_for_the_selected_router(): void
+    {
+        $router = RouterList::create([
+            'router_name' => 'add-profile-dropdown-router',
+            'ip_address' => '127.0.0.1',
+            'username' => 'profile-user',
+            'password' => 'profile-password',
+            'action' => 'connected',
+        ]);
+
+        $this->superAdmin->givePermissionTo(
+            \Spatie\Permission\Models\Permission::findOrCreate('mikrotik-user-create', 'web')
+        );
+
+        $this->partialMock(MikrotikController::class, function ($mock): void {
+            $mock->shouldReceive('singleRead')->once()->andReturn([
+                ['name' => 'add-home-10m'],
+                ['name' => 'add-office-20m'],
+            ]);
+        });
+
+        Livewire::test(NewCustomer::class)
+            ->set('router_name', $router->router_name)
+            ->set('service', 'pppoe')
+            ->call('getInterface', 'service')
+            ->assertSet('profileNames', ['add-home-10m', 'add-office-20m'])
+            ->assertSee('wire:key="new-customer-profile-', false)
+            ->assertSee('name="profile"', false)
+            ->assertSee('value="add-home-10m"', false);
+    }
+
+    public function test_edit_customer_profile_dropdown_reloads_when_the_router_changes(): void
+    {
+        $router = RouterList::create([
+            'router_name' => 'edit-profile-dropdown-router-a',
+            'ip_address' => '127.0.0.1',
+            'username' => 'profile-user',
+            'password' => 'profile-password',
+            'action' => 'connected',
+        ]);
+        $newRouter = RouterList::create([
+            'router_name' => 'edit-profile-dropdown-router-b',
+            'ip_address' => '127.0.0.1',
+            'username' => 'profile-user',
+            'password' => 'profile-password',
+            'action' => 'connected',
+        ]);
+        $ppp = PPPSecrets::create([
+            'router_name' => $router->router_name,
+            'username' => 'edit-profile-dropdown-user',
+            'password' => 'profile-secret',
+            'profile' => 'current-profile',
+            'service' => 'pppoe',
+            'status' => 'active',
+        ]);
+        $customer = $this->createCustomer('EDIT-PROFILE-DROPDOWN', 'active', $ppp->id);
+
+        $this->partialMock(MikrotikController::class, function ($mock): void {
+            $mock->shouldReceive('singleRead')->twice()->andReturn(
+                [
+                    ['name' => 'current-profile'],
+                    ['name' => 'previous-router-profile'],
+                ],
+                [
+                    ['name' => 'new-router-profile'],
+                ]
+            );
+        });
+
+        Livewire::test(EditCustomer::class, ['customerId' => encrypt($customer->customer_unique_id)])
+            ->assertSet('fields.pppUser.profile', 'current-profile')
+            ->assertSee('wire:model="fields.pppUser.profile"', false)
+            ->assertSee('value="previous-router-profile"', false)
+            ->set('fields.pppUser.router_name', $newRouter->router_name)
+            ->assertSet('fields.pppUser.profile', '')
+            ->assertSee('value="new-router-profile"', false)
+            ->assertDontSee('value="previous-router-profile"', false);
+    }
+
 }
