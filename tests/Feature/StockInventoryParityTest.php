@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\StockInventoryCategory;
 use App\Models\StockInventoryClient;
 use App\Models\StockInventoryProduct;
+use App\Models\StockInventoryPurchase;
 use App\Models\StockInventorySaleInvoice;
 use App\Models\StockInventorySupplier;
 use App\Models\User;
