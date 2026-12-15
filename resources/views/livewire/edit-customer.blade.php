@@ -1,4 +1,11 @@
-<div class="p-1">
+<div class="p-1 customer-edit-mobile-safe-area">
+<style>
+@media (max-width: 991.98px) {
+    .customer-edit-mobile-safe-area {
+        padding-bottom: calc(8rem + env(safe-area-inset-bottom, 0px)) !important;
+    }
+}
+</style>
 <x-slot name="header"><h2 class="h4 fw-bold">{{ __('Edit Customer') }}</h2></x-slot>
 <form wire:submit.prevent="saveEditForm">
 <link rel="stylesheet" href="{{ asset('vendor/leaflet/leaflet.css') }}">
