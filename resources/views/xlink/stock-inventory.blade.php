@@ -172,7 +172,117 @@ document.getElementById('addPurchaseBillLine')?.addEventListener('click', functi
     container.appendChild(row);
 });
 document.getElementById('purchaseBillLines')?.addEventListener('click', function (event) {
-    if (event.target?.classList?.contains('remove-purchase-bill-line')) event.target.closest('.purchase-bill-line')?.remove();
+    if (event.target?.classList?.contains('remove-purchase-bill-line')) {
+        event.target.closest('.purchase-bill-line')?.remove();
+        this.querySelectorAll('.purchase-bill-line').forEach(function (line, index) {
+            line.querySelectorAll('[name]').forEach(function (field) {
+                field.name = field.name.replace(/items\[\d+\]/, 'items[' + index + ']');
+            });
+        });
+    }
+});
+</script>
+@elseif(($tab??'')==='clients')
+<div class="row g-3">
+    <div class="col-xl-4"><div class="card shadow-sm"><div class="card-header fw-bold">Add Client</div><div class="card-body">
+        <form method="POST" action="{{route('stock-inventory.clients.store')}}">@csrf
+            <label class="form-label">Client Name</label><input name="name" class="form-control mb-2" required>
+            <label class="form-label">Contact Person</label><input name="contact_person" class="form-control mb-2">
+            <label class="form-label">Mobile</label><input name="phone" class="form-control mb-2">
+            <label class="form-label">Email</label><input name="email" type="email" class="form-control mb-2">
+            <label class="form-label">Website</label><input name="website" type="url" class="form-control mb-2">
+            <label class="form-label">Address</label><textarea name="address" class="form-control mb-2"></textarea>
+            <label class="form-label">Status</label><select name="status" class="form-select mb-2"><option value="active">Active</option><option value="inactive">Inactive</option></select>
+            <label class="form-label">Notes</label><textarea name="notes" class="form-control mb-3"></textarea>
+            <button class="btn btn-primary w-100">Save Client</button>
+        </form>
+    </div></div></div>
+    <div class="col-xl-8"><div class="card shadow-sm"><div class="card-header fw-bold">Client Register</div><div class="table-responsive">
+        <table class="table align-middle mb-0"><thead><tr><th>Client</th><th>Contact Person</th><th>Mobile</th><th>Email</th><th>Invoices</th><th>Status</th><th>Created At</th><th>Action</th></tr></thead><tbody>
+        @forelse($clients as $client)
+            <tr><td class="fw-semibold">{{$client->name}}</td><td>{{$client->contact_person?:'—'}}</td><td>{{$client->phone?:'—'}}</td><td>{{$client->email?:'—'}}</td><td>{{$client->sale_invoices_count}}</td>
+                <td><span class="badge {{$client->status==='active'?'bg-success':'bg-secondary'}}">{{$client->status}}</span></td><td>{{$client->created_at?->format('d M Y')}}</td>
+                <td><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editInventoryClient{{$client->id}}">Edit</button></td></tr>
+            <div class="modal fade" id="editInventoryClient{{$client->id}}" tabindex="-1"><div class="modal-dialog"><div class="modal-content"><form method="POST" action="{{route('stock-inventory.clients.update',$client)}}">@csrf @method('PUT')
+                <div class="modal-header"><h5 class="modal-title">Edit Client</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body">
+                    <label class="form-label">Client Name</label><input name="name" value="{{$client->name}}" class="form-control mb-2" required>
+                    <label class="form-label">Contact Person</label><input name="contact_person" value="{{$client->contact_person}}" class="form-control mb-2">
+                    <label class="form-label">Mobile</label><input name="phone" value="{{$client->phone}}" class="form-control mb-2">
+                    <label class="form-label">Email</label><input name="email" value="{{$client->email}}" type="email" class="form-control mb-2">
+                    <label class="form-label">Website</label><input name="website" value="{{$client->website}}" type="url" class="form-control mb-2">
+                    <label class="form-label">Address</label><textarea name="address" class="form-control mb-2">{{$client->address}}</textarea>
+                    <label class="form-label">Status</label><select name="status" class="form-select mb-2"><option value="active" @selected($client->status==='active')>Active</option><option value="inactive" @selected($client->status==='inactive')>Inactive</option></select>
+                    <label class="form-label">Notes</label><textarea name="notes" class="form-control">{{$client->notes}}</textarea>
+                </div><div class="modal-footer"><button class="btn btn-primary">Save Changes</button></div>
+            </form></div></div></div>
+        @empty<tr><td colspan="8" class="text-center text-muted py-4">No clients registered yet.</td></tr>@endforelse
+        </tbody></table>
+    </div><div class="card-footer">{{$clients->links()}}</div></div></div>
+</div>
+@elseif(($tab??'')==='sale-invoices')
+<div class="row g-3">
+    <div class="col-xl-5"><div class="card shadow-sm"><div class="card-header fw-bold">Create Sale Invoice</div><div class="card-body">
+        <form method="POST" action="{{route('stock-inventory.sale-invoices.store')}}">@csrf
+            <label class="form-label">Client</label><select name="client_id" class="form-select mb-2" required><option value="">Select Client</option>@foreach($clients as $client)<option value="{{$client->id}}">{{$client->name}}</option>@endforeach</select>
+            <label class="form-label">Invoice Number (optional)</label><input name="invoice_no" class="form-control mb-2">
+            <label class="form-label">Invoice Date</label><input name="invoice_date" type="date" value="{{date('Y-m-d')}}" class="form-control mb-3" required>
+            <div class="fw-semibold mb-2">Invoice Items</div>
+            <div id="saleInvoiceLines"><div class="row g-2 mb-2 sale-invoice-line">
+                <div class="col-6"><select name="items[0][product_id]" class="form-select" required><option value="">Product</option>@foreach($products as $product)<option value="{{$product->id}}">{{$product->sku}} — {{$product->name}} (Stock: {{$product->quantity}})</option>@endforeach</select></div>
+                <div class="col-3"><input name="items[0][quantity]" type="number" min="1" value="1" class="form-control" placeholder="Qty" required></div>
+                <div class="col-3"><input name="items[0][unit_price]" type="number" min="0" step="0.01" class="form-control" placeholder="Price override"></div>
+            </div></div>
+            <button type="button" id="addSaleInvoiceLine" class="btn btn-sm btn-outline-primary mb-3">Add Item</button>
+            <div class="row g-2">
+                <div class="col-4"><label class="form-label">Discount</label><input name="discount_amount" type="number" min="0" step="0.01" value="0" class="form-control"></div>
+                <div class="col-4"><label class="form-label">Tax</label><input name="tax_amount" type="number" min="0" step="0.01" value="0" class="form-control"></div>
+                <div class="col-4"><label class="form-label">Paid</label><input name="paid_amount" type="number" min="0" step="0.01" value="0" class="form-control"></div>
+            </div>
+            <label class="form-label mt-2">Notes</label><textarea name="notes" class="form-control mb-3"></textarea>
+            <button class="btn btn-primary w-100">Create Sale Invoice</button>
+        </form>
+        <div class="small text-muted mt-2">Leave Price Override blank to use the product Selling Price. Stock is deducted only after the invoice is accepted.</div>
+    </div></div></div>
+    <div class="col-xl-7"><div class="card shadow-sm"><div class="card-header fw-bold">Sale Invoice Register</div><div class="table-responsive">
+        <table class="table align-middle mb-0"><thead><tr><th>Invoice</th><th>Date</th><th>Client</th><th>Items</th><th>Total</th><th>Paid</th><th>Due</th><th>Status</th><th>Action</th></tr></thead><tbody>
+        @forelse($invoices as $invoice)
+            <tr><td class="fw-semibold">{{$invoice->invoice_no}}</td><td>{{$invoice->invoice_date?->format('d M Y')}}</td><td>{{$invoice->client?->name?:'—'}}</td><td>{{$invoice->items->sum('quantity')}}</td>
+                <td>{{number_format((float)$invoice->total_amount,2)}} {{siteUrlSettings('site_currency')}}</td><td>{{number_format((float)$invoice->paid_amount,2)}}</td>
+                <td>{{number_format(max(0,(float)$invoice->total_amount-(float)$invoice->paid_amount),2)}}</td>
+                <td><span class="badge {{$invoice->status==='paid'?'bg-success':($invoice->status==='partial'?'bg-warning text-dark':'bg-secondary')}}">{{$invoice->status}}</span></td>
+                <td><a class="btn btn-sm btn-outline-primary" href="{{route('stock-inventory.sale-invoices.print',$invoice)}}">Print</a></td></tr>
+        @empty<tr><td colspan="9" class="text-center text-muted py-4">No sale invoices recorded.</td></tr>@endforelse
+        </tbody></table>
+    </div><div class="card-footer">{{$invoices->links()}}</div></div></div>
+</div>
+<script>
+document.getElementById('addSaleInvoiceLine')?.addEventListener('click', function () {
+    const container = document.getElementById('saleInvoiceLines');
+    const firstLine = container?.querySelector('.sale-invoice-line');
+    if (!container || !firstLine) return;
+    const index = container.querySelectorAll('.sale-invoice-line').length;
+    const row = firstLine.cloneNode(true);
+    row.querySelectorAll('[name]').forEach(function (field) {
+        field.name = field.name.replace(/items\[\d+\]/, 'items[' + index + ']');
+        field.value = field.name.endsWith('[quantity]') ? '1' : '';
+    });
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'btn btn-sm btn-outline-danger mt-1 remove-sale-invoice-line';
+    remove.textContent = 'Remove';
+    row.appendChild(remove);
+    container.appendChild(row);
+});
+document.getElementById('saleInvoiceLines')?.addEventListener('click', function (event) {
+    if (event.target?.classList?.contains('remove-sale-invoice-line')) {
+        event.target.closest('.sale-invoice-line')?.remove();
+        this.querySelectorAll('.sale-invoice-line').forEach(function (line, index) {
+            line.querySelectorAll('[name]').forEach(function (field) {
+                field.name = field.name.replace(/items\[\d+\]/, 'items[' + index + ']');
+            });
+        });
+    }
 });
 </script>
 @elseif(($tab??'')==='movements')<div class="row g-3"><div class="col-xl-4"><div class="card shadow-sm"><div class="card-header fw-bold">Record Movement</div><div class="card-body"><form method="POST" action="{{route('stock-inventory.movements.store')}}">@csrf<select name="product_id" class="form-select mb-2" required><option value="">Product</option>@foreach($products as $p)<option value="{{$p->id}}">{{$p->sku}} — {{$p->name}}</option>@endforeach</select><select name="movement_type" class="form-select mb-2"><option value="stock-in">Stock In</option><option value="issue">Issue</option><option value="sale">Sale</option><option value="return">Return</option><option value="adjustment">Adjustment</option></select><select name="adjustment_direction" class="form-select mb-2"><option value="increase">Adjustment: Increase</option><option value="decrease">Adjustment: Decrease</option></select><input name="quantity" type="number" min="1" class="form-control mb-2" placeholder="Quantity" required><input name="reference" class="form-control mb-2" placeholder="Reference / Invoice"><input name="source" class="form-control mb-2" placeholder="Source / Supplier"><input name="destination" class="form-control mb-2" placeholder="Destination / Customer / Site"><textarea name="notes" class="form-control mb-2" rows="2" placeholder="Notes"></textarea><button class="btn btn-primary w-100">Save Movement</button></form></div></div></div><div class="col-xl-8"><div class="card shadow-sm"><div class="card-header fw-bold">Movement & Asset Tracking</div><div class="table-responsive"><table class="table mb-0"><thead><tr><th>Time</th><th>Product</th><th>Type</th><th>Qty</th><th>Reference</th></tr></thead><tbody>@forelse($movements as $m)<tr><td>{{$m->created_at->format('d M H:i')}}</td><td>{{$m->product->name}}</td><td>{{$m->movement_type}}</td><td>{{$m->quantity}}</td><td>{{$m->reference?:'—'}}</td></tr>@empty<tr><td colspan="5" class="text-center text-muted py-4">No stock movements yet.</td></tr>@endforelse</tbody></table></div><div class="card-footer">{{$movements->links()}}</div></div></div></div>
