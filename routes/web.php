@@ -1161,7 +1161,7 @@ Route::middleware([
         Route::post('/stock-inventory/products/{product}/delete', function(\App\Models\StockInventoryProduct $product){ abort_if($product->movements()->exists(),422,'Product with movement history cannot be deleted.'); $product->delete(); return back()->with('inventory_message','Product deleted.'); })->name('stock-inventory.products.delete');
         Route::get('/stock-inventory/categories', function(){
             $categories = \App\Models\StockInventoryCategory::with('parent')->withCount(['products','children'])->orderBy('name')->paginate(25)->withQueryString();
-            $categoryParents = \App\Models\StockInventoryCategory::where('status','active')->orderBy('name')->get();
+            $categoryParents = \App\Models\StockInventoryCategory::orderBy('name')->get();
             return view('xlink.stock-inventory',['tab'=>'categories','categories'=>$categories,'categoryParents'=>$categoryParents,'stats'=>[]]);
         })->name('stock-inventory.categories');
         Route::post('/stock-inventory/categories', function(\Illuminate\Http\Request $r){
@@ -1210,7 +1210,7 @@ Route::middleware([
         })->name('stock-inventory.vendor-payments.store');
 
         Route::post('/stock-inventory/suppliers', function(\Illuminate\Http\Request $r){
-            $data = $r->validate(['name'=>'required|string|max:160','contact_person'=>'nullable|string|max:160','phone'=>'nullable|string|max:40','email'=>'nullable|email|max:190','website'=>'nullable|url|max:255','address'=>'nullable|string|max:1000','status'=>'required|in:active,inactive','notes'=>'nullable|string|max:1000','logo'=>['nullable',\Illuminate\Validation\Rules\File::image()->max(2048)]]);
+            $data = $r->validate(['name'=>'required|string|max:160','contact_person'=>'nullable|string|max:160','phone'=>'nullable|string|max:40','email'=>'nullable|email|max:190','website'=>'nullable|url|max:255','address'=>'nullable|string|max:1000','status'=>'sometimes|in:active,inactive','notes'=>'nullable|string|max:1000','logo'=>['nullable',\Illuminate\Validation\Rules\File::image()->max(2048)]]); $data['status']=$data['status']??'active';
             if ($r->hasFile('logo')) $data['logo_path'] = $r->file('logo')->storePublicly('stock-inventory/providers','public');
             unset($data['logo']);
             \App\Models\StockInventorySupplier::create($data);
@@ -1218,13 +1218,13 @@ Route::middleware([
         })->name('stock-inventory.suppliers.store');
         Route::put('/stock-inventory/suppliers/{supplier}', function(\Illuminate\Http\Request $r, \App\Models\StockInventorySupplier $supplier){
             $data = $r->validate(['name'=>'required|string|max:160','contact_person'=>'nullable|string|max:160','phone'=>'nullable|string|max:40','email'=>'nullable|email|max:190','website'=>'nullable|url|max:255','address'=>'nullable|string|max:1000','status'=>'required|in:active,inactive','notes'=>'nullable|string|max:1000','logo'=>['nullable',\Illuminate\Validation\Rules\File::image()->max(2048)]]);
+            $oldLogo = $supplier->logo_path;
             if ($r->hasFile('logo')) {
-                $newLogo = $r->file('logo')->storePublicly('stock-inventory/providers','public');
-                if ($supplier->logo_path) \Illuminate\Support\Facades\Storage::disk('public')->delete($supplier->logo_path);
-                $data['logo_path'] = $newLogo;
+                $data['logo_path'] = $r->file('logo')->storePublicly('stock-inventory/providers','public');
             }
             unset($data['logo']);
             $supplier->update($data);
+            if ($r->hasFile('logo') && $oldLogo) \Illuminate\Support\Facades\Storage::disk('public')->delete($oldLogo);
             return back()->with('inventory_message','Provider updated.');
         })->name('stock-inventory.suppliers.update');
         Route::post('/stock-inventory/suppliers/{supplier}/payments', function(\Illuminate\Http\Request $r, \App\Models\StockInventorySupplier $supplier){ $d=$r->validate(['payment_date'=>'required|date','amount'=>'required|numeric|min:0.01','method'=>'required|in:cash,bank,bkash,nagad,rocket,other','reference'=>'nullable|string|max:120','notes'=>'nullable|string|max:1000']); \App\Models\StockInventorySupplierPayment::create($d+['supplier_id'=>$supplier->id,'recorded_by'=>auth()->id()]); return back()->with('inventory_message','Supplier payment recorded.'); })->name('stock-inventory.suppliers.payments.store');
