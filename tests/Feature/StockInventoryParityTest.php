@@ -70,10 +70,13 @@ class StockInventoryParityTest extends TestCase
     {
         $category = StockInventoryCategory::create(['name' => 'Existing Category']);
         $migration = '2026_12_15_000001_expand_stock_inventory_reference_parity';
-        $indexName = 'stock_inventory_sale_invoice_items_sale_invoice_id_product_id_index';
+        $compositeIndex = collect(Schema::getIndexes('stock_inventory_sale_invoice_items'))
+            ->first(fn (array $index) => $index['columns'] === ['sale_invoice_id', 'product_id']);
 
-        Schema::table('stock_inventory_sale_invoice_items', function (Blueprint $table) use ($indexName) {
-            $table->dropIndex($indexName);
+        $this->assertNotNull($compositeIndex);
+
+        Schema::table('stock_inventory_sale_invoice_items', function (Blueprint $table) use ($compositeIndex) {
+            $table->dropIndex($compositeIndex['name']);
         });
 
         DB::table('migrations')->where('migration', $migration)->delete();
