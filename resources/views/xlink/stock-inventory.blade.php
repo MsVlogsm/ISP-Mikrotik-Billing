@@ -33,7 +33,7 @@
         </div></div>
     </div>
     <div class="col-xl-8">
-        <div class="card shadow-sm"><div class="card-header fw-bold">Item Category Register</div><div class="table-responsive">
+        <div class="card shadow-sm"><div class="card-header fw-bold">Item Categories</div><div class="table-responsive">
             <table class="table align-middle mb-0"><thead><tr><th>Name</th><th>Parent Category</th><th>Products</th><th>Status</th><th>Created At</th><th>Actions</th></tr></thead><tbody>
             @forelse($categories as $category)
                 <tr>
@@ -75,7 +75,7 @@
             <button class="btn btn-primary w-100">Save Provider</button>
         </form>
     </div></div></div>
-    <div class="col-xl-8"><div class="card shadow-sm"><div class="card-header fw-bold">Provider Register</div><div class="table-responsive">
+    <div class="col-xl-8"><div class="card shadow-sm"><div class="card-header fw-bold">Provider / Vendor Register</div><div class="table-responsive">
         <table class="table align-middle mb-0"><thead><tr><th>Logo</th><th>Company Name</th><th>Contact Person</th><th>Email</th><th>Mobile</th><th>Website</th><th>Status</th><th>Created At</th><th>Purchases</th><th>Paid</th><th>Outstanding</th><th>Actions</th></tr></thead><tbody>
         @forelse($suppliers as $supplier)
             @php($purchaseTotal=(float)($supplier->purchase_total??0))@php($paidTotal=(float)($supplier->paid_total??0))
