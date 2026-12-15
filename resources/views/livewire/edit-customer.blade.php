@@ -53,7 +53,19 @@
 <x-mikrotik.form-group label="Connection Date" name="fields.pppUser.connection_date" type="date"/>
 <x-mikrotik.form-group label="Router Name" name="fields.pppUser.router_name" type="dropdown" :options="$routers->pluck('router_name')->toArray()"/>
 <x-mikrotik.form-group label="Service Type" name="fields.pppUser.service" type="dropdownKey" :options="['static'=>'Static','pppoe'=>'PPPoE']" required="true"/>
-<x-mikrotik.form-group label="Profile" name="fields.pppUser.profile" type="text"/>
+<x-mikrotik.form-group
+    label="Profile"
+    name="fields.pppUser.profile"
+    type="dropdown"
+    placeholder="Select Any One"
+    required="true"
+    :options="array_values(array_unique(array_merge(
+        filled($fields['pppUser']['profile'] ?? null) ? [$fields['pppUser']['profile']] : [],
+        $profileNames ?? []
+    )))"
+    :wire-key="'edit-customer-profile-' . md5((string) ($fields['pppUser']['router_name'] ?? '') . '|' . (string) ($fields['pppUser']['service'] ?? ''))"
+    :groupstyle="($fields['pppUser']['service'] ?? '') === 'pppoe' ? '' : 'display: none;'"
+/>
 <x-mikrotik.form-group label="PPPoE User ID" name="fields.pppUser.username" type="text" required="true"/>
 <x-mikrotik.form-group label="PPPoE Password" name="fields.pppUser.password" type="text"/>
 <x-mikrotik.form-group label="PPPoE Remote IP / Static IP" name="fields.pppUser.ppp_remote_ip" type="text"/>
