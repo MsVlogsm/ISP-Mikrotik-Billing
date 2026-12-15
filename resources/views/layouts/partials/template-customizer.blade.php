@@ -7,8 +7,7 @@
     aria-label="Open Template Customizer"
     title="Template Customizer"
 >
-    <i class="bi bi-palette2"></i>
-    <span>Template Customizer</span>
+    <i class="bi bi-gear-fill fa-spin" aria-hidden="true"></i>
 </button>
 
 <div class="offcanvas offcanvas-end aix-template-customizer" tabindex="-1" id="aixTemplateCustomizer" aria-labelledby="aixTemplateCustomizerLabel">
@@ -124,17 +123,16 @@
         right: 0;
         display: flex;
         align-items: center;
-        gap: .5rem;
-        padding: .8rem .65rem;
+        justify-content: center;
+        width: 2.8rem;
+        height: 2.8rem;
+        padding: 0;
         border: 0;
         border-radius: .6rem 0 0 .6rem;
         background: #7367f0;
         color: #fff;
         box-shadow: 0 4px 18px rgba(35, 30, 90, .25);
-        writing-mode: vertical-rl;
-        transform: rotate(180deg);
-        font-size: .78rem;
-        font-weight: 600;
+        font-size: 1.15rem;
     }
     .aix-template-customizer-edge:hover,
     .aix-template-customizer-edge:focus-visible {
