@@ -215,7 +215,7 @@ class EditCustomer extends Component
                     $this->profileNames[] = $item['name'];
                 }
             }
-        } catch (\\Throwable $e) {
+        } catch (\Throwable $e) {
             report($e);
             flash()->error('Unable to load PPP profiles from the selected router.');
         }
