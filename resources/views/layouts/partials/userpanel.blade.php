@@ -74,7 +74,7 @@
                     <i class="bi bi-moon-stars-fill fs-8" title="Dark"></i>
                 </template>
                 <template x-if="theme === 'auto'">
-                    <i class="bi bi-circle-half fs-8" title="Auto"></i>
+                    <i class="bi bi-circle-half fs-8" title="System"></i>
                 </template>
             </a>
 
@@ -93,7 +93,7 @@
                     <button @click="setTheme('auto')" class="dropdown-item d-flex align-items-center gap-2" type="button"
                         value="auto" data-theme-control="theme">
                         <i class="bi bi-circle-half fs-8"></i>
-                        {{ __('Auto') }}
+                        {{ __('System') }}
                     </button>
                 </div>
             </div>
