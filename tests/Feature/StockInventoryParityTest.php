@@ -73,7 +73,7 @@ class StockInventoryParityTest extends TestCase
             'website' => 'https://example.test',
             'address' => 'Dhaka',
             'status' => 'active',
-            'logo' => UploadedFile::fake()->image('provider.png'),
+            'logo' => UploadedFile::fake()->createWithContent('provider.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/n2sAAAAASUVORK5CYII=')),
         ])->assertRedirect();
 
         $provider = StockInventorySupplier::where('name', 'Fiber Supply Ltd')->firstOrFail();
