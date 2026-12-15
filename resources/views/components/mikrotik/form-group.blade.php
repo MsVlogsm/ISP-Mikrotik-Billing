@@ -81,7 +81,7 @@
         >
         <x-error name='{{ $name }}' />
     @elseif ($type == 'dropdown')
-        <select class="form-control @error($name) is-invalid @enderror" name="{{ $name }}" @if($live ?? false) wire:model.live="{{ $name }}" @else wire:model="{{ $name }}" @endif id="{{$name}}" @if (isset($wChange) && $wChange != '') wire:change="{{ $wChange }}" @endif {{ ($multiple ?? false) ? 'multiple' : '' }} style="{{ $inputStyle ?? '' }}">
+        <select class="form-control @error($name) is-invalid @enderror" name="{{ $name }}" @if($live ?? false) wire:model.live="{{ $name }}" @else wire:model="{{ $name }}" @endif id="{{$name}}" @if (isset($wireKey) && $wireKey !== '') wire:key="{{ $wireKey }}" @endif @if (isset($wChange) && $wChange != '') wire:change="{{ $wChange }}" @endif {{ ($multiple ?? false) ? 'multiple' : '' }} style="{{ $inputStyle ?? '' }}">
             @if (($placeholder ?? '') != '')
                 <option value="">{{ __($placeholder ?? $label) }}</option>
             @endif
