@@ -190,28 +190,54 @@ class EditCustomer extends Component
 
     public function loadInterfaceNames()
     {
-        if ($this->fields['pppUser']['router_name'] ?? false) {
-            $routerName = $this->fields['pppUser']['router_name'];
+        $this->profileNames = [];
+        $routerName = $this->fields['pppUser']['router_name'] ?? null;
 
-            // Router details
-            $router = RouterList::where('router_name', $routerName)->first();
+        if (! filled($routerName)) {
+            return;
+        }
 
-            if ($router && $router->action === 'connected') {
-                // Clear profileNames before updating (fix: was incorrectly writing to interfaceNames)
-                $this->profileNames = [];
+        $router = RouterList::where('router_name', $routerName)->first();
 
-                $results = app(MikrotikController::class)->singleRead(
-                    $routerName,
-                    '/ppp/profile/print',
-                    '/ppp profile print without-paging terse'
-                );
+        if (! $router || $router->action !== 'connected') {
+            return;
+        }
 
-                foreach ($results as $item) {
-                    if (is_array($item) && isset($item['name'])) {
-                        $this->profileNames[] = $item['name'];
-                    }
+        try {
+            $results = app(MikrotikController::class)->singleRead(
+                $routerName,
+                '/ppp/profile/print',
+                '/ppp profile print without-paging terse'
+            );
+
+            foreach ($results as $item) {
+                if (is_array($item) && isset($item['name'])) {
+                    $this->profileNames[] = $item['name'];
                 }
             }
+        } catch (\\Throwable $e) {
+            report($e);
+            flash()->error('Unable to load PPP profiles from the selected router.');
+        }
+    }
+
+    public function updatedFieldsPppUserRouterName($value): void
+    {
+        $this->fields['pppUser']['profile'] = '';
+        $this->profileNames = [];
+
+        if (($this->fields['pppUser']['service'] ?? '') === 'pppoe' && filled($value)) {
+            $this->loadInterfaceNames();
+        }
+    }
+
+    public function updatedFieldsPppUserService($value): void
+    {
+        $this->fields['pppUser']['profile'] = '';
+        $this->profileNames = [];
+
+        if ($value === 'pppoe') {
+            $this->loadInterfaceNames();
         }
     }
 
