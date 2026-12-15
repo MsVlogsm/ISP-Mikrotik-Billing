@@ -84,6 +84,59 @@ class StockInventoryParityTest extends TestCase
         Storage::disk('public')->assertExists($provider->logo_path);
     }
 
+    public function test_purchase_bill_receives_multiple_items_and_updates_stock_ledger(): void
+    {
+        $firstProduct = StockInventoryProduct::create([
+            'sku' => 'PUR-001',
+            'name' => 'ONU',
+            'category' => 'Network Hardware',
+            'unit' => 'pcs',
+            'quantity' => 0,
+            'reorder_level' => 1,
+            'unit_cost' => 0,
+            'selling_price' => 900,
+        ]);
+        $secondProduct = StockInventoryProduct::create([
+            'sku' => 'PUR-002',
+            'name' => 'Router',
+            'category' => 'Network Hardware',
+            'unit' => 'pcs',
+            'quantity' => 1,
+            'reorder_level' => 1,
+            'unit_cost' => 40,
+            'selling_price' => 100,
+        ]);
+
+        $this->from(route('stock-inventory.purchases'))->post(route('stock-inventory.purchases.store'), [
+            'invoice_no' => 'PB-2026-001',
+            'purchase_date' => now()->toDateString(),
+            'items' => [
+                ['product_id' => $firstProduct->id, 'quantity' => 2, 'unit_cost' => 100],
+                ['product_id' => $secondProduct->id, 'quantity' => 3, 'unit_cost' => 50],
+            ],
+            'notes' => 'Multiple item purchase bill',
+        ])->assertRedirect()->assertSessionHas('inventory_message', 'Purchase bill received, stock updated, and movement ledger recorded.');
+
+        $purchase = StockInventoryPurchase::with('items')->where('invoice_no', 'PB-2026-001')->firstOrFail();
+
+        $this->assertSame('350.00', $purchase->total_amount);
+        $this->assertCount(2, $purchase->items);
+        $this->assertDatabaseHas('stock_inventory_products', ['id' => $firstProduct->id, 'quantity' => 2, 'unit_cost' => '100.00']);
+        $this->assertDatabaseHas('stock_inventory_products', ['id' => $secondProduct->id, 'quantity' => 4, 'unit_cost' => '47.50']);
+        $this->assertDatabaseHas('stock_inventory_movements', [
+            'product_id' => $firstProduct->id,
+            'movement_type' => 'stock-in',
+            'quantity' => 2,
+            'reference' => 'PB-2026-001',
+        ]);
+        $this->assertDatabaseHas('stock_inventory_movements', [
+            'product_id' => $secondProduct->id,
+            'movement_type' => 'stock-in',
+            'quantity' => 3,
+            'reference' => 'PB-2026-001',
+        ]);
+    }
+
     public function test_client_and_sale_invoice_registers_render(): void
     {
         StockInventoryClient::create([
