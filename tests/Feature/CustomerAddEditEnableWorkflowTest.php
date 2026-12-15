@@ -553,7 +553,7 @@ class CustomerAddEditEnableWorkflowTest extends TestCase
         ]);
 
         $this->superAdmin->givePermissionTo(
-            \\Spatie\\Permission\\Models\\Permission::findOrCreate('mikrotik-user-create', 'web')
+            \Spatie\Permission\Models\Permission::findOrCreate('mikrotik-user-create', 'web')
         );
 
         $this->partialMock(MikrotikController::class, function ($mock): void {
