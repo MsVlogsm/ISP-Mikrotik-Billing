@@ -56,6 +56,7 @@ class MobileAppActivationController extends Controller
 
         $options = new QROptions;
         $options->outputType = QROutputInterface::MARKUP_SVG;
+        $options->outputBase64 = false;
         $options->scale = 6;
         $qrImage = (new QRCode($options))->render($payload);
 
