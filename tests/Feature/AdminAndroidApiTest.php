@@ -158,4 +158,57 @@ class AdminAndroidApiTest extends TestCase
             ->assertForbidden()
             ->assertJsonPath('success', false);
     }
+
+
+    public function test_noc_with_network_permission_can_read_network_inventory_from_mobile_app(): void
+    {
+        $permission = Permission::findOrCreate('network-inventory', 'web');
+        $role = Role::findOrCreate('NOC', 'web');
+        $role->givePermissionTo($permission);
+        $staff = User::factory()->create([
+            'email' => 'noc.network@example.test',
+            'password' => Hash::make('admin-password'),
+        ]);
+        $staff->assignRole($role);
+
+        $login = $this->postJson('/api/mobile/v1/auth/login', [
+            'login' => $staff->email,
+            'password' => 'admin-password',
+            'device_name' => 'X-Link Android',
+        ])->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('account_type', 'admin')
+            ->assertJsonPath('abilities.1', 'network:read');
+
+        $token = $login->json('access_token');
+        $this->withToken($token)
+            ->getJson('/api/v1/network/olts')
+            ->assertOk()
+            ->assertJsonPath('success', true);
+    }
+
+    public function test_noc_without_network_permission_cannot_read_network_inventory(): void
+    {
+        $role = Role::findOrCreate('NOC', 'web');
+        $staff = User::factory()->create([
+            'email' => 'noc.no-network@example.test',
+            'password' => Hash::make('admin-password'),
+        ]);
+        $staff->assignRole($role);
+
+        $login = $this->postJson('/api/mobile/v1/auth/login', [
+            'login' => $staff->email,
+            'password' => 'admin-password',
+            'device_name' => 'X-Link Android',
+        ])->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('account_type', 'admin')
+            ->assertJsonMissing(['network:read']);
+
+        $token = $login->json('access_token');
+        $this->withToken($token)
+            ->getJson('/api/v1/network/olts')
+            ->assertForbidden()
+            ->assertJsonPath('success', false);
+    }
 }
