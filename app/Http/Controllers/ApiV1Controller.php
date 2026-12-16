@@ -569,7 +569,7 @@ class ApiV1Controller extends Controller
             ], 401);
         }
 
-        if (! ($user instanceof User) || ! $user->hasAnyRole(['Super Admin', 'Admin', 'Manager'])) {
+        if (! ($user instanceof User) || ! $user->hasAnyRole(['Super Admin', 'Admin', 'Manager', 'NOC'])) {
             return response()->json([
                 'success' => false,
                 'message' => 'This staff account is no longer permitted to use the Android staff API.',
