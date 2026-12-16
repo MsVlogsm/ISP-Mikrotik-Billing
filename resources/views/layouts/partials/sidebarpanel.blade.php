@@ -299,7 +299,7 @@
                         ['label' => 'Settings', 'icon' => 'bi-gear', 'id' => 'aixSettingsMenu', 'children' => [
                             ['label' => 'System Settings', 'icon' => 'bi-sliders', 'url' => route('xlink.system-settings')],
                             ['label' => 'Template Customizer', 'icon' => 'bi-palette', 'target' => 'aixTemplateCustomizer'],
-                            ['label' => 'App Activation', 'icon' => 'bi-toggle-on', 'url' => route('site-settings')],
+                            ['label' => 'App Activation', 'icon' => 'bi-toggle-on', 'url' => route('mobile-app-activation')],
                             ['label' => 'Payment Gateways', 'icon' => 'bi-credit-card', 'url' => route('mobile-banking.gateways')],
                             ['label' => 'AI Assistant', 'icon' => 'bi-robot', 'url' => route('ai-engineer')],
                             ['label' => 'AI Voice Logs', 'icon' => 'bi-mic', 'url' => route('ai-engineer')],
@@ -381,3 +381,5 @@
 @endif
 
 @endif
+
+[executed on device: aix.xlinkbd.net (a87a5a4d-4660-4979-a6af-48f7cb1908ba)]
