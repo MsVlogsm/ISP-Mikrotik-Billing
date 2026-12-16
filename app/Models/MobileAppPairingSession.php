@@ -38,5 +38,3 @@ class MobileAppPairingSession extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 }
-
-[executed on device: aix.xlinkbd.net (a87a5a4d-4660-4979-a6af-48f7cb1908ba)]

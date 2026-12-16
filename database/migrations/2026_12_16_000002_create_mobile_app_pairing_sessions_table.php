@@ -25,5 +25,3 @@ return new class extends Migration
         Schema::dropIfExists('mobile_app_pairing_sessions');
     }
 };
-
-[executed on device: aix.xlinkbd.net (a87a5a4d-4660-4979-a6af-48f7cb1908ba)]

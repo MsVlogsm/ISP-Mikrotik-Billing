@@ -129,5 +129,3 @@ Route::prefix('v2')->name('api.v2.')->group(function () {
         Route::get('/reports/summary', [\App\Http\Controllers\ApiV2Controller::class, 'summary'])->name('reports.summary');
     });
 });
-
-[executed on device: aix.xlinkbd.net (a87a5a4d-4660-4979-a6af-48f7cb1908ba)]
