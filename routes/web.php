@@ -1739,6 +1739,10 @@ Route::middleware([
             }
         })->name('company-settings.email.test');
 
+        Route::get('/settings/app-activation', [\App\Http\Controllers\MobileAppActivationController::class, 'index'])->name('mobile-app-activation');
+        Route::post('/settings/app-activation/pairing-sessions', [\App\Http\Controllers\MobileAppActivationController::class, 'createPairingSession'])->name('mobile-app-activation.sessions.store');
+        Route::get('/settings/app-activation/pairing-sessions/{pairingSession}/status', [\App\Http\Controllers\MobileAppActivationController::class, 'pairingSessionStatus'])->name('mobile-app-activation.sessions.status');
+
         Route::get('/system-settings', function () {
             $debug = config('app.debug') ? 'ON' : 'OFF';
             $backups = is_dir(base_path('backups')) ? count(glob(base_path('backups/*'))) : 0;
@@ -2012,4 +2016,3 @@ Route::any('{any}', function () use ($baseDomain) {
 
     return redirect()->away(config('app.url') . '/warning');
 })->where('any', '.*');
-

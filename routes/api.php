@@ -31,6 +31,8 @@ Route::prefix('mobile/v1')->name('api.mobile.v1.')->group(function () {
         ->middleware('throttle:20,1')->name('app-updates.download');
     Route::post('/auth/login', [MobileAppAuthController::class, 'login'])
         ->middleware('throttle:6,1')->name('auth.login');
+    Route::post('/devices/pair', [\App\Http\Controllers\MobileAppActivationController::class, 'pair'])
+        ->middleware('throttle:10,1')->name('devices.pair');
 
     Route::middleware([UseAppAuthorizationHeader::class, 'auth:sanctum', 'throttle:60,1'])->group(function () {
         Route::post('/auth/logout', [MobileAppAuthController::class, 'logout'])->name('auth.logout');
