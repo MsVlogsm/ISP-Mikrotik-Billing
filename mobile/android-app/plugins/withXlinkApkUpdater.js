@@ -65,11 +65,29 @@ function withXlinkApkUpdater(config) {
   config = withAppBuildGradle(config, (mod) => {
     let contents = mod.modResults.contents;
 
-    const signingConfigsMarker = `            keyPassword 'android'
+    const signingVariables = [
+      'XLINK_BILLING_KEYSTORE_PATH',
+      'XLINK_BILLING_KEYSTORE_PASSWORD',
+      'XLINK_BILLING_KEY_ALIAS',
+      'XLINK_BILLING_KEY_PASSWORD',
+    ];
+    const signingValues = signingVariables.map((name) => process.env[name]);
+    const hasAnyReleaseSigning = signingValues.some(Boolean);
+    const hasCompleteReleaseSigning = signingValues.every(Boolean);
+
+    if (hasAnyReleaseSigning && !hasCompleteReleaseSigning) {
+      throw new Error("X-Link APK updater: Android release signing environment is incomplete.");
+    }
+    if (process.env.EAS_BUILD_PROFILE === 'production' && !hasCompleteReleaseSigning) {
+      throw new Error("X-Link APK updater: Production builds require the X-Link release keystore.");
+    }
+
+    if (hasCompleteReleaseSigning) {
+      const signingConfigsMarker = `            keyPassword 'android'
         }
     }
     buildTypes {`;
-    const signingConfigsReplacement = `            keyPassword 'android'
+      const signingConfigsReplacement = `            keyPassword 'android'
         }
         release {
             storeFile file(System.getenv('XLINK_BILLING_KEYSTORE_PATH'))
@@ -80,24 +98,25 @@ function withXlinkApkUpdater(config) {
     }
     buildTypes {`;
 
-    if (!contents.includes('XLINK_BILLING_KEYSTORE_PATH')) {
-      if (!contents.includes(signingConfigsMarker)) {
-        throw new Error("X-Link APK updater: Android release signing configuration point was not found.");
+      if (!contents.includes('XLINK_BILLING_KEYSTORE_PATH')) {
+        if (!contents.includes(signingConfigsMarker)) {
+          throw new Error("X-Link APK updater: Android release signing configuration point was not found.");
+        }
+        contents = contents.replace(signingConfigsMarker, signingConfigsReplacement);
       }
-      contents = contents.replace(signingConfigsMarker, signingConfigsReplacement);
-    }
 
-    const releaseSigningMarker = `            // Caution! In production, you need to generate your own keystore file.
+      const releaseSigningMarker = `            // Caution! In production, you need to generate your own keystore file.
             // see https://reactnative.dev/docs/signed-apk-android.
             signingConfig signingConfigs.debug`;
-    if (contents.includes(releaseSigningMarker)) {
-      contents = contents.replace(
-        releaseSigningMarker,
-        `            // Production updates must use the same release certificate.
+      if (contents.includes(releaseSigningMarker)) {
+        contents = contents.replace(
+          releaseSigningMarker,
+          `            // Production updates must use the same release certificate.
             signingConfig signingConfigs.release`,
-      );
-    } else if (!contents.includes('signingConfig signingConfigs.release')) {
-      throw new Error("X-Link APK updater: Android release build signing point was not found.");
+        );
+      } else if (!contents.includes('signingConfig signingConfigs.release')) {
+        throw new Error("X-Link APK updater: Android release build signing point was not found.");
+      }
     }
 
     mod.modResults.contents = contents;
