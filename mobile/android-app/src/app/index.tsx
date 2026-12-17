@@ -314,6 +314,17 @@ export default function HomeScreen() {
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [notice, setNotice] = useState('');
+  const [clientTraffic, setClientTraffic] = useState<ApiObject | null>(null);
+  const [clientPayments, setClientPayments] = useState<ApiObject[]>([]);
+  const [clientPackages, setClientPackages] = useState<ApiObject[]>([]);
+  const [clientPackageRequests, setClientPackageRequests] = useState<ApiObject[]>([]);
+  const [clientPaymentSubmissions, setClientPaymentSubmissions] = useState<ApiObject[]>([]);
+  const packageId = useNativeState('');
+  const packageNote = useNativeState('');
+  const paymentAmount = useNativeState('');
+  const paymentMethod = useNativeState('bkash');
+  const paymentReference = useNativeState('');
+  const paymentNote = useNativeState('');
   const scanInProgress = useRef(false);
   const stagingAuthRequired = isStagingApiUrl(apiBaseUrl);
 
@@ -635,6 +646,139 @@ export default function HomeScreen() {
     setNotice('You have been signed out.');
   };
 
+  const loadClientTraffic = async () => {
+    if (!session || session.accountType !== 'client') return;
+    setBusy(true);
+    setErrorMessage('');
+    try {
+      setClientTraffic(await apiRequest('/portal/v1/traffic', { token: session.token }));
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Unable to load live traffic.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const loadClientPayments = async () => {
+    if (!session || session.accountType !== 'client') return;
+    setBusy(true);
+    setErrorMessage('');
+    try {
+      const response = await apiRequest('/portal/v1/payments?per_page=50', { token: session.token });
+      setClientPayments(Array.isArray(response.data) ? response.data : []);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Unable to load payment history.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const loadClientPackages = async () => {
+    if (!session || session.accountType !== 'client') return;
+    setBusy(true);
+    setErrorMessage('');
+    try {
+      const response = await apiRequest('/portal/v1/packages', { token: session.token });
+      setClientPackages(Array.isArray(response.data) ? response.data : []);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Unable to load available packages.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitClientPackageRequest = async () => {
+    if (!session || session.accountType !== 'client') return;
+    const requestedPackageId = packageId.get().trim();
+    if (!/^\\d+$/.test(requestedPackageId)) {
+      setErrorMessage('Enter a valid package ID from the available package list.');
+      return;
+    }
+    setBusy(true);
+    setErrorMessage('');
+    setNotice('');
+    try {
+      const response = await apiRequest('/portal/v1/package-change-requests', {
+        method: 'POST',
+        token: session.token,
+        body: { package_id: Number(requestedPackageId), customer_note: packageNote.get().trim() },
+      });
+      setNotice(response.message || 'Package-change request submitted for review.');
+      packageId.set('');
+      packageNote.set('');
+      const requests = await apiRequest('/portal/v1/package-change-requests', { token: session.token });
+      setClientPackageRequests(Array.isArray(requests.data) ? requests.data : []);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Unable to submit the package-change request.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const loadClientPackageRequests = async () => {
+    if (!session || session.accountType !== 'client') return;
+    setBusy(true);
+    setErrorMessage('');
+    try {
+      const response = await apiRequest('/portal/v1/package-change-requests', { token: session.token });
+      setClientPackageRequests(Array.isArray(response.data) ? response.data : []);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Unable to load package-change requests.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const loadClientPaymentSubmissions = async () => {
+    if (!session || session.accountType !== 'client') return;
+    setBusy(true);
+    setErrorMessage('');
+    try {
+      const response = await apiRequest('/portal/v1/payment-submissions', { token: session.token });
+      setClientPaymentSubmissions(Array.isArray(response.data) ? response.data : []);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Unable to load payment submissions.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitClientPaymentReference = async () => {
+    if (!session || session.accountType !== 'client') return;
+    const amount = Number(paymentAmount.get());
+    const reference = paymentReference.get().trim();
+    if (!Number.isFinite(amount) || amount <= 0 || !reference) {
+      setErrorMessage('Enter a valid payment amount and transaction reference.');
+      return;
+    }
+    setBusy(true);
+    setErrorMessage('');
+    setNotice('');
+    try {
+      const response = await apiRequest('/portal/v1/payment-submissions', {
+        method: 'POST',
+        token: session.token,
+        body: {
+          amount,
+          payment_method: paymentMethod.get().trim().toLowerCase(),
+          transaction_reference: reference,
+          paid_at: new Date().toISOString(),
+          customer_note: paymentNote.get().trim(),
+        },
+      });
+      setNotice(response.message || 'Payment reference submitted for staff verification.');
+      paymentAmount.set('');
+      paymentReference.set('');
+      paymentNote.set('');
+      const submissions = await apiRequest('/portal/v1/payment-submissions', { token: session.token });
+      setClientPaymentSubmissions(Array.isArray(submissions.data) ? submissions.data : []);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Unable to submit the payment reference.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const metric = (label: string, value: string, highlight = false) => (
     <Row
       alignment="center"
@@ -757,6 +901,126 @@ export default function HomeScreen() {
               <Text textStyle={{ color: palette.muted, fontSize: 13 }}>
                 {`Expiry date: ${dashboard.billing?.expiry_date || 'Not available'}`}
               </Text>
+            </>,
+          )}
+
+          {card(
+            <>
+              <Text textStyle={{ color: palette.muted, fontSize: 12, fontWeight: '800' }}>
+                MONTHLY PREPAID BILL
+              </Text>
+              {metric('Billing type', dashboard.billing?.type || 'Not available')}
+              {metric('Monthly package rent', money(dashboard.billing?.monthly_rent))}
+              {metric('Current amount due', money(dashboard.billing?.due_amount), true)}
+              {metric('Expiry date', dashboard.billing?.expiry_date || 'Not available')}
+              <Text textStyle={{ color: palette.muted, fontSize: 12 }}>
+                Your bill and expiry information are read from the billing account. Payment references are submitted separately for staff verification.
+              </Text>
+            </>,
+          )}
+
+          {card(
+            <>
+              <Text textStyle={{ color: palette.muted, fontSize: 12, fontWeight: '800' }}>
+                LIVE INTERNET TRAFFIC
+              </Text>
+              {clientTraffic ? (
+                <>
+                  {metric('Connection', clientTraffic.online ? 'Online' : 'Offline')}
+                  {metric('Download speed', `${Number(clientTraffic.download_bits_per_second ?? 0).toLocaleString('en-US')} bps`)}
+                  {metric('Upload speed', `${Number(clientTraffic.upload_bits_per_second ?? 0).toLocaleString('en-US')} bps`)}
+                  {metric('Downloaded', `${Number(clientTraffic.download_mb ?? 0).toFixed(2)} MB`)}
+                  {metric('Uploaded', `${Number(clientTraffic.upload_mb ?? 0).toFixed(2)} MB`)}
+                  {metric('Sample time', String(clientTraffic.timestamp ?? '—'))}
+                </>
+              ) : (
+                <Text textStyle={{ color: palette.muted, fontSize: 13 }}>Load the latest router traffic sample for your PPPoE account.</Text>
+              )}
+              <Button label={busy ? 'Loading…' : 'Refresh live traffic'} disabled={busy} variant="outlined" onPress={() => void loadClientTraffic()} />
+            </>,
+          )}
+
+          {card(
+            <>
+              <Text textStyle={{ color: palette.muted, fontSize: 12, fontWeight: '800' }}>
+                BILLING & PAYMENT HISTORY
+              </Text>
+              <Button label={busy ? 'Loading…' : 'Load payment history'} disabled={busy} variant="outlined" onPress={() => void loadClientPayments()} />
+              {clientPayments.length === 0 ? (
+                <Text textStyle={{ color: palette.muted, fontSize: 13 }}>No payment history loaded.</Text>
+              ) : clientPayments.map((payment, index) => (
+                <Column key={String(payment.invoice_number ?? index)} spacing={3} style={{ width: '100%', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: palette.border }}>
+                  {metric('Invoice', String(payment.invoice_number ?? '—'))}
+                  {metric('Date', String(payment.date ?? '—'))}
+                  {metric('Amount', money(payment.amount))}
+                  {metric('Method / status', `${payment.method ?? '—'} / ${payment.status ?? '—'}`)}
+                  {metric('Bill month', String(payment.bill_month ?? '—'))}
+                </Column>
+              ))}
+            </>,
+          )}
+
+          {card(
+            <>
+              <Text textStyle={{ color: palette.muted, fontSize: 12, fontWeight: '800' }}>
+                PACKAGE CHANGE REQUEST
+              </Text>
+              <Button label={busy ? 'Loading…' : 'View available packages'} disabled={busy} variant="outlined" onPress={() => void loadClientPackages()} />
+              {clientPackages.map((item) => (
+                <Column key={String(item.id)} spacing={3} style={{ width: '100%', paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: palette.border }}>
+                  <Text textStyle={{ color: palette.heading, fontSize: 15, fontWeight: '700' }}>{String(item.name ?? 'Package')}</Text>
+                  {metric('Package ID', String(item.id))}
+                  {metric('Monthly price', money(item.price))}
+                  {metric('Speed', String(item.speed ?? 'Not specified'))}
+                  {metric('Current package', item.is_current ? 'Yes' : 'No')}
+                </Column>
+              ))}
+              <Text textStyle={{ color: palette.heading, fontSize: 13, fontWeight: '700' }}>Requested package ID</Text>
+              <TextInput value={packageId} onChangeText={(value) => packageId.set(value)} placeholder="Enter package ID" keyboardType="number-pad" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 12, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
+              <Text textStyle={{ color: palette.heading, fontSize: 13, fontWeight: '700' }}>Note (optional)</Text>
+              <TextInput value={packageNote} onChangeText={(value) => packageNote.set(value)} placeholder="Tell us why you want this package" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 12, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
+              <Button label={busy ? 'Sending…' : 'Submit package change request'} disabled={busy} onPress={() => void submitClientPackageRequest()} />
+              <Button label={busy ? 'Loading…' : 'View my package requests'} disabled={busy} variant="outlined" onPress={() => void loadClientPackageRequests()} />
+              {clientPackageRequests.map((request) => (
+                <Column key={String(request.id)} spacing={3} style={{ width: '100%', paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: palette.border }}>
+                  {metric('Request', String(request.id))}
+                  {metric('Requested package', String(request.requested_package ?? '—'))}
+                  {metric('Status', String(request.status ?? '—'))}
+                  {metric('Submitted', String(request.created_at ?? '—'))}
+                  {request.review_note ? metric('Staff note', String(request.review_note)) : null}
+                </Column>
+              ))}
+            </>,
+          )}
+
+          {card(
+            <>
+              <Text textStyle={{ color: palette.muted, fontSize: 12, fontWeight: '800' }}>
+                SUBMIT PAYMENT REFERENCE
+              </Text>
+              <Text textStyle={{ color: palette.muted, fontSize: 12 }}>
+                This submits a transaction reference for staff verification. It does not mark your bill as paid.
+              </Text>
+              <Text textStyle={{ color: palette.heading, fontSize: 13, fontWeight: '700' }}>Amount (BDT)</Text>
+              <TextInput value={paymentAmount} onChangeText={(value) => paymentAmount.set(value)} placeholder="Payment amount" keyboardType="decimal-pad" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 12, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
+              <Text textStyle={{ color: palette.heading, fontSize: 13, fontWeight: '700' }}>Payment method</Text>
+              <TextInput value={paymentMethod} onChangeText={(value) => paymentMethod.set(value)} placeholder="cash / bank / bkash / nagad / rocket / other" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 12, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
+              <Text textStyle={{ color: palette.heading, fontSize: 13, fontWeight: '700' }}>Transaction reference</Text>
+              <TextInput value={paymentReference} onChangeText={(value) => paymentReference.set(value)} placeholder="Transaction ID / reference" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 12, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
+              <Text textStyle={{ color: palette.heading, fontSize: 13, fontWeight: '700' }}>Note (optional)</Text>
+              <TextInput value={paymentNote} onChangeText={(value) => paymentNote.set(value)} placeholder="Additional payment details" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 12, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
+              <Button label={busy ? 'Submitting…' : 'Send payment reference'} disabled={busy} onPress={() => void submitClientPaymentReference()} />
+              <Button label={busy ? 'Loading…' : 'View submitted references'} disabled={busy} variant="outlined" onPress={() => void loadClientPaymentSubmissions()} />
+              {clientPaymentSubmissions.map((submission) => (
+                <Column key={String(submission.id)} spacing={3} style={{ width: '100%', paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: palette.border }}>
+                  {metric('Submission', String(submission.id))}
+                  {metric('Amount', money(submission.amount))}
+                  {metric('Method', String(submission.payment_method ?? '—'))}
+                  {metric('Reference', String(submission.transaction_reference ?? '—'))}
+                  {metric('Status', String(submission.status ?? '—'))}
+                  {submission.review_note ? metric('Staff note', String(submission.review_note)) : null}
+                </Column>
+              ))}
             </>,
           )}
         </>
