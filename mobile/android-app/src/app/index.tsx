@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, NativeModules, useColorScheme } from 'react-native';
 import * as Crypto from 'expo-crypto';
+import * as DocumentPicker from 'expo-document-picker';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
@@ -189,7 +190,7 @@ async function apiRequest(
   path: string,
   options: {
     method?: string;
-    body?: ApiObject;
+    body?: ApiObject | FormData;
     token?: string;
     basicAuth?: BasicAuth | null;
     baseUrl?: string;
@@ -204,7 +205,7 @@ async function apiRequest(
     Accept: 'application/json',
   };
 
-  if (options.body) {
+  if (options.body && !(options.body instanceof FormData)) {
     headers['Content-Type'] = 'application/json';
   }
 
@@ -226,7 +227,7 @@ async function apiRequest(
   const response = await fetch(`${apiBaseUrl}${path}`, {
     method: options.method ?? 'GET',
     headers,
-    body: options.body ? JSON.stringify(options.body) : undefined,
+    body: options.body instanceof FormData ? options.body : options.body ? JSON.stringify(options.body) : undefined,
   });
 
   const responseText = await response.text();
@@ -319,6 +320,7 @@ export default function HomeScreen() {
   const [clientPackages, setClientPackages] = useState<ApiObject[]>([]);
   const [clientPackageRequests, setClientPackageRequests] = useState<ApiObject[]>([]);
   const [clientPaymentSubmissions, setClientPaymentSubmissions] = useState<ApiObject[]>([]);
+  const [selectedPaymentProof, setSelectedPaymentProof] = useState<DocumentPicker.DocumentPickerAsset | null>(null);
   const packageId = useNativeState('');
   const packageNote = useNativeState('');
   const paymentAmount = useNativeState('');
@@ -743,33 +745,66 @@ export default function HomeScreen() {
     }
   };
 
+  const choosePaymentProof = async () => {
+    setErrorMessage('');
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['image/jpeg', 'image/png', 'application/pdf'],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      const allowedTypes = ['image/jpeg', 'image/png', 'application/pdf'];
+      if (!asset.mimeType || !allowedTypes.includes(asset.mimeType)) {
+        setErrorMessage('Choose a JPG, PNG or PDF receipt.');
+        return;
+      }
+      if (typeof asset.size === 'number' && asset.size > 5 * 1024 * 1024) {
+        setErrorMessage('Receipt file must be 5 MB or smaller.');
+        return;
+      }
+      setSelectedPaymentProof(asset);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Unable to select the receipt file.');
+    }
+  };
+
   const submitClientPaymentReference = async () => {
     if (!session || session.accountType !== 'client') return;
     const amount = Number(paymentAmount.get());
     const reference = paymentReference.get().trim();
-    if (!Number.isFinite(amount) || amount <= 0 || !reference) {
-      setErrorMessage('Enter a valid payment amount and transaction reference.');
+    if (!Number.isFinite(amount) || amount <= 0 || (!reference && !selectedPaymentProof)) {
+      setErrorMessage('Enter a valid payment amount and either a transaction reference or receipt file.');
       return;
     }
     setBusy(true);
     setErrorMessage('');
     setNotice('');
     try {
+      const formData = new FormData();
+      formData.append('amount', String(amount));
+      formData.append('payment_method', paymentMethod.get().trim().toLowerCase());
+      formData.append('transaction_reference', reference);
+      formData.append('paid_at', new Date().toISOString());
+      formData.append('customer_note', paymentNote.get().trim());
+      if (selectedPaymentProof) {
+        formData.append('proof', {
+          uri: selectedPaymentProof.uri,
+          name: selectedPaymentProof.name,
+          type: selectedPaymentProof.mimeType || 'application/octet-stream',
+        } as any);
+      }
       const response = await apiRequest('/portal/v1/payment-submissions', {
         method: 'POST',
         token: session.token,
-        body: {
-          amount,
-          payment_method: paymentMethod.get().trim().toLowerCase(),
-          transaction_reference: reference,
-          paid_at: new Date().toISOString(),
-          customer_note: paymentNote.get().trim(),
-        },
+        body: formData,
       });
       setNotice(response.message || 'Payment reference submitted for staff verification.');
       paymentAmount.set('');
       paymentReference.set('');
       paymentNote.set('');
+      setSelectedPaymentProof(null);
       const submissions = await apiRequest('/portal/v1/payment-submissions', { token: session.token });
       setClientPaymentSubmissions(Array.isArray(submissions.data) ? submissions.data : []);
     } catch (error) {
@@ -999,7 +1034,7 @@ export default function HomeScreen() {
                 SUBMIT PAYMENT REFERENCE
               </Text>
               <Text textStyle={{ color: palette.muted, fontSize: 12 }}>
-                This submits a transaction reference for staff verification. It does not mark your bill as paid.
+                Attach a JPG, PNG or PDF receipt (maximum 5 MB), enter a transaction reference, or provide both. Staff must verify the submission before it affects your bill.
               </Text>
               <Text textStyle={{ color: palette.heading, fontSize: 13, fontWeight: '700' }}>Amount (BDT)</Text>
               <TextInput value={paymentAmount} onChangeText={(value) => paymentAmount.set(value)} placeholder="Payment amount" keyboardType="decimal-pad" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 12, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
@@ -1007,6 +1042,13 @@ export default function HomeScreen() {
               <TextInput value={paymentMethod} onChangeText={(value) => paymentMethod.set(value)} placeholder="cash / bank / bkash / nagad / rocket / other" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 12, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
               <Text textStyle={{ color: palette.heading, fontSize: 13, fontWeight: '700' }}>Transaction reference</Text>
               <TextInput value={paymentReference} onChangeText={(value) => paymentReference.set(value)} placeholder="Transaction ID / reference" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 12, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
+              <Button label="Choose receipt file (JPG / PNG / PDF)" variant="outlined" disabled={busy} onPress={() => void choosePaymentProof()} />
+              {selectedPaymentProof ? (
+                <>
+                  <Text textStyle={{ color: palette.green, fontSize: 13 }}>{`Selected: ${selectedPaymentProof.name} (${((selectedPaymentProof.size ?? 0) / (1024 * 1024)).toFixed(2)} MB)`}</Text>
+                  <Button label="Remove selected receipt" variant="text" disabled={busy} onPress={() => setSelectedPaymentProof(null)} />
+                </>
+              ) : null}
               <Text textStyle={{ color: palette.heading, fontSize: 13, fontWeight: '700' }}>Note (optional)</Text>
               <TextInput value={paymentNote} onChangeText={(value) => paymentNote.set(value)} placeholder="Additional payment details" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 12, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
               <Button label={busy ? 'Submitting…' : 'Send payment reference'} disabled={busy} onPress={() => void submitClientPaymentReference()} />
