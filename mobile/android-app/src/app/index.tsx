@@ -984,7 +984,7 @@ export default function HomeScreen() {
               {clientPayments.length === 0 ? (
                 <Text textStyle={{ color: palette.muted, fontSize: 13 }}>No payment history loaded.</Text>
               ) : clientPayments.map((payment, index) => (
-                <Column key={String(payment.invoice_number ?? index)} spacing={3} style={{ width: '100%', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: palette.border }}>
+                <Column key={String(payment.invoice_number ?? index)} spacing={3} style={{ width: '100%', paddingVertical: 8, borderBottomColor: palette.border }}>
                   {metric('Invoice', String(payment.invoice_number ?? '—'))}
                   {metric('Date', String(payment.date ?? '—'))}
                   {metric('Amount', money(payment.amount))}
@@ -1002,7 +1002,7 @@ export default function HomeScreen() {
               </Text>
               <Button label={busy ? 'Loading…' : 'View available packages'} disabled={busy} variant="outlined" onPress={() => void loadClientPackages()} />
               {clientPackages.map((item) => (
-                <Column key={String(item.id)} spacing={3} style={{ width: '100%', paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: palette.border }}>
+                <Column key={String(item.id)} spacing={3} style={{ width: '100%', paddingVertical: 7, borderBottomColor: palette.border }}>
                   <Text textStyle={{ color: palette.heading, fontSize: 15, fontWeight: '700' }}>{String(item.name ?? 'Package')}</Text>
                   {metric('Package ID', String(item.id))}
                   {metric('Monthly price', money(item.price))}
@@ -1017,7 +1017,7 @@ export default function HomeScreen() {
               <Button label={busy ? 'Sending…' : 'Submit package change request'} disabled={busy} onPress={() => void submitClientPackageRequest()} />
               <Button label={busy ? 'Loading…' : 'View my package requests'} disabled={busy} variant="outlined" onPress={() => void loadClientPackageRequests()} />
               {clientPackageRequests.map((request) => (
-                <Column key={String(request.id)} spacing={3} style={{ width: '100%', paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: palette.border }}>
+                <Column key={String(request.id)} spacing={3} style={{ width: '100%', paddingVertical: 7, borderBottomColor: palette.border }}>
                   {metric('Request', String(request.id))}
                   {metric('Requested package', String(request.requested_package ?? '—'))}
                   {metric('Status', String(request.status ?? '—'))}
@@ -1054,7 +1054,7 @@ export default function HomeScreen() {
               <Button label={busy ? 'Submitting…' : 'Send payment reference'} disabled={busy} onPress={() => void submitClientPaymentReference()} />
               <Button label={busy ? 'Loading…' : 'View submitted references'} disabled={busy} variant="outlined" onPress={() => void loadClientPaymentSubmissions()} />
               {clientPaymentSubmissions.map((submission) => (
-                <Column key={String(submission.id)} spacing={3} style={{ width: '100%', paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: palette.border }}>
+                <Column key={String(submission.id)} spacing={3} style={{ width: '100%', paddingVertical: 7, borderBottomColor: palette.border }}>
                   {metric('Submission', String(submission.id))}
                   {metric('Amount', money(submission.amount))}
                   {metric('Method', String(submission.payment_method ?? '—'))}
