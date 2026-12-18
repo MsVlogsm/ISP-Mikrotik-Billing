@@ -246,11 +246,28 @@ rollback() {
         php8.5 "$PREVIOUS/artisan" view:cache --no-ansi >/dev/null 2>&1 || true
         normalize_shared_view_cache_permissions || true
         normalize_release_bootstrap_cache_permissions "$PREVIOUS/bootstrap/cache" || true
+        if systemctl is-active --quiet xlink-routeros-event-listeners.service; then
+            systemctl restart xlink-routeros-event-listeners.service || true
+        fi
         curl --silent --show-error --max-time 20 --resolve bill.xlinkbd.net:443:127.0.0.1 --location --output /dev/null https://bill.xlinkbd.net/login || true
     fi
     exit "$rc"
 }
 trap rollback EXIT
+
+LISTENER_UNIT="$CANDIDATE/ops/systemd/xlink-routeros-event-listeners.service"
+if [[ -f "$LISTENER_UNIT" ]]; then
+    install -m 0644 "$LISTENER_UNIT" /etc/systemd/system/xlink-routeros-event-listeners.service
+    systemctl daemon-reload
+
+    if [[ -f "$SRC/.xlink-run-migrations" ]] && [[ "$(tr -d '\r\n' < "$SRC/.xlink-run-migrations")" == "yes" ]]; then
+        systemctl enable --now xlink-routeros-event-listeners.service
+    elif systemctl is-enabled --quiet xlink-routeros-event-listeners.service; then
+        systemctl restart xlink-routeros-event-listeners.service
+    else
+        echo "RouterOS event listener service installed but left disabled because its database migrations were not explicitly approved."
+    fi
+fi
 
 systemctl reload php8.5-fpm >/dev/null 2>&1 || true
 php8.5 "$CURRENT/artisan" view:cache --no-ansi
