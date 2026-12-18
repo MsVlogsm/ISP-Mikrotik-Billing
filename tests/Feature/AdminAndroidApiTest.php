@@ -190,6 +190,7 @@ class AdminAndroidApiTest extends TestCase
     public function test_noc_without_network_permission_cannot_read_network_inventory(): void
     {
         $role = Role::findOrCreate('NOC', 'web');
+        $role->revokePermissionTo('view-noc-network');
         $staff = User::factory()->create([
             'email' => 'noc.no-network@example.test',
             'password' => Hash::make('admin-password'),
