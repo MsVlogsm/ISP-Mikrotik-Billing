@@ -6,13 +6,14 @@ use App\Http\Controllers\MikrotikController;
 use App\Models\RouterList;
 use App\Services\RouterOsEventCaptureService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class CaptureRouterOsEvents extends Command
 {
     protected $signature = 'app:capture-routeros-events';
 
-    protected $description = 'Capture durable PPP/PPPoE and interface link events from connected MikroTik routers';
+    protected $description = 'Capture new PPP/PPPoE and interface link events from connected MikroTik routers';
 
     public function handle(): int
     {
@@ -22,25 +23,69 @@ class CaptureRouterOsEvents extends Command
 
         foreach (RouterList::query()->where('action', 'connected')->get() as $router) {
             try {
-                $rows = $mikrotik->singleRead(
-                    $router->router_name,
-                    '/log/print',
-                    '/log print without-paging',
-                    [],
-                    false,
-                    true
+                $logIds = $mikrotik->getRouterLogIds($router->router_name);
+                if (! is_array($logIds) || $logIds === []) {
+                    continue;
+                }
+
+                $cursor = DB::table('mikrotik_router_event_cursors')
+                    ->where('router_name', $router->router_name)
+                    ->first();
+
+                if (! $cursor) {
+                    $latestLogId = (string) $logIds[array_key_last($logIds)];
+                    $latestLog = $mikrotik->getRouterLogEntry($router->router_name, $latestLogId);
+                    if (! is_array($latestLog)) {
+                        continue;
+                    }
+
+                    DB::table('mikrotik_router_event_cursors')->insert([
+                        'router_name' => $router->router_name,
+                        'last_log_id' => $latestLogId,
+                        'last_log_fingerprint' => $capture->logFingerprint($latestLog),
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+
+                    $this->line($router->router_name.': cursor initialized; existing logs were not replayed.');
+                    continue;
+                }
+
+                $cursorIndex = array_search((string) $cursor->last_log_id, $logIds, true);
+                $cursorMatches = false;
+                if ($cursorIndex !== false) {
+                    $cursorLog = $mikrotik->getRouterLogEntry($router->router_name, (string) $cursor->last_log_id);
+                    if (! is_array($cursorLog)) {
+                        continue;
+                    }
+                    $cursorMatches = hash_equals(
+                        (string) $cursor->last_log_fingerprint,
+                        $capture->logFingerprint($cursorLog)
+                    );
+                }
+
+                $newLogIds = $capture->newLogIds(
+                    $logIds,
+                    (string) $cursor->last_log_id,
+                    $cursorMatches
                 );
 
-                if (! is_array($rows)) {
+                if ($newLogIds === []) {
                     continue;
                 }
 
                 $logs = [];
-                foreach ($rows as $row) {
+                $latestLog = null;
+                $allEntriesRead = true;
+
+                foreach ($newLogIds as $logId) {
+                    $row = $mikrotik->getRouterLogEntry($router->router_name, (string) $logId);
                     if (! is_array($row)) {
-                        continue;
+                        $allEntriesRead = false;
+                        break;
                     }
 
+                    $latestLog = $row;
                     $logs[] = [
                         'log_id' => $row['.id'] ?? $row['id'] ?? null,
                         'time' => $row['time'] ?? null,
@@ -49,8 +94,22 @@ class CaptureRouterOsEvents extends Command
                     ];
                 }
 
+                if (! $allEntriesRead || ! is_array($latestLog)) {
+                    $this->warn($router->router_name.': log changed during polling; cursor was not advanced.');
+                    continue;
+                }
+
                 $captured = $capture->capture($router->router_name, $logs);
                 $totalCaptured += $captured;
+
+                DB::table('mikrotik_router_event_cursors')
+                    ->where('router_name', $router->router_name)
+                    ->update([
+                        'last_log_id' => (string) $newLogIds[array_key_last($newLogIds)],
+                        'last_log_fingerprint' => $capture->logFingerprint($latestLog),
+                        'updated_at' => now(),
+                    ]);
+
                 $this->line($router->router_name.': captured '.$captured.' new event(s).');
             } catch (\Throwable $exception) {
                 Log::warning('RouterOS event capture failed', [
