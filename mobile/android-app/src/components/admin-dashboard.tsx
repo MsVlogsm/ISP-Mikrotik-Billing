@@ -178,8 +178,14 @@ export function AdminDashboard({ token, dashboard, canCollectPayments, canReadCu
     setCustomerTraffic(null);
     setCustomerTrafficPolling(false);
     try {
-      const response = await request('/v1/customers/' + encodeURIComponent(customerId));
-      setSelectedCustomer(response.data ?? null);
+      const response = await request('/v1/customers?status=all&per_page=100');
+      const customer = (response.data ?? []).find(
+        (item: ApiObject) => String(item.customerId ?? '') === customerId,
+      ) ?? null;
+      if (!customer) {
+        throw new Error('The customer was not returned by the mobile API.');
+      }
+      setSelectedCustomer(customer);
     } catch (error) {
       reportError(error, 'Unable to load the customer record.');
     } finally {
@@ -244,33 +250,8 @@ export function AdminDashboard({ token, dashboard, canCollectPayments, canReadCu
     }
 
     try {
-      const [customerResponse, historyResponse] = await Promise.all([
-        request('/v1/customers/' + encodeURIComponent(customerId)),
-        request('/v1/collections?per_page=50&customer_id=' + encodeURIComponent(customerId)),
-      ]);
-      const customer = customerResponse.data ?? null;
-      const billing = customer?.billing ?? null;
-      setCollectionResponse({
-        customer: customer ? {
-          name: customer.name,
-          customer_id: customer.customerId,
-          mobile: customer.mobile,
-          status: customer.status,
-          pppoe_username: customer.pppoe?.username,
-        } : null,
-        billing: billing ? {
-          billing_type: billing.billingType,
-          monthly_rent: billing.monthlyRent,
-          paid_amount: billing.paidAmount,
-          due_amount: billing.dueAmount,
-          expiry_date: billing.expiryDate,
-        } : null,
-        recent_collections: (historyResponse.data ?? []).map((collection: ApiObject) => ({
-          ...collection,
-          invoice_no: collection.invoice_number,
-          collection_date: collection.date,
-        })),
-      });
+      const response = await request('/v1/payment-collections/' + encodeURIComponent(customerId));
+      setCollectionResponse(response.data ?? null);
     } catch (error) {
       reportError(error, 'Unable to load this customer’s billing and collection history.');
     } finally {
@@ -301,16 +282,17 @@ export function AdminDashboard({ token, dashboard, canCollectPayments, canReadCu
     setErrorMessage('');
     setCollectionNotice('');
     try {
-      const response = await request('/v1/collections', {
+      const response = await request('/v1/payment-collections', {
         method: 'POST',
         body: {
           customer_id: customerId,
           amount,
           payment_method: paymentMethod,
           collection_date: collectionDateValue,
+          manual_expiry: Boolean(expiryDate),
           expiry_date: expiryDate || undefined,
           transaction_id: collectionReference.get().trim() || undefined,
-          notes: collectionNotes.get().trim() || undefined,
+          payment_details: collectionNotes.get().trim() || undefined,
           payment_attempt_key: collectionAttemptKey,
         },
       });
@@ -326,16 +308,8 @@ export function AdminDashboard({ token, dashboard, canCollectPayments, canReadCu
       collectionNotes.set('');
 
       try {
-        const history = await request('/v1/collections?per_page=50&customer_id=' + encodeURIComponent(customerId));
-        setCollectionResponse((current) => current ? {
-          ...current,
-          billing: current.billing ? { ...current.billing, ...response.billing } : response.billing,
-          recent_collections: (history.data ?? []).map((collection: ApiObject) => ({
-            ...collection,
-            invoice_no: collection.invoice_number,
-            collection_date: collection.date,
-          })),
-        } : current);
+        const history = await request('/v1/payment-collections/' + encodeURIComponent(customerId));
+        setCollectionResponse(history.data ?? null);
       } catch (historyError) {
         reportError(historyError, 'Payment recorded, but collection history could not be refreshed.');
       }
