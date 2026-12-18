@@ -150,9 +150,9 @@ class RouterOsEventCaptureService
         $username = null;
         if (preg_match('/<pppoe-([^>]+)>/i', $message, $match)) {
             $username = trim($match[1]);
-        } elseif (preg_match('/\b(?:user|username)\s+([a-zA-Z0-9_.@-]+)\b/i', $message, $match)) {
-            $username = trim($match[1]);
         } elseif (preg_match('/\b([a-zA-Z0-9_.@-]+)\s+logged\s+(?:in|out)\b/i', $message, $match)) {
+            $username = trim($match[1]);
+        } elseif (preg_match('/(?:^|\s)(?:user|username)\s+([a-zA-Z0-9_.@-]+)\b/i', $message, $match)) {
             $username = trim($match[1]);
         }
 
@@ -162,9 +162,15 @@ class RouterOsEventCaptureService
         }
 
         $ipAddress = null;
-        if (preg_match('/\b(?:address\s*[=:]?\s*)?((?:\d{1,3}\.){3}\d{1,3})\b/', $message, $match)) {
+        if (
+            preg_match('/\b(?:address\s*[=:]?\s*)?((?:\d{1,3}\.){3}\d{1,3})\b/', $message, $match)
+            && filter_var($match[1], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false
+        ) {
             $ipAddress = $match[1];
-        } elseif (preg_match('/\b([0-9a-f]{0,4}:[0-9a-f:]{2,})\b/i', $message, $match)) {
+        } elseif (
+            preg_match('/\b([0-9a-f]{0,4}:[0-9a-f:]{2,})\b/i', $message, $match)
+            && filter_var($match[1], FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false
+        ) {
             $ipAddress = $match[1];
         }
 
