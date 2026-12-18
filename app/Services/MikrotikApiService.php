@@ -77,4 +77,32 @@ class MikrotikApiService
             return 'Error: MikroTik API command failed.';
         }
     }
+    /**
+     * Read a bounded set of RouterOS menu items in one API request.
+     */
+    public function executeCommandForIds(string $command, array $ids, string $proplist)
+    {
+        $ids = array_values(array_unique(array_filter($ids)));
+        if ($ids === []) {
+            return [];
+        }
+
+        try {
+            $query = new Query($command);
+            foreach ($ids as $id) {
+                $query->where('.id', (string) $id);
+            }
+            if (count($ids) > 1) {
+                $query->operations(str_repeat('|', count($ids) - 1));
+            }
+            $query->equal('.proplist', $proplist);
+
+            return $this->client->query($query)->read();
+        } catch (Exception $e) {
+            report($e);
+
+            return 'Error: MikroTik API command failed.';
+        }
+    }
+
 }
