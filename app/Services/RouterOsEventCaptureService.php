@@ -7,6 +7,29 @@ use Illuminate\Support\Facades\DB;
 
 class RouterOsEventCaptureService
 {
+    public function logFingerprint(array $log): string
+    {
+        return hash('sha256', implode("\0", [
+            (string) ($log['time'] ?? ''),
+            (string) ($log['topics'] ?? ''),
+            (string) ($log['message'] ?? $log['msg'] ?? ''),
+        ]));
+    }
+
+    public function newLogIds(array $logIds, ?string $lastLogId, bool $cursorMatches): array
+    {
+        if ($lastLogId === null) {
+            return [];
+        }
+
+        $cursorIndex = array_search($lastLogId, $logIds, true);
+        if ($cursorIndex === false || ! $cursorMatches) {
+            return $logIds;
+        }
+
+        return array_slice($logIds, $cursorIndex + 1);
+    }
+
     public function capture(string $routerName, array $logs): int
     {
         $secrets = PPPSecrets::query()
