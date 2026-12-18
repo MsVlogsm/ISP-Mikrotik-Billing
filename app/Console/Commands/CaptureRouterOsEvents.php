@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Log;
 
 class CaptureRouterOsEvents extends Command
 {
-    protected $signature = 'app:capture-routeros-events';
+    protected $signature = 'app:capture-routeros-events {--router=}';
 
     protected $description = 'Capture new PPP/PPPoE and interface link events from connected MikroTik routers';
 
@@ -21,7 +21,12 @@ class CaptureRouterOsEvents extends Command
         $capture = app(RouterOsEventCaptureService::class);
         $totalCaptured = 0;
 
-        foreach (RouterList::query()->where('action', 'connected')->get() as $router) {
+        $routers = RouterList::query()->where('action', 'connected');
+        if ($routerName = $this->option('router')) {
+            $routers->where('router_name', $routerName);
+        }
+
+        foreach ($routers->get() as $router) {
             try {
                 $logIds = $mikrotik->getRouterLogIds($router->router_name);
                 if (! is_array($logIds)) {
@@ -42,6 +47,7 @@ class CaptureRouterOsEvents extends Command
                             'updated_at' => now(),
                         ]);
                     }
+
                     continue;
                 }
 
@@ -61,6 +67,7 @@ class CaptureRouterOsEvents extends Command
                     ]);
 
                     $this->line($router->router_name.': cursor initialized; existing logs were not replayed.');
+
                     continue;
                 }
 
@@ -126,6 +133,7 @@ class CaptureRouterOsEvents extends Command
 
                 if (! $allEntriesRead || ! is_array($latestLog)) {
                     $this->warn($router->router_name.': log changed during polling; cursor was not advanced.');
+
                     continue;
                 }
 
