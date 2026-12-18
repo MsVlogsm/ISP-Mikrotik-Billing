@@ -31,3 +31,4 @@ class VsolSshOpmCollectorTest extends TestCase
         $this->assertSame('64:64:4a:d8:7b:14', $rows[1]['mac']);
         $this->assertSame('64:64:4a:d8:7b:15', $rows[2]['mac']);
     }
+}
