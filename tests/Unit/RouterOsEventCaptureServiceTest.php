@@ -23,6 +23,52 @@ class RouterOsEventCaptureServiceTest extends TestCase
     }
 
     #[Test]
+    public function it_parses_routeros_account_login_and_logout_with_hyphenated_usernames(): void
+    {
+        $service = new RouterOsEventCaptureService;
+        $login = $service->parseEvent(
+            'pppoe,ppp,info,account',
+            'xlink-lab-user logged in, 10.77.0.20 from 52:54:00:12:34:57'
+        );
+        $logout = $service->parseEvent(
+            'pppoe,ppp,info,account',
+            'xlink-lab-user logged out, 257 743 38 10 5 from 52:54:00:12:34:57'
+        );
+
+        $this->assertSame('ppp_connect', $login['event_type']);
+        $this->assertSame('xlink-lab-user', $login['ppp_username']);
+        $this->assertSame('10.77.0.20', $login['ip_address']);
+        $this->assertSame('52:54:00:12:34:57', $login['caller_mac']);
+        $this->assertSame('ppp_disconnect', $logout['event_type']);
+        $this->assertSame('xlink-lab-user', $logout['ppp_username']);
+        $this->assertSame('52:54:00:12:34:57', $logout['caller_mac']);
+        $this->assertNull($logout['ip_address']);
+    }
+
+    #[Test]
+    public function it_does_not_parse_a_caller_mac_as_an_ipv6_address(): void
+    {
+        $event = (new RouterOsEventCaptureService)->parseEvent(
+            'pppoe,ppp,info,account',
+            'xlink-lab-user logged out, 257 743 38 10 5 from 52:54:00:12:34:57'
+        );
+
+        $this->assertSame('52:54:00:12:34:57', $event['caller_mac']);
+        $this->assertNull($event['ip_address']);
+    }
+
+    #[Test]
+    public function it_parses_valid_ipv6_addresses(): void
+    {
+        $event = (new RouterOsEventCaptureService)->parseEvent(
+            'ppp,info',
+            'xlink-v6-user logged in, 2001:db8::20 from 52:54:00:12:34:57'
+        );
+
+        $this->assertSame('2001:db8::20', $event['ip_address']);
+    }
+
+    #[Test]
     public function it_parses_pppoe_connect_events(): void
     {
         $event = (new RouterOsEventCaptureService())->parseEvent(
