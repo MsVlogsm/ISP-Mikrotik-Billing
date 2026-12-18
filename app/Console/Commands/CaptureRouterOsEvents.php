@@ -24,13 +24,26 @@ class CaptureRouterOsEvents extends Command
         foreach (RouterList::query()->where('action', 'connected')->get() as $router) {
             try {
                 $logIds = $mikrotik->getRouterLogIds($router->router_name);
-                if (! is_array($logIds) || $logIds === []) {
+                if (! is_array($logIds)) {
                     continue;
                 }
 
                 $cursor = DB::table('mikrotik_router_event_cursors')
                     ->where('router_name', $router->router_name)
                     ->first();
+
+                if ($logIds === []) {
+                    if (! $cursor) {
+                        DB::table('mikrotik_router_event_cursors')->insert([
+                            'router_name' => $router->router_name,
+                            'last_log_id' => '__empty__',
+                            'last_log_fingerprint' => $capture->logFingerprint([]),
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                        ]);
+                    }
+                    continue;
+                }
 
                 if (! $cursor) {
                     $latestLogId = (string) $logIds[array_key_last($logIds)];
