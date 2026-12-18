@@ -20,6 +20,7 @@ class OltCapabilityRegistry
         'C-DATA' => 'C-Data family profile',
         'HSGQ' => 'HSGQ standard-MIB and custom-OID profile',
         'PHOTON' => 'PHOTON standard-MIB and custom-OID profile',
+        'PYHOME' => 'PYHOME standard-MIB profile; exact private MIB required for ONU identity',
         'ZTE' => 'ZTE ZXA10 GPON family profile',
         'FIBERHOME' => 'FiberHome standard-MIB and custom-OID profile',
         'NOKIA' => 'Nokia standard-MIB and custom-OID profile',

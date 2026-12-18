@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\OltDashboardController;
+use App\Models\NetworkEvent;
 use App\Models\NetworkInventoryDevice;
 use App\Models\OltMonitoringSnapshot;
 use App\Models\OltOnuCustomerMapping;
@@ -112,6 +113,41 @@ class OltDashboardTest extends TestCase
 
         $this->assertStringContainsString('OLT Offline Alert Test', $html);
         $this->assertStringContainsString('1 ONU(s) are offline', $html);
+    }
+
+    public function test_olt_dashboard_displays_active_live_telemetry_events_and_central_events_link(): void
+    {
+        $olt = NetworkInventoryDevice::create([
+            'type' => 'olt',
+            'name' => 'Live Telemetry Alert Dashboard OLT',
+            'status' => 'online',
+            'health_status' => 'online',
+        ]);
+
+        NetworkEvent::create([
+            'device_id' => $olt->id,
+            'source_type' => 'olt-live-telemetry',
+            'event_type' => 'olt_cpu_high',
+            'severity' => 'critical',
+            'title' => 'OLT CPU utilization is high: Live Telemetry Alert Dashboard OLT',
+            'message' => 'CPU is 97%; configured critical is 95%.',
+            'status' => 'acknowledged',
+            'fingerprint' => 'olt-live:cpu:'.$olt->id,
+            'occurrences' => 2,
+            'first_seen_at' => now()->subMinutes(10),
+            'last_seen_at' => now(),
+            'acknowledged_at' => now(),
+        ]);
+
+        $this->actingAs(User::factory()->create());
+
+        $response = app(OltDashboardController::class)->show(request(), $olt);
+        $html = $response->render();
+
+        $this->assertStringContainsString('OLT CPU utilization is high: Live Telemetry Alert Dashboard OLT', $html);
+        $this->assertStringContainsString('ACKNOWLEDGED', $html);
+        $this->assertStringContainsString('2 occurrence(s)', $html);
+        $this->assertStringContainsString('Open Events & Alerts', $html);
     }
 
     public function test_read_only_olt_snapshot_defaults_and_signal_fields_are_persisted(): void
