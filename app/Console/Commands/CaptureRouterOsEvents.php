@@ -87,24 +87,41 @@ class CaptureRouterOsEvents extends Command
                     continue;
                 }
 
-                $logs = [];
-                $latestLog = null;
+                $rowsById = [];
                 $allEntriesRead = true;
 
-                foreach ($newLogIds as $logId) {
-                    $row = $mikrotik->getRouterLogEntry($router->router_name, (string) $logId);
-                    if (! is_array($row)) {
+                foreach (array_chunk($newLogIds, 100) as $logIdChunk) {
+                    $rows = $mikrotik->getRouterLogEntries($router->router_name, $logIdChunk);
+                    if (! is_array($rows)) {
                         $allEntriesRead = false;
                         break;
                     }
 
-                    $latestLog = $row;
-                    $logs[] = [
-                        'log_id' => $row['.id'] ?? $row['id'] ?? null,
-                        'time' => $row['time'] ?? null,
-                        'topics' => $row['topics'] ?? '',
-                        'message' => (string) ($row['message'] ?? $row['msg'] ?? ''),
-                    ];
+                    foreach ($rows as $row) {
+                        if (is_array($row) && isset($row['.id'])) {
+                            $rowsById[(string) $row['.id']] = $row;
+                        }
+                    }
+                }
+
+                $logs = [];
+                $latestLog = null;
+                if ($allEntriesRead) {
+                    foreach ($newLogIds as $logId) {
+                        $row = $rowsById[(string) $logId] ?? null;
+                        if (! is_array($row)) {
+                            $allEntriesRead = false;
+                            break;
+                        }
+
+                        $latestLog = $row;
+                        $logs[] = [
+                            'log_id' => $row['.id'] ?? $row['id'] ?? null,
+                            'time' => $row['time'] ?? null,
+                            'topics' => $row['topics'] ?? '',
+                            'message' => (string) ($row['message'] ?? $row['msg'] ?? ''),
+                        ];
+                    }
                 }
 
                 if (! $allEntriesRead || ! is_array($latestLog)) {
