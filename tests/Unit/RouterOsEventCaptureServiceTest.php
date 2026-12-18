@@ -76,6 +76,14 @@ class RouterOsEventCaptureServiceTest extends TestCase
     }
 
     #[Test]
+    public function it_captures_new_logs_after_an_initially_empty_router_buffer(): void
+    {
+        $service = new RouterOsEventCaptureService();
+
+        $this->assertSame(['*1'], $service->newLogIds(['*1'], '__empty__', false));
+    }
+
+    #[Test]
     public function it_returns_only_log_ids_after_the_saved_cursor(): void
     {
         $service = new RouterOsEventCaptureService();
