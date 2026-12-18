@@ -195,7 +195,7 @@ class VsolSshOpmCollector
     {
         $rows = [];
         foreach (preg_split('/\\R/', $output) ?: [] as $line) {
-            if (!preg_match('/^\\s*(\\d+)\\s+((?:[0-9a-f]{4}:){2}[0-9a-f]{4}|(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2})\\s+Dynamic\\s+EPON0\\/(\\d+):(\\d+)/i', trim($line), $m)) continue;
+            if (!preg_match('/^\\s*(\\d+)\\s+((?:[0-9a-f]{4}:){2}[0-9a-f]{4}|(?:[0-9a-f]{4}\.){2}[0-9a-f]{4}|(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2})\\s+Dynamic\\s+EPON0\\/(\\d+):(\\d+)/i', trim($line), $m)) continue;
             $hex = preg_replace('/[^0-9a-f]/i', '', $m[2]) ?: '';
             if (strlen($hex) !== 12) continue;
             $rows[] = ['vlan' => (int) $m[1], 'mac' => implode(':', str_split(strtolower($hex), 2)), 'pon' => $m[3], 'onu' => $m[4], 'cli_key' => $m[3].':'.$m[4]];

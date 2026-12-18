@@ -270,6 +270,7 @@
                     <div class="olt-dash-all-clear"><i class="bi bi-check-circle-fill"></i><span>No active OLT or ONU alerts from the latest stored telemetry.</span></div>
                 @endforelse
             </div>
+            <div class="olt-dash-panel-foot"><a href="{{ route('network-events') }}">Open Events & Alerts</a> for acknowledgement and resolution history.</div>
         </article>
     </section>
 

@@ -11,7 +11,7 @@ class MultiVendorSnmpReadOnlyAdapterTest extends TestCase
     public function test_supported_vendor_profiles_are_selected(): void
     {
         $adapter = new MultiVendorSnmpReadOnlyAdapter;
-        foreach (['BDCOM', 'Huawei', 'VSOL', 'HSGQ', 'PHOTON', 'C-DATA', 'ZTE', 'FiberHome', 'Nokia', 'Generic'] as $vendor) {
+        foreach (['BDCOM', 'Huawei', 'VSOL', 'HSGQ', 'PHOTON', 'PYHOME', 'C-DATA', 'ZTE', 'FiberHome', 'Nokia', 'Generic'] as $vendor) {
             $device = new NetworkInventoryDevice(['type' => 'olt', 'vendor' => $vendor]);
             $this->assertTrue($adapter->supports($device), $vendor.' profile is not registered');
         }
@@ -35,7 +35,7 @@ class MultiVendorSnmpReadOnlyAdapterTest extends TestCase
         $adapter = new MultiVendorSnmpReadOnlyAdapter;
         $method = new \ReflectionMethod(MultiVendorSnmpReadOnlyAdapter::class, 'profile');
 
-        foreach (['Huawei', 'C-DATA', 'ZTE', 'FiberHome', 'Nokia'] as $vendor) {
+        foreach (['Huawei', 'C-DATA', 'ZTE', 'FiberHome', 'Nokia', 'PYHOME'] as $vendor) {
             $device = new NetworkInventoryDevice([
                 'type' => 'olt',
                 'vendor' => $vendor,
@@ -82,6 +82,23 @@ class MultiVendorSnmpReadOnlyAdapterTest extends TestCase
 
         $this->assertSame([], $profile['onu_oids']);
         $this->assertNull($profile['enterprise_oid']);
+    }
+
+    public function test_pyhome_uses_standard_snmp_without_claiming_private_onu_mib_support(): void
+    {
+        $adapter = new MultiVendorSnmpReadOnlyAdapter;
+        $device = new NetworkInventoryDevice([
+            'type' => 'olt',
+            'vendor' => 'PYHOME',
+            'model' => 'Unknown PYHOME OLT',
+        ]);
+        $method = new \ReflectionMethod(MultiVendorSnmpReadOnlyAdapter::class, 'profile');
+        $profile = $method->invoke($adapter, $device);
+
+        $this->assertTrue($adapter->supports($device));
+        $this->assertSame([], $profile['onu_oids']);
+        $this->assertNull($profile['enterprise_oid']);
+        $this->assertSame(['sysDescr', 'sysUpTime'], array_keys($profile['oids']));
     }
 
     public function test_non_olt_devices_are_not_supported(): void

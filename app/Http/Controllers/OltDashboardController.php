@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\NetworkBridgeFdbSnapshot;
 use App\Models\NetworkInventoryDevice;
 use App\Models\NetworkInventoryHealthCheck;
+use App\Models\NetworkEvent;
 use App\Models\OltLiveMetricPort;
 use App\Models\OltLiveMetricSnapshot;
 use App\Models\OltMonitoringSnapshot;
@@ -163,6 +164,24 @@ class OltDashboardController extends Controller
 
         $alerts = $this->buildAlerts($device, $stats, $latestSnapshot, $latestHealth, $freshOpmCount, $opmFreshMinutes);
 
+        $liveEvents = NetworkEvent::query()
+            ->where('device_id', $device->id)
+            ->where('source_type', 'olt-live-telemetry')
+            ->whereIn('status', ['open', 'acknowledged'])
+            ->latest('last_seen_at')
+            ->limit(10)
+            ->get();
+
+        foreach ($liveEvents as $event) {
+            $alerts[] = [
+                'level' => $event->severity,
+                'title' => $event->title,
+                'detail' => trim(($event->message ?: 'OLT telemetry threshold triggered')
+                    .' · '.strtoupper($event->status)
+                    .' · '.$event->occurrences.' occurrence(s)'),
+            ];
+        }
+
         $rawCommunity = $device->getRawOriginal('snmp_community');
         $ddmReadings = $liveMetricSnapshot
             ? OltLiveMetricPort::query()
@@ -255,7 +274,7 @@ class OltDashboardController extends Controller
 
             return redirect()->route('network-inventory.olt.dashboard', $device)
                 ->with('olt_metrics_success', false)
-                ->with('olt_metrics_message', Str::limit($exception->getMessage(), 1200));
+                ->with('olt_metrics_message', 'Live metrics poll failed ('.class_basename($exception).'). Check protected server logs and the OLT read-only profile.');
         }
     }
 
@@ -276,7 +295,7 @@ class OltDashboardController extends Controller
 
             return redirect()->route('network-inventory.olt.diagnostics', $device)
                 ->with('diagnostic_metrics_success', false)
-                ->with('diagnostic_metrics_message', Str::limit($exception->getMessage(), 1200));
+                ->with('diagnostic_metrics_message', 'Read-only diagnostics poll failed ('.class_basename($exception).'). Check protected server logs and the OLT read-only profile.');
         }
     }
 
