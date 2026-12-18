@@ -67,4 +67,39 @@ class RouterOsEventCaptureServiceTest extends TestCase
             (new RouterOsEventCaptureService())->parseEvent('system,info', 'configuration changed')
         );
     }
+    #[Test]
+    public function it_does_not_replay_existing_logs_when_a_cursor_is_first_initialized(): void
+    {
+        $service = new RouterOsEventCaptureService();
+
+        $this->assertSame([], $service->newLogIds(['*1', '*2', '*3'], null, false));
+    }
+
+    #[Test]
+    public function it_returns_only_log_ids_after_the_saved_cursor(): void
+    {
+        $service = new RouterOsEventCaptureService();
+
+        $this->assertSame(['*3', '*4'], $service->newLogIds(['*1', '*2', '*3', '*4'], '*2', true));
+    }
+
+    #[Test]
+    public function it_resynchronizes_when_the_router_log_buffer_rolls_over_or_cursor_identity_changes(): void
+    {
+        $service = new RouterOsEventCaptureService();
+
+        $this->assertSame(['*8', '*9'], $service->newLogIds(['*8', '*9'], '*2', true));
+        $this->assertSame(['*1', '*2', '*3'], $service->newLogIds(['*1', '*2', '*3'], '*2', false));
+    }
+
+    #[Test]
+    public function it_fingerprints_log_content_for_cursor_reuse_detection(): void
+    {
+        $service = new RouterOsEventCaptureService();
+        $first = ['time' => 'dec/18 14:00:00', 'topics' => 'ppp,info', 'message' => 'user logged out'];
+        $changed = ['time' => 'dec/18 14:00:01', 'topics' => 'ppp,info', 'message' => 'user logged out'];
+
+        $this->assertNotSame($service->logFingerprint($first), $service->logFingerprint($changed));
+    }
+
 }
