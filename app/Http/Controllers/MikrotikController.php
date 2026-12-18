@@ -232,6 +232,89 @@ class MikrotikController extends Controller
     }
 
     /**
+     * Read only the current RouterOS log item IDs through the API.
+     * Returning IDs keeps the recurring poll response small.
+     */
+    public function getRouterLogIds(string $routerName): ?array
+    {
+        $router = $this->findConnectedRouter($routerName);
+        if (! $router || ! $router->api_port) {
+            return null;
+        }
+
+        try {
+            $rows = $this->getPooledApiService(
+                $router->ip_address,
+                $router->api_port,
+                $router->username,
+                $router->password,
+                3,
+                (bool) $router->api_ssl
+            )->executeCommand('/log/print', ['.proplist' => '.id']);
+
+            if (! is_array($rows) || isset($rows['!trap'])) {
+                return null;
+            }
+
+            return array_values(array_filter(array_map(
+                fn ($row) => is_array($row) ? ($row['.id'] ?? null) : null,
+                $rows
+            )));
+        } catch (\Throwable $exception) {
+            \Log::warning('MikroTik log ID read failed', [
+                'router' => $routerName,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return null;
+        }
+    }
+
+    /**
+     * Read one RouterOS log row by its current item ID.
+     */
+    public function getRouterLogEntry(string $routerName, string $logId): ?array
+    {
+        $router = $this->findConnectedRouter($routerName);
+        if (! $router || ! $router->api_port) {
+            return null;
+        }
+
+        try {
+            $rows = $this->getPooledApiService(
+                $router->ip_address,
+                $router->api_port,
+                $router->username,
+                $router->password,
+                3,
+                (bool) $router->api_ssl
+            )->executeCommand(
+                '/log/print',
+                ['.proplist' => '.id,time,topics,message'],
+                ['.id' => $logId]
+            );
+
+            if (! is_array($rows) || isset($rows['!trap'])) {
+                return null;
+            }
+
+            foreach ($rows as $row) {
+                if (is_array($row) && ($row['.id'] ?? null) === $logId) {
+                    return $row;
+                }
+            }
+        } catch (\Throwable $exception) {
+            \Log::warning('MikroTik log entry read failed', [
+                'router' => $routerName,
+                'log_id' => $logId,
+                'error' => $exception->getMessage(),
+            ]);
+        }
+
+        return null;
+    }
+
+    /**
      * Optimized Hybrid READ: API for speed, SSH as fallback.
      * Returns: array of items.
      */
