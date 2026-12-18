@@ -90,6 +90,13 @@ Schedule::call(fn () => $runCommand(
 ))->everyFiveMinutes()->timezone($timezone)->name('mikrotik-router-log-poll')->withoutOverlapping();
 
 Schedule::call(fn () => $runCommand(
+    'routeros-event-capture',
+    'MikroTik PPP / Interface Event Capture',
+    'Every minute',
+    'app:capture-routeros-events'
+))->everyMinute()->timezone($timezone)->name('routeros-event-capture')->withoutOverlapping();
+
+Schedule::call(fn () => $runCommand(
     'check-device-watchers',
     'Device Watcher Health Check',
     'Every minute',
