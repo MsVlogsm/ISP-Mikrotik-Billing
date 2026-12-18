@@ -271,6 +271,41 @@ class MikrotikController extends Controller
     }
 
     /**
+     * Read a bounded set of RouterOS log rows in one API request.
+     */
+    public function getRouterLogEntries(string $routerName, array $logIds): ?array
+    {
+        $router = $this->findConnectedRouter($routerName);
+        if (! $router || ! $router->api_port) {
+            return null;
+        }
+
+        try {
+            $rows = $this->getPooledApiService(
+                $router->ip_address,
+                $router->api_port,
+                $router->username,
+                $router->password,
+                3,
+                (bool) $router->api_ssl
+            )->executeCommandForIds('/log/print', $logIds, '.id,time,topics,message');
+
+            if (! is_array($rows) || isset($rows['!trap'])) {
+                return null;
+            }
+
+            return $rows;
+        } catch (\Throwable $exception) {
+            \Log::warning('MikroTik log batch read failed', [
+                'router' => $routerName,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return null;
+        }
+    }
+
+    /**
      * Read one RouterOS log row by its current item ID.
      */
     public function getRouterLogEntry(string $routerName, string $logId): ?array
