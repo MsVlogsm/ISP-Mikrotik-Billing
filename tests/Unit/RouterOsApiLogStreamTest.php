@@ -70,6 +70,38 @@ class RouterOsApiLogStreamTest extends TestCase
         fclose($socket[1]);
     }
 
+    public function test_it_treats_an_interrupted_select_as_a_clean_shutdown_when_stop_is_requested(): void
+    {
+        if (! function_exists('pcntl_async_signals') || ! function_exists('pcntl_alarm')) {
+            $this->markTestSkipped('PCNTL signal handling is not available.');
+        }
+
+        $stream = new RouterOsApiLogStream;
+        $socket = $this->socketPair();
+        $previousAsyncSignals = pcntl_async_signals();
+        $previousHandler = pcntl_signal_get_handler(SIGALRM);
+        $shouldStop = false;
+
+        try {
+            pcntl_async_signals(true);
+            pcntl_signal(SIGALRM, function () use (&$shouldStop): void {
+                $shouldStop = true;
+            });
+            pcntl_alarm(1);
+
+            $this->assertSame([], $stream->readSentences($socket[1], 5, function () use (&$shouldStop): bool {
+                return $shouldStop;
+            }));
+            $this->assertTrue($shouldStop);
+        } finally {
+            pcntl_alarm(0);
+            pcntl_signal(SIGALRM, $previousHandler);
+            pcntl_async_signals($previousAsyncSignals);
+            fclose($socket[0]);
+            fclose($socket[1]);
+        }
+    }
+
     public function test_it_builds_tagged_listener_and_cancel_api_sentences(): void
     {
         $listener = (new Query('/log/listen'))->tag('xlink-test');
@@ -135,3 +167,5 @@ class RouterOsApiLogStreamTest extends TestCase
         return $pair;
     }
 }
+
+[executed on device: aix.xlinkbd.net (a87a5a4d-4660-4979-a6af-48f7cb1908ba)]

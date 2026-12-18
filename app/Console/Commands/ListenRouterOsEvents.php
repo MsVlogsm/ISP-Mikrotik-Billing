@@ -73,7 +73,7 @@ class ListenRouterOsEvents extends Command
                 $retryDelay = 5;
 
                 while ($this->shouldRun) {
-                    foreach ($stream->readSentences($socket, 1) as $sentence) {
+                    foreach ($stream->readSentences($socket, 1, fn (): bool => ! $this->shouldRun) as $sentence) {
                         $entry = $stream->parseLogEntry($sentence);
                         if (! is_array($entry)) {
                             continue;
@@ -118,3 +118,5 @@ class ListenRouterOsEvents extends Command
         return self::SUCCESS;
     }
 }
+
+[executed on device: aix.xlinkbd.net (a87a5a4d-4660-4979-a6af-48f7cb1908ba)]

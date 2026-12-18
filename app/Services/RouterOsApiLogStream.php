@@ -14,9 +14,10 @@ class RouterOsApiLogStream
      * Read complete RouterOS API sentences without blocking while the listener is idle.
      *
      * @param  resource  $socket
+     * @param  callable|null  $shouldStop
      * @return array<int, array<int, string>>
      */
-    public function readSentences($socket, int $waitSeconds = 1): array
+    public function readSentences($socket, int $waitSeconds = 1, ?callable $shouldStop = null): array
     {
         $read = [$socket];
         $write = null;
@@ -24,6 +25,10 @@ class RouterOsApiLogStream
         $ready = @stream_select($read, $write, $except, $waitSeconds);
 
         if ($ready === false) {
+            if ($shouldStop !== null && $shouldStop()) {
+                return [];
+            }
+
             throw new RuntimeException('RouterOS API listener socket selection failed.');
         }
 
@@ -178,3 +183,5 @@ class RouterOsApiLogStream
         return $attributes;
     }
 }
+
+[executed on device: aix.xlinkbd.net (a87a5a4d-4660-4979-a6af-48f7cb1908ba)]
