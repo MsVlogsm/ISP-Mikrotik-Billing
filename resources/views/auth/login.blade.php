@@ -743,6 +743,17 @@
         }
     }
 
+
+    /* Keep regular login copy on a readable text font; icons on this page use inline SVG. */
+    body.xlink-login-page .xlink-login-screen span,
+    body.xlink-login-page .xlink-login-screen p,
+    body.xlink-login-page .xlink-login-screen label,
+    body.xlink-login-page .xlink-login-screen a,
+    body.xlink-login-page .xlink-login-screen input,
+    body.xlink-login-page .xlink-login-screen button {
+        font-family: Arial, Helvetica, sans-serif !important;
+    }
+
 </style>
 <script>
     document.body.classList.add('xlink-login-page');
