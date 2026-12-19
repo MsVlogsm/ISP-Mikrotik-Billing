@@ -17,6 +17,25 @@ return [
         'permissions' => [],
         'all' => true,
     ],
+    'NOC' => [
+        'summary' => 'Network operations, customer/billing visibility and request review without system administration',
+        'capabilities' => [
+            'Customer and billing visibility, read-only payment history',
+            'Read-only MikroTik, OLT/ONU inventory and network telemetry',
+            'Read-only package-change request queue',
+        ],
+        'restrictions' => [
+            'No package request approval/update, customer service changes or network configuration changes through the read-only API.',
+            'No role/permission, system, payment gateway or database administration.',
+        ],
+        'permissions' => [
+            'customer_operations' => ['view-customer', 'all-customer', 'customer-official-info', 'customer-server-info', 'customer-billing-info'],
+            'billing_and_collection' => ['view-payment-collections', 'payment-collection-report'],
+            'network_read' => ['view-noc-network'],
+            'package_request_read' => ['view-purchase-requests'],
+        ],
+        'all' => false,
+    ],
     'Admin' => [
         'summary' => 'ব্যবসায়িক অপারেশন, customer/billing ও staff account পরিচালনা',
         'capabilities' => [

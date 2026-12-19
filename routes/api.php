@@ -73,6 +73,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('/auth/me', [ApiV1AuthController::class, 'me'])->name('auth.me');
         Route::post('/auth/logout', [ApiV1AuthController::class, 'logout'])->name('auth.logout');
         Route::get('/customers', [ApiV1Controller::class, 'customers'])->name('customers.index');
+        Route::get('/customers/{customerId}', [ApiV1Controller::class, 'customerDetail'])->name('customers.show');
+        Route::get('/collections', [ApiV1Controller::class, 'collections'])->name('collections.index');
+        Route::post('/collections', [ApiV1Controller::class, 'createCollection'])->middleware('throttle:30,1')->name('collections.store');
         Route::get('/network/routers', [ApiV1Controller::class, 'routers'])->name('network.routers');
         Route::get('/network/olts', [ApiV1Controller::class, 'olts'])->name('network.olts');
         Route::get('/network/onus', [ApiV1Controller::class, 'onus'])->name('network.onus');

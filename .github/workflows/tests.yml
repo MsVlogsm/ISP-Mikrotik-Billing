@@ -88,3 +88,19 @@ jobs:
           php artisan config:cache
           php artisan route:cache
           php artisan view:cache
+
+      - name: Install Android app dependencies
+        run: npm ci --no-audit --no-fund
+        working-directory: mobile/android-app
+
+      - name: Generate Expo TypeScript environment declaration
+        run: printf '%s\n' '/// <reference types="expo/types" />' > expo-env.d.ts
+        working-directory: mobile/android-app
+
+      - name: Type-check Android app
+        run: npx tsc --noEmit
+        working-directory: mobile/android-app
+
+      - name: Lint Android app
+        run: npm run lint
+        working-directory: mobile/android-app

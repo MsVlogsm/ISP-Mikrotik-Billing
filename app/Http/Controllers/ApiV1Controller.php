@@ -9,6 +9,7 @@ use App\Models\NetworkInventoryDevice;
 use App\Models\User;
 use App\Services\PaymentService;
 use App\Services\NetworkInventoryHealthProbe;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -94,6 +95,168 @@ class ApiV1Controller extends Controller
                 'total' => $page->total(),
             ],
         ]);
+    }
+
+    /**
+     * Return one customer record for staff mobile workflows.
+     * GET /api/v1/customers/{customerId}
+     */
+    public function customerDetail(Request $request, string $customerId): JsonResponse
+    {
+        if ($denied = $this->authorizeTokenAbility($request, 'api:customers:read')) {
+            return $denied;
+        }
+
+        $customer = CustomersInfo::query()
+            ->with(['pppUser', 'package', 'billing'])
+            ->where('customer_unique_id', $customerId)
+            ->first();
+
+        if (! $customer) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Customer not found.',
+            ], 404);
+        }
+
+        $ppp = $customer->pppUser;
+        $billing = $customer->billing;
+        $package = $customer->package;
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'customerId' => $customer->customer_unique_id,
+                'name' => $customer->customer_name,
+                'mobile' => $customer->mobile,
+                'email' => $customer->email,
+                'address' => $customer->address,
+                'status' => $customer->status,
+                'connectionDate' => $customer->connection_date,
+                'pppoe' => $ppp ? [
+                    'username' => $ppp->username,
+                    'routerName' => $ppp->router_name,
+                    'service' => $ppp->service,
+                    'profile' => $ppp->profile,
+                    'status' => $ppp->status,
+                    'remoteIp' => $ppp->ppp_remote_ip,
+                ] : null,
+                'package' => $package ? [
+                    'id' => $package->id,
+                    'name' => $package->package,
+                    'price' => $package->price,
+                ] : null,
+                'billing' => $billing ? [
+                    'billingType' => $billing->billing_type,
+                    'monthlyRent' => (float) $billing->monthly_rent,
+                    'paidAmount' => (float) $billing->paid_amount,
+                    'dueAmount' => (float) $billing->due_amount,
+                    'expiryDate' => $billing->auto_disable_date,
+                ] : null,
+            ],
+        ]);
+    }
+
+    /**
+     * List posted manual collections for a customer.
+     * GET /api/v1/collections?customer_id=...
+     */
+    public function collections(Request $request): JsonResponse
+    {
+        if ($denied = $this->authorizePaymentCollectionRead($request)) {
+            return $denied;
+        }
+
+        $validated = $request->validate([
+            'customer_id' => ['required', 'string', 'max:100', 'exists:customers_infos,customer_unique_id'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+
+        $page = CollectionSummary::query()
+            ->where('customer_collection_unique_id', $validated['customer_id'])
+            ->latest('collection_date')
+            ->latest('id')
+            ->paginate((int) ($validated['per_page'] ?? 50))
+            ->withQueryString();
+
+        return response()->json([
+            'success' => true,
+            'data' => $page->getCollection()->map(fn (CollectionSummary $collection): array => [
+                'id' => $collection->id,
+                'invoice_number' => (int) $collection->invoice_no,
+                'date' => $collection->collection_date
+                    ? Carbon::parse($collection->collection_date)->toIso8601String()
+                    : null,
+                'amount' => (float) $collection->collection_amount,
+                'payment_method' => $collection->payment_method,
+                'payment_status' => $collection->payment_status,
+                'transaction_id' => $collection->transaction_id,
+                'collected_by' => $collection->collected_by,
+                'details' => $collection->details,
+            ])->values(),
+            'meta' => [
+                'current_page' => $page->currentPage(),
+                'last_page' => $page->lastPage(),
+                'per_page' => $page->perPage(),
+                'total' => $page->total(),
+            ],
+        ]);
+    }
+
+    /**
+     * Record a staff-confirmed cash, bank or MFS collection through the same
+     * billing workflow used by the Payment Collection Livewire screen.
+     */
+    public function createCollection(Request $request, \App\Services\ManualPaymentCollectionService $collectionService): JsonResponse
+    {
+        if ($denied = $this->authorizePaymentCollection($request)) {
+            return $denied;
+        }
+
+        try {
+            $result = $collectionService->collect($request->user(), $request->all());
+        } catch (ValidationException $exception) {
+            throw $exception;
+        } catch (\Throwable $exception) {
+            Log::error('X-Link Android manual collection failed.', [
+                'customer_id' => $request->input('customer_id'),
+                'payment_attempt_key' => $request->input('payment_attempt_key'),
+                'exception' => get_class($exception),
+                'message' => $exception->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Payment could not be confirmed. Check Collection History before retrying.',
+            ], 500);
+        }
+
+        if ($result['duplicate']) {
+            return response()->json([
+                'success' => true,
+                'status' => 'duplicate',
+                'message' => 'This payment request was already recorded. Do not submit it again.',
+                'payment_attempt_key' => $result['collection']->payment_attempt_key,
+            ]);
+        }
+
+        return response()->json([
+            'success' => true,
+            'status' => 'success',
+            'message' => 'Payment recorded successfully.',
+            'collection' => [
+                'id' => $result['collection']->id,
+                'invoice_number' => (int) $result['collection']->invoice_no,
+                'amount' => (float) $result['collection']->collection_amount,
+                'payment_method' => $result['collection']->payment_method,
+                'payment_status' => $result['collection']->payment_status,
+                'transaction_id' => $result['collection']->transaction_id,
+            ],
+            'billing' => $result['billing'],
+            'warnings' => $result['warnings'],
+            'sms_message' => $result['sms_message'],
+            'sms_sent' => $result['sms_sent'],
+        ], 201);
     }
 
     /**
@@ -297,7 +460,7 @@ class ApiV1Controller extends Controller
      */
     public function packageChangeRequests(Request $request): JsonResponse
     {
-        if ($denied = $this->authorizeRequestManagement($request)) {
+        if ($denied = $this->authorizeRequestRead($request)) {
             return $denied;
         }
 
@@ -385,6 +548,61 @@ class ApiV1Controller extends Controller
         ]);
     }
 
+    private function authorizePaymentCollectionRead(Request $request): ?JsonResponse
+    {
+        if ($denied = $this->authorizeTokenAbility($request, 'payments:read')) {
+            if ($this->authorizeTokenAbility($request, 'payments:collect')) {
+                return $denied;
+            }
+        }
+
+        $user = $request->user();
+        if (! $user->hasRole('Super Admin') && ! $user->hasAnyPermission(['view-payment-collections', 'payment-collection'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This staff account no longer has payment collection history access.',
+            ], 403);
+        }
+
+        return null;
+    }
+
+    private function authorizePaymentCollection(Request $request): ?JsonResponse
+    {
+        if ($denied = $this->authorizeTokenAbility($request, 'payments:collect')) {
+            return $denied;
+        }
+
+        $user = $request->user();
+        if (! $user->hasRole('Super Admin') && ! $user->hasAnyPermission(['payment-collection'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This staff account no longer has payment collection access.',
+            ], 403);
+        }
+
+        return null;
+    }
+
+    private function authorizeRequestRead(Request $request): ?JsonResponse
+    {
+        if ($denied = $this->authorizeTokenAbility($request, 'customer:package-requests:read')) {
+            if ($this->authorizeTokenAbility($request, 'customer:package-requests:manage')) {
+                return $denied;
+            }
+        }
+
+        $user = $request->user();
+        if (! $user->hasRole('Super Admin') && ! $user->hasAnyPermission(['view-purchase-requests', 'manage-purchase-requests'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This staff account no longer has package request visibility access.',
+            ], 403);
+        }
+
+        return null;
+    }
+
     private function authorizeRequestManagement(Request $request): ?JsonResponse
     {
         if ($denied = $this->authorizeTokenAbility($request, 'customer:package-requests:manage')) {
@@ -409,7 +627,7 @@ class ApiV1Controller extends Controller
         }
 
         $user = $request->user();
-        if (! $user->hasRole('Super Admin') && ! $user->hasAnyPermission(['network-inventory', 'mikrotik-setup'])) {
+        if (! $user->hasRole('Super Admin') && ! $user->hasAnyPermission(['network-inventory', 'mikrotik-setup', 'view-noc-network'])) {
             return response()->json([
                 'success' => false,
                 'message' => 'This staff account no longer has network inventory access.',
