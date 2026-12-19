@@ -278,7 +278,13 @@ class MobileSupportController extends Controller
         }
 
         $active = SupportCall::query()
-            ->whereIn('status', ['ringing', 'accepted'])
+            ->where(function ($query) {
+                $query->where('status', 'accepted')
+                    ->orWhere(function ($ringing) {
+                        $ringing->where('status', 'ringing')
+                            ->where('expires_at', '>', now());
+                    });
+            })
             ->where(function ($query) use ($identity) {
                 $query->where(function ($q) use ($identity) {
                     $q->where('initiator_type', $identity['type'])->where('initiator_id', $identity['id']);
