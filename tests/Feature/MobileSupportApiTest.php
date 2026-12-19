@@ -263,6 +263,46 @@ class MobileSupportApiTest extends TestCase
         ]);
     }
 
+    public function test_expired_ringing_support_call_does_not_block_a_new_customer_call(): void
+    {
+        [$customerAccount] = $this->createCustomer('mobile-call-expired-retry', 'SUPPORT-CALL-EXPIRED-RETRY');
+        Sanctum::actingAs($customerAccount, ['customer:portal']);
+
+        $ticket = $this->postJson('/api/mobile/v1/support/tickets', [
+            'subject' => 'Retry after missed call',
+            'message' => 'The previous call request expired.',
+        ])->assertCreated()->json('data');
+
+        $expiredCall = SupportCall::query()->create([
+            'support_ticket_id' => $ticket['id'],
+            'room_name' => 'xlink-support-expired-call-retry',
+            'initiator_type' => 'customer',
+            'initiator_id' => $customerAccount->getKey(),
+            'recipient_type' => 'staff',
+            'recipient_id' => null,
+            'status' => 'ringing',
+            'started_at' => now()->subMinutes(5),
+            'expires_at' => now()->subMinutes(3),
+        ]);
+
+        $this->assertTrue($expiredCall->expires_at->isPast());
+
+        Sanctum::actingAs($customerAccount, ['customer:portal']);
+        $this->postJson('/api/mobile/v1/support/calls', ['ticket_id' => $ticket['id']])
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'ringing');
+
+        Sanctum::actingAs($customerAccount, ['customer:portal']);
+        $this->postJson('/api/mobile/v1/support/calls', ['ticket_id' => $ticket['id']])
+            ->assertStatus(409);
+
+        $this->assertDatabaseHas('support_calls', [
+            'id' => $expiredCall->id,
+            'status' => 'ringing',
+            'expires_at' => $expiredCall->expires_at,
+        ]);
+    }
+
     public function test_support_call_limit_is_independent_from_ticket_polling(): void
     {
         [$customerAccount] = $this->createCustomer('mobile-call-rate-limit', 'SUPPORT-CALL-RATE-LIMIT');
