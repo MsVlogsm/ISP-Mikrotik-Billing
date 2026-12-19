@@ -1,17 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, NativeModules, useColorScheme } from 'react-native';
 import * as Crypto from 'expo-crypto';
-import * as DocumentPicker from 'expo-document-picker';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import { QrPairingScanner } from '../components/qr-pairing-scanner';
 import { AdminDashboard } from '../components/admin-dashboard';
+import { ClientDashboard } from '../components/client-dashboard';
 import {
   Button,
   Column,
   Host,
-  Row,
   ScrollView,
   Text,
   TextInput,
@@ -190,7 +189,7 @@ async function apiRequest(
   path: string,
   options: {
     method?: string;
-    body?: ApiObject | FormData;
+    body?: ApiObject;
     token?: string;
     basicAuth?: BasicAuth | null;
     baseUrl?: string;
@@ -205,7 +204,7 @@ async function apiRequest(
     Accept: 'application/json',
   };
 
-  if (options.body && !(options.body instanceof FormData)) {
+  if (options.body) {
     headers['Content-Type'] = 'application/json';
   }
 
@@ -227,7 +226,7 @@ async function apiRequest(
   const response = await fetch(`${apiBaseUrl}${path}`, {
     method: options.method ?? 'GET',
     headers,
-    body: options.body instanceof FormData ? options.body : options.body ? JSON.stringify(options.body) : undefined,
+    body: options.body ? JSON.stringify(options.body) : undefined,
   });
 
   const responseText = await response.text();
@@ -289,13 +288,6 @@ async function loadAccountData(
   }
 }
 
-function money(value: unknown): string {
-  const amount = Number(value ?? 0);
-  return `৳${Number.isFinite(amount) ? amount.toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }) : '0.00'}`;
-}
 
 export default function HomeScreen() {
   const systemScheme = useColorScheme();
@@ -315,18 +307,6 @@ export default function HomeScreen() {
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [notice, setNotice] = useState('');
-  const [clientTraffic, setClientTraffic] = useState<ApiObject | null>(null);
-  const [clientPayments, setClientPayments] = useState<ApiObject[]>([]);
-  const [clientPackages, setClientPackages] = useState<ApiObject[]>([]);
-  const [clientPackageRequests, setClientPackageRequests] = useState<ApiObject[]>([]);
-  const [clientPaymentSubmissions, setClientPaymentSubmissions] = useState<ApiObject[]>([]);
-  const [selectedPaymentProof, setSelectedPaymentProof] = useState<DocumentPicker.DocumentPickerAsset | null>(null);
-  const packageId = useNativeState('');
-  const packageNote = useNativeState('');
-  const paymentAmount = useNativeState('');
-  const paymentMethod = useNativeState('bkash');
-  const paymentReference = useNativeState('');
-  const paymentNote = useNativeState('');
   const scanInProgress = useRef(false);
   const stagingAuthRequired = isStagingApiUrl(apiBaseUrl);
 
@@ -648,197 +628,7 @@ export default function HomeScreen() {
     setNotice('You have been signed out.');
   };
 
-  const loadClientTraffic = async () => {
-    if (!session || session.accountType !== 'client') return;
-    setBusy(true);
-    setErrorMessage('');
-    try {
-      setClientTraffic(await apiRequest('/portal/v1/traffic', { token: session.token }));
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Unable to load live traffic.');
-    } finally {
-      setBusy(false);
-    }
-  };
 
-  const loadClientPayments = async () => {
-    if (!session || session.accountType !== 'client') return;
-    setBusy(true);
-    setErrorMessage('');
-    try {
-      const response = await apiRequest('/portal/v1/payments?per_page=50', { token: session.token });
-      setClientPayments(Array.isArray(response.data) ? response.data : []);
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Unable to load payment history.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const loadClientPackages = async () => {
-    if (!session || session.accountType !== 'client') return;
-    setBusy(true);
-    setErrorMessage('');
-    try {
-      const response = await apiRequest('/portal/v1/packages', { token: session.token });
-      setClientPackages(Array.isArray(response.data) ? response.data : []);
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Unable to load available packages.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const submitClientPackageRequest = async () => {
-    if (!session || session.accountType !== 'client') return;
-    const requestedPackageId = packageId.get().trim();
-    if (!/^\\d+$/.test(requestedPackageId)) {
-      setErrorMessage('Enter a valid package ID from the available package list.');
-      return;
-    }
-    setBusy(true);
-    setErrorMessage('');
-    setNotice('');
-    try {
-      const response = await apiRequest('/portal/v1/package-change-requests', {
-        method: 'POST',
-        token: session.token,
-        body: { package_id: Number(requestedPackageId), customer_note: packageNote.get().trim() },
-      });
-      setNotice(response.message || 'Package-change request submitted for review.');
-      packageId.set('');
-      packageNote.set('');
-      const requests = await apiRequest('/portal/v1/package-change-requests', { token: session.token });
-      setClientPackageRequests(Array.isArray(requests.data) ? requests.data : []);
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Unable to submit the package-change request.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const loadClientPackageRequests = async () => {
-    if (!session || session.accountType !== 'client') return;
-    setBusy(true);
-    setErrorMessage('');
-    try {
-      const response = await apiRequest('/portal/v1/package-change-requests', { token: session.token });
-      setClientPackageRequests(Array.isArray(response.data) ? response.data : []);
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Unable to load package-change requests.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const loadClientPaymentSubmissions = async () => {
-    if (!session || session.accountType !== 'client') return;
-    setBusy(true);
-    setErrorMessage('');
-    try {
-      const response = await apiRequest('/portal/v1/payment-submissions', { token: session.token });
-      setClientPaymentSubmissions(Array.isArray(response.data) ? response.data : []);
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Unable to load payment submissions.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const choosePaymentProof = async () => {
-    setErrorMessage('');
-    try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: ['image/jpeg', 'image/png', 'application/pdf'],
-        copyToCacheDirectory: true,
-        multiple: false,
-      });
-      if (result.canceled || !result.assets?.[0]) return;
-      const asset = result.assets[0];
-      const allowedTypes = ['image/jpeg', 'image/png', 'application/pdf'];
-      if (!asset.mimeType || !allowedTypes.includes(asset.mimeType)) {
-        setErrorMessage('Choose a JPG, PNG or PDF receipt.');
-        return;
-      }
-      if (typeof asset.size === 'number' && asset.size > 5 * 1024 * 1024) {
-        setErrorMessage('Receipt file must be 5 MB or smaller.');
-        return;
-      }
-      setSelectedPaymentProof(asset);
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Unable to select the receipt file.');
-    }
-  };
-
-  const submitClientPaymentReference = async () => {
-    if (!session || session.accountType !== 'client') return;
-    const amount = Number(paymentAmount.get());
-    const reference = paymentReference.get().trim();
-    if (!Number.isFinite(amount) || amount <= 0 || (!reference && !selectedPaymentProof)) {
-      setErrorMessage('Enter a valid payment amount and either a transaction reference or receipt file.');
-      return;
-    }
-    setBusy(true);
-    setErrorMessage('');
-    setNotice('');
-    try {
-      const formData = new FormData();
-      formData.append('amount', String(amount));
-      formData.append('payment_method', paymentMethod.get().trim().toLowerCase());
-      formData.append('transaction_reference', reference);
-      formData.append('paid_at', new Date().toISOString());
-      formData.append('customer_note', paymentNote.get().trim());
-      if (selectedPaymentProof) {
-        formData.append('proof', {
-          uri: selectedPaymentProof.uri,
-          name: selectedPaymentProof.name,
-          type: selectedPaymentProof.mimeType || 'application/octet-stream',
-        } as any);
-      }
-      const response = await apiRequest('/portal/v1/payment-submissions', {
-        method: 'POST',
-        token: session.token,
-        body: formData,
-      });
-      setNotice(response.message || 'Payment reference submitted for staff verification.');
-      paymentAmount.set('');
-      paymentReference.set('');
-      paymentNote.set('');
-      setSelectedPaymentProof(null);
-      const submissions = await apiRequest('/portal/v1/payment-submissions', { token: session.token });
-      setClientPaymentSubmissions(Array.isArray(submissions.data) ? submissions.data : []);
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Unable to submit the payment reference.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const metric = (label: string, value: string, highlight = false) => (
-    <Row
-      alignment="center"
-      spacing={12}
-      style={{ width: '100%', paddingVertical: 8 }}
-    >
-      <Text
-        style={{ width: '48%' }}
-        textStyle={{ color: palette.muted, fontSize: 14 }}
-      >
-        {label}
-      </Text>
-      <Text
-        style={{ width: '52%' }}
-        textStyle={{
-          color: highlight ? palette.red : palette.heading,
-          fontSize: 15,
-          fontWeight: '600',
-          textAlign: 'right',
-        }}
-      >
-        {value || '—'}
-      </Text>
-    </Row>
-  );
 
   const card = (children: React.ReactNode) => (
     <Column
@@ -882,196 +672,22 @@ export default function HomeScreen() {
       </Column>
 
       {session.accountType === 'client' ? (
-        <>
-          {card(
-            <>
-              <Text textStyle={{ color: palette.muted, fontSize: 12, fontWeight: '800' }}>
-                INTERNET SERVICE
-              </Text>
-              <Text textStyle={{ color: palette.heading, fontSize: 20, fontWeight: '700' }}>
-                {dashboard.service?.username || 'PPPoE account'}
-              </Text>
-              <Text textStyle={{ color: palette.green, fontSize: 14, fontWeight: '700' }}>
-                {`Service status: ${dashboard.service?.ppp_status || dashboard.customer?.status || 'Unknown'}`}
-              </Text>
-              {dashboard.service?.profile ? (
-                <Text textStyle={{ color: palette.muted, fontSize: 14 }}>
-                  {`PPPoE profile: ${dashboard.service.profile}`}
-                </Text>
-              ) : null}
-              {dashboard.package?.name ? (
-                <Text textStyle={{ color: palette.muted, fontSize: 14 }}>
-                  {`Package: ${dashboard.package.name}`}
-                </Text>
-              ) : null}
-            </>,
-          )}
-
-          {card(
-            <>
-              <Text textStyle={{ color: palette.muted, fontSize: 12, fontWeight: '800' }}>
-                PERSONAL INFORMATION
-              </Text>
-              {metric('Customer', dashboard.customer?.name || '—')}
-              {metric('Mobile', dashboard.customer?.mobile || '—')}
-              {metric('Email', dashboard.customer?.email || '—')}
-              {metric('Address', dashboard.customer?.address || '—')}
-            </>,
-          )}
-
-          {card(
-            <>
-              <Text textStyle={{ color: palette.muted, fontSize: 12, fontWeight: '800' }}>
-                BILLING SUMMARY
-              </Text>
-              {metric('Billing type', dashboard.billing?.type || '—')}
-              {metric('Monthly rent', money(dashboard.billing?.monthly_rent))}
-              {metric('Previous due', money(dashboard.billing?.previous_due))}
-              {metric('Discount', money(dashboard.billing?.discount))}
-              {metric('Advance credit', money(dashboard.billing?.advance))}
-              {metric('VAT', money(dashboard.billing?.vat))}
-              {metric('Total bill', money(dashboard.billing?.total_amount))}
-              {metric('Paid amount', money(dashboard.billing?.paid_amount))}
-              {metric('Due amount', money(dashboard.billing?.due_amount), true)}
-              <Text textStyle={{ color: palette.muted, fontSize: 13 }}>
-                {`Expiry date: ${dashboard.billing?.expiry_date || 'Not available'}`}
-              </Text>
-            </>,
-          )}
-
-          {card(
-            <>
-              <Text textStyle={{ color: palette.muted, fontSize: 12, fontWeight: '800' }}>
-                MONTHLY PREPAID BILL
-              </Text>
-              {metric('Billing type', dashboard.billing?.type || 'Not available')}
-              {metric('Monthly package rent', money(dashboard.billing?.monthly_rent))}
-              {metric('Current amount due', money(dashboard.billing?.due_amount), true)}
-              {metric('Expiry date', dashboard.billing?.expiry_date || 'Not available')}
-              <Text textStyle={{ color: palette.muted, fontSize: 12 }}>
-                Your bill and expiry information are read from the billing account. Payment references are submitted separately for staff verification.
-              </Text>
-            </>,
-          )}
-
-          {card(
-            <>
-              <Text textStyle={{ color: palette.muted, fontSize: 12, fontWeight: '800' }}>
-                LIVE INTERNET TRAFFIC
-              </Text>
-              {clientTraffic ? (
-                <>
-                  {metric('Connection', clientTraffic.online ? 'Online' : 'Offline')}
-                  {metric('Download speed', `${Number(clientTraffic.download_bits_per_second ?? 0).toLocaleString('en-US')} bps`)}
-                  {metric('Upload speed', `${Number(clientTraffic.upload_bits_per_second ?? 0).toLocaleString('en-US')} bps`)}
-                  {metric('Downloaded', `${Number(clientTraffic.download_mb ?? 0).toFixed(2)} MB`)}
-                  {metric('Uploaded', `${Number(clientTraffic.upload_mb ?? 0).toFixed(2)} MB`)}
-                  {metric('Sample time', String(clientTraffic.timestamp ?? '—'))}
-                </>
-              ) : (
-                <Text textStyle={{ color: palette.muted, fontSize: 13 }}>Load the latest router traffic sample for your PPPoE account.</Text>
-              )}
-              <Button label={busy ? 'Loading…' : 'Refresh live traffic'} disabled={busy} variant="outlined" onPress={() => void loadClientTraffic()} />
-            </>,
-          )}
-
-          {card(
-            <>
-              <Text textStyle={{ color: palette.muted, fontSize: 12, fontWeight: '800' }}>
-                BILLING & PAYMENT HISTORY
-              </Text>
-              <Button label={busy ? 'Loading…' : 'Load payment history'} disabled={busy} variant="outlined" onPress={() => void loadClientPayments()} />
-              {clientPayments.length === 0 ? (
-                <Text textStyle={{ color: palette.muted, fontSize: 13 }}>No payment history loaded.</Text>
-              ) : clientPayments.map((payment, index) => (
-                <Column key={String(payment.invoice_number ?? index)} spacing={3} style={{ width: '100%', paddingVertical: 8 }}>
-                  {metric('Invoice', String(payment.invoice_number ?? '—'))}
-                  {metric('Date', String(payment.date ?? '—'))}
-                  {metric('Amount', money(payment.amount))}
-                  {metric('Method / status', `${payment.method ?? '—'} / ${payment.status ?? '—'}`)}
-                  {metric('Bill month', String(payment.bill_month ?? '—'))}
-                </Column>
-              ))}
-            </>,
-          )}
-
-          {card(
-            <>
-              <Text textStyle={{ color: palette.muted, fontSize: 12, fontWeight: '800' }}>
-                PACKAGE CHANGE REQUEST
-              </Text>
-              <Button label={busy ? 'Loading…' : 'View available packages'} disabled={busy} variant="outlined" onPress={() => void loadClientPackages()} />
-              {clientPackages.map((item) => (
-                <Column key={String(item.id)} spacing={3} style={{ width: '100%', paddingVertical: 7 }}>
-                  <Text textStyle={{ color: palette.heading, fontSize: 15, fontWeight: '700' }}>{String(item.name ?? 'Package')}</Text>
-                  {metric('Package ID', String(item.id))}
-                  {metric('Monthly price', money(item.price))}
-                  {metric('Speed', String(item.speed ?? 'Not specified'))}
-                  {metric('Current package', item.is_current ? 'Yes' : 'No')}
-                </Column>
-              ))}
-              <Text textStyle={{ color: palette.heading, fontSize: 13, fontWeight: '700' }}>Requested package ID</Text>
-              <TextInput value={packageId} onChangeText={(value) => packageId.set(value)} placeholder="Enter package ID" keyboardType="number-pad" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 12, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
-              <Text textStyle={{ color: palette.heading, fontSize: 13, fontWeight: '700' }}>Note (optional)</Text>
-              <TextInput value={packageNote} onChangeText={(value) => packageNote.set(value)} placeholder="Tell us why you want this package" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 12, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
-              <Button label={busy ? 'Sending…' : 'Submit package change request'} disabled={busy} onPress={() => void submitClientPackageRequest()} />
-              <Button label={busy ? 'Loading…' : 'View my package requests'} disabled={busy} variant="outlined" onPress={() => void loadClientPackageRequests()} />
-              {clientPackageRequests.map((request) => (
-                <Column key={String(request.id)} spacing={3} style={{ width: '100%', paddingVertical: 7 }}>
-                  {metric('Request', String(request.id))}
-                  {metric('Requested package', String(request.requested_package ?? '—'))}
-                  {metric('Status', String(request.status ?? '—'))}
-                  {metric('Submitted', String(request.created_at ?? '—'))}
-                  {request.review_note ? metric('Staff note', String(request.review_note)) : null}
-                </Column>
-              ))}
-            </>,
-          )}
-
-          {card(
-            <>
-              <Text textStyle={{ color: palette.muted, fontSize: 12, fontWeight: '800' }}>
-                SUBMIT PAYMENT REFERENCE
-              </Text>
-              <Text textStyle={{ color: palette.muted, fontSize: 12 }}>
-                Attach a JPG, PNG or PDF receipt (maximum 5 MB), enter a transaction reference, or provide both. Staff must verify the submission before it affects your bill.
-              </Text>
-              <Text textStyle={{ color: palette.heading, fontSize: 13, fontWeight: '700' }}>Amount (BDT)</Text>
-              <TextInput value={paymentAmount} onChangeText={(value) => paymentAmount.set(value)} placeholder="Payment amount" keyboardType="decimal-pad" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 12, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
-              <Text textStyle={{ color: palette.heading, fontSize: 13, fontWeight: '700' }}>Payment method</Text>
-              <TextInput value={paymentMethod} onChangeText={(value) => paymentMethod.set(value)} placeholder="cash / bank / bkash / nagad / rocket / other" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 12, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
-              <Text textStyle={{ color: palette.heading, fontSize: 13, fontWeight: '700' }}>Transaction reference</Text>
-              <TextInput value={paymentReference} onChangeText={(value) => paymentReference.set(value)} placeholder="Transaction ID / reference" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 12, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
-              <Button label="Choose receipt file (JPG / PNG / PDF)" variant="outlined" disabled={busy} onPress={() => void choosePaymentProof()} />
-              {selectedPaymentProof ? (
-                <>
-                  <Text textStyle={{ color: palette.green, fontSize: 13 }}>{`Selected: ${selectedPaymentProof.name} (${((selectedPaymentProof.size ?? 0) / (1024 * 1024)).toFixed(2)} MB)`}</Text>
-                  <Button label="Remove selected receipt" variant="text" disabled={busy} onPress={() => setSelectedPaymentProof(null)} />
-                </>
-              ) : null}
-              <Text textStyle={{ color: palette.heading, fontSize: 13, fontWeight: '700' }}>Note (optional)</Text>
-              <TextInput value={paymentNote} onChangeText={(value) => paymentNote.set(value)} placeholder="Additional payment details" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 12, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
-              <Button label={busy ? 'Submitting…' : 'Send payment reference'} disabled={busy} onPress={() => void submitClientPaymentReference()} />
-              <Button label={busy ? 'Loading…' : 'View submitted references'} disabled={busy} variant="outlined" onPress={() => void loadClientPaymentSubmissions()} />
-              {clientPaymentSubmissions.map((submission) => (
-                <Column key={String(submission.id)} spacing={3} style={{ width: '100%', paddingVertical: 7 }}>
-                  {metric('Submission', String(submission.id))}
-                  {metric('Amount', money(submission.amount))}
-                  {metric('Method', String(submission.payment_method ?? '—'))}
-                  {metric('Reference', String(submission.transaction_reference ?? '—'))}
-                  {metric('Status', String(submission.status ?? '—'))}
-                  {submission.review_note ? metric('Staff note', String(submission.review_note)) : null}
-                </Column>
-              ))}
-            </>,
-          )}
-        </>
+        <ClientDashboard
+          token={session.token}
+          dashboard={dashboard}
+          palette={palette}
+          apiRequest={apiRequest}
+          onRefresh={() => void refreshDashboard(session)}
+          onSignOut={() => void signOut()}
+        />
       ) : (
         <AdminDashboard
           token={session.token}
           dashboard={dashboard}
           canCollectPayments={session.abilities.includes('payments:collect')}
+          canReadPaymentHistory={session.abilities.includes('payments:read')}
           canReadCustomers={session.abilities.includes('api:customers:read')}
+          canReadPackageRequests={session.abilities.includes('customer:package-requests:read')}
           canManagePackageRequests={session.abilities.includes('customer:package-requests:manage')}
           canReadNetwork={session.abilities.includes('network:read')}
           supportOnly={session.abilities.includes('support:only')}
@@ -1082,29 +698,11 @@ export default function HomeScreen() {
         />
       )}
 
-      {session.accountType === 'client' ? (
-        <>
-          {errorMessage ? (
-            <Text textStyle={{ color: palette.red, fontSize: 14 }}>
-              {errorMessage}
-            </Text>
-          ) : null}
-
-          <Button
-            label={busy ? 'Refreshing…' : 'Refresh account'}
-            variant="outlined"
-            disabled={busy}
-            style={{ width: '100%', paddingVertical: 14, borderRadius: 12, borderColor: palette.border }}
-            onPress={() => void refreshDashboard(session)}
-          />
-          <Button
-            label="Sign out"
-            variant="text"
-            style={{ width: '100%', paddingVertical: 12 }}
-            onPress={() => void signOut()}
-          />
-        </>
+      {session.accountType === 'client' && errorMessage ? (
+        <Text textStyle={{ color: palette.red, fontSize: 14 }}>{errorMessage}</Text>
       ) : null}
+
+
     </Column>
   ) : (
     <Column spacing={16} style={{ width: '100%' }}>

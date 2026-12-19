@@ -97,11 +97,17 @@ class MobileAppAuthController extends Controller
             && ! $user->hasAnyRole(['Super Admin', 'Admin', 'Manager', 'NOC']);
 
         $abilities = $supportOnly ? ['support:manage', 'support:only'] : ['api:customers:read'];
-        if (! $supportOnly && ($user->hasRole('Super Admin') || $user->hasAnyPermission(['network-inventory', 'mikrotik-setup']))) {
+        if (! $supportOnly && ($user->hasRole('Super Admin') || $user->hasAnyPermission(['network-inventory', 'mikrotik-setup', 'view-noc-network']))) {
             $abilities[] = 'network:read';
+        }
+        if (! $supportOnly && ($user->hasRole('Super Admin') || $user->hasAnyPermission(['view-purchase-requests', 'manage-purchase-requests']))) {
+            $abilities[] = 'customer:package-requests:read';
         }
         if (! $supportOnly && ($user->hasRole('Super Admin') || $user->hasAnyPermission(['manage-purchase-requests']))) {
             $abilities[] = 'customer:package-requests:manage';
+        }
+        if (! $supportOnly && ($user->hasRole('Super Admin') || $user->hasAnyPermission(['view-payment-collections', 'payment-collection']))) {
+            $abilities[] = 'payments:read';
         }
         if (! $supportOnly && ($user->hasRole('Super Admin') || $user->hasAnyPermission(['payment-collection']))) {
             $abilities[] = 'payments:collect';

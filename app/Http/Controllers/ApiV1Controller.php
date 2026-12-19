@@ -163,7 +163,7 @@ class ApiV1Controller extends Controller
      */
     public function collections(Request $request): JsonResponse
     {
-        if ($denied = $this->authorizePaymentCollection($request)) {
+        if ($denied = $this->authorizePaymentCollectionRead($request)) {
             return $denied;
         }
 
@@ -460,7 +460,7 @@ class ApiV1Controller extends Controller
      */
     public function packageChangeRequests(Request $request): JsonResponse
     {
-        if ($denied = $this->authorizeRequestManagement($request)) {
+        if ($denied = $this->authorizeRequestRead($request)) {
             return $denied;
         }
 
@@ -548,6 +548,25 @@ class ApiV1Controller extends Controller
         ]);
     }
 
+    private function authorizePaymentCollectionRead(Request $request): ?JsonResponse
+    {
+        if ($denied = $this->authorizeTokenAbility($request, 'payments:read')) {
+            if ($this->authorizeTokenAbility($request, 'payments:collect')) {
+                return $denied;
+            }
+        }
+
+        $user = $request->user();
+        if (! $user->hasRole('Super Admin') && ! $user->hasAnyPermission(['view-payment-collections', 'payment-collection'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This staff account no longer has payment collection history access.',
+            ], 403);
+        }
+
+        return null;
+    }
+
     private function authorizePaymentCollection(Request $request): ?JsonResponse
     {
         if ($denied = $this->authorizeTokenAbility($request, 'payments:collect')) {
@@ -559,6 +578,25 @@ class ApiV1Controller extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'This staff account no longer has payment collection access.',
+            ], 403);
+        }
+
+        return null;
+    }
+
+    private function authorizeRequestRead(Request $request): ?JsonResponse
+    {
+        if ($denied = $this->authorizeTokenAbility($request, 'customer:package-requests:read')) {
+            if ($this->authorizeTokenAbility($request, 'customer:package-requests:manage')) {
+                return $denied;
+            }
+        }
+
+        $user = $request->user();
+        if (! $user->hasRole('Super Admin') && ! $user->hasAnyPermission(['view-purchase-requests', 'manage-purchase-requests'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This staff account no longer has package request visibility access.',
             ], 403);
         }
 
@@ -589,7 +627,7 @@ class ApiV1Controller extends Controller
         }
 
         $user = $request->user();
-        if (! $user->hasRole('Super Admin') && ! $user->hasAnyPermission(['network-inventory', 'mikrotik-setup'])) {
+        if (! $user->hasRole('Super Admin') && ! $user->hasAnyPermission(['network-inventory', 'mikrotik-setup', 'view-noc-network'])) {
             return response()->json([
                 'success' => false,
                 'message' => 'This staff account no longer has network inventory access.',

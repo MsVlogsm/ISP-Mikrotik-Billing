@@ -18,6 +18,25 @@ function withXlinkApkUpdater(config) {
     }
     manifest["uses-permission"] = permissions;
 
+    const features = manifest["uses-feature"] ?? [];
+    for (const featureName of [
+      "android.hardware.camera",
+      "android.hardware.camera.autofocus",
+    ]) {
+      const feature = features.find((item) => item.$?.["android:name"] === featureName);
+      if (feature) {
+        feature.$["android:required"] = "false";
+      } else {
+        features.push({
+          $: {
+            "android:name": featureName,
+            "android:required": "false",
+          },
+        });
+      }
+    }
+    manifest["uses-feature"] = features;
+
     const application = manifest.application?.[0];
     if (!application) {
       throw new Error("X-Link APK updater: Android application node is missing.");
@@ -65,58 +84,36 @@ function withXlinkApkUpdater(config) {
   config = withAppBuildGradle(config, (mod) => {
     let contents = mod.modResults.contents;
 
-    const signingVariables = [
-      'XLINK_BILLING_KEYSTORE_PATH',
-      'XLINK_BILLING_KEYSTORE_PASSWORD',
-      'XLINK_BILLING_KEY_ALIAS',
-      'XLINK_BILLING_KEY_PASSWORD',
-    ];
-    const signingValues = signingVariables.map((name) => process.env[name]);
-    const hasAnyReleaseSigning = signingValues.some(Boolean);
-    const hasCompleteReleaseSigning = signingValues.every(Boolean);
-
-    if (hasAnyReleaseSigning && !hasCompleteReleaseSigning) {
-      throw new Error("X-Link APK updater: Android release signing environment is incomplete.");
-    }
-    if (process.env.EAS_BUILD_PROFILE === 'production' && !hasCompleteReleaseSigning) {
-      throw new Error("X-Link APK updater: Production builds require the X-Link release keystore.");
-    }
-
-    if (hasCompleteReleaseSigning) {
-      const signingConfigsMarker = `            keyPassword 'android'
+    const signingConfigsMarker = `            keyPassword 'android'
         }
     }
     buildTypes {`;
-      const signingConfigsReplacement = `            keyPassword 'android'
+    const signingConfigsReplacement = `            keyPassword 'android'
         }
         release {
-            storeFile file(System.getenv('XLINK_BILLING_KEYSTORE_PATH'))
-            storePassword System.getenv('XLINK_BILLING_KEYSTORE_PASSWORD')
-            keyAlias System.getenv('XLINK_BILLING_KEY_ALIAS')
-            keyPassword System.getenv('XLINK_BILLING_KEY_PASSWORD')
+            // EAS injects the remote keystore settings during the build.
         }
     }
     buildTypes {`;
 
-      if (!contents.includes('XLINK_BILLING_KEYSTORE_PATH')) {
-        if (!contents.includes(signingConfigsMarker)) {
-          throw new Error("X-Link APK updater: Android release signing configuration point was not found.");
-        }
-        contents = contents.replace(signingConfigsMarker, signingConfigsReplacement);
+    if (!contents.includes('release {\n            // EAS injects the remote keystore settings during the build.')) {
+      if (!contents.includes(signingConfigsMarker)) {
+        throw new Error("X-Link APK updater: Android release signing configuration point was not found.");
       }
+      contents = contents.replace(signingConfigsMarker, signingConfigsReplacement);
+    }
 
-      const releaseSigningMarker = `            // Caution! In production, you need to generate your own keystore file.
+    const releaseSigningMarker = `            // Caution! In production, you need to generate your own keystore file.
             // see https://reactnative.dev/docs/signed-apk-android.
             signingConfig signingConfigs.debug`;
-      if (contents.includes(releaseSigningMarker)) {
-        contents = contents.replace(
-          releaseSigningMarker,
-          `            // Production updates must use the same release certificate.
+    if (contents.includes(releaseSigningMarker)) {
+      contents = contents.replace(
+        releaseSigningMarker,
+        `            // Production updates must use the same release certificate.
             signingConfig signingConfigs.release`,
-        );
-      } else if (!contents.includes('signingConfig signingConfigs.release')) {
-        throw new Error("X-Link APK updater: Android release build signing point was not found.");
-      }
+      );
+    } else if (!contents.includes('signingConfig signingConfigs.release')) {
+      throw new Error("X-Link APK updater: Android release build signing point was not found.");
     }
 
     mod.modResults.contents = contents;
@@ -141,6 +138,31 @@ function withXlinkApkUpdater(config) {
         path.join(sourceRoot, "xlink_apk_updater_paths.xml"),
         path.join(resourceRoot, "xlink_apk_updater_paths.xml"),
       );
+
+      const baseStylesPath = path.join(androidRoot, "app", "src", "main", "res", "values", "styles.xml");
+      if (fs.existsSync(baseStylesPath)) {
+        const baseStyles = fs.readFileSync(baseStylesPath, "utf8");
+        const baseStylesWithoutApi33 = baseStyles.replace(
+          /^[ \t]*<item name="android:windowSplashScreenBehavior">icon_preferred<\/item>\r?\n/m,
+          "",
+        );
+        if (baseStylesWithoutApi33 !== baseStyles) {
+          fs.writeFileSync(baseStylesPath, baseStylesWithoutApi33);
+          const api33ResourceRoot = path.join(androidRoot, "app", "src", "main", "res", "values-v33");
+          fs.mkdirSync(api33ResourceRoot, { recursive: true });
+          fs.writeFileSync(
+            path.join(api33ResourceRoot, "styles.xml"),
+            "<resources>\n" +
+              "  <style name=\"Theme.App.SplashScreen\" parent=\"Theme.SplashScreen\">\n" +
+              "    <item name=\"windowSplashScreenBackground\">@color/splashscreen_background</item>\n" +
+              "    <item name=\"windowSplashScreenAnimatedIcon\">@drawable/splashscreen_logo</item>\n" +
+              "    <item name=\"postSplashScreenTheme\">@style/AppTheme</item>\n" +
+              "    <item name=\"android:windowSplashScreenBehavior\">icon_preferred</item>\n" +
+              "  </style>\n" +
+              "</resources>\n",
+          );
+        }
+      }
 
       return mod;
     },

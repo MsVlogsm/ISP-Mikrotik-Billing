@@ -34,6 +34,8 @@ type AdminPage =
   | 'mikrotik'
   | 'olts'
   | 'onus'
+  | 'networkEvents'
+  | 'networkEventDetail'
   | 'support'
   | 'tickets'
   | 'ticket'
@@ -43,7 +45,9 @@ type Props = {
   token: string;
   dashboard: ApiObject;
   canCollectPayments: boolean;
+  canReadPaymentHistory: boolean;
   canReadCustomers: boolean;
+  canReadPackageRequests: boolean;
   canManagePackageRequests: boolean;
   canReadNetwork: boolean;
   supportOnly: boolean;
@@ -53,7 +57,7 @@ type Props = {
   onSignOut: () => void;
 };
 
-export function AdminDashboard({ token, dashboard, canCollectPayments, canReadCustomers, canManagePackageRequests, canReadNetwork, supportOnly, palette, apiRequest, onRefresh, onSignOut }: Props) {
+export function AdminDashboard({ token, dashboard, canCollectPayments, canReadPaymentHistory, canReadCustomers, canReadPackageRequests, canManagePackageRequests, canReadNetwork, supportOnly, palette, apiRequest, onRefresh, onSignOut }: Props) {
   const [page, setPage] = useState<AdminPage>('home');
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -63,11 +67,16 @@ export function AdminDashboard({ token, dashboard, canCollectPayments, canReadCu
   const [customerTrafficPolling, setCustomerTrafficPolling] = useState(false);
   const [collectionResponse, setCollectionResponse] = useState<ApiObject | null>(null);
   const [collectionNotice, setCollectionNotice] = useState('');
+  const [collectionPreview, setCollectionPreview] = useState<ApiObject | null>(null);
   const [collectionAttemptKey, setCollectionAttemptKey] = useState(() => Crypto.randomUUID());
   const [packageRequests, setPackageRequests] = useState<ApiObject[]>([]);
   const [routers, setRouters] = useState<ApiObject[]>(dashboard.routers ?? []);
   const [olts, setOlts] = useState<ApiObject[]>(dashboard.olts ?? []);
   const [onus, setOnus] = useState<ApiObject[]>(dashboard.onus ?? []);
+  const [networkEvents, setNetworkEvents] = useState<ApiObject[]>([]);
+  const [networkEventStats, setNetworkEventStats] = useState<ApiObject>({});
+  const [networkEventFilter, setNetworkEventFilter] = useState<'active' | 'resolved' | 'all'>('active');
+  const [selectedNetworkEvent, setSelectedNetworkEvent] = useState<ApiObject | null>(null);
   const [networkTraffic, setNetworkTraffic] = useState<ApiObject | null>(null);
   const [supportOverview, setSupportOverview] = useState<ApiObject | null>(null);
   const [incomingCalls, setIncomingCalls] = useState<ApiObject[]>([]);
@@ -178,14 +187,8 @@ export function AdminDashboard({ token, dashboard, canCollectPayments, canReadCu
     setCustomerTraffic(null);
     setCustomerTrafficPolling(false);
     try {
-      const response = await request('/v1/customers?status=all&per_page=100');
-      const customer = (response.data ?? []).find(
-        (item: ApiObject) => String(item.customerId ?? '') === customerId,
-      ) ?? null;
-      if (!customer) {
-        throw new Error('The customer was not returned by the mobile API.');
-      }
-      setSelectedCustomer(customer);
+      const response = await request('/v1/customers/' + encodeURIComponent(customerId));
+      setSelectedCustomer(response.data ?? null);
     } catch (error) {
       reportError(error, 'Unable to load the customer record.');
     } finally {
@@ -243,6 +246,7 @@ export function AdminDashboard({ token, dashboard, canCollectPayments, canReadCu
     setBusy(true);
     setErrorMessage('');
     setCollectionNotice('');
+    setCollectionPreview(null);
     if (!customerId) {
       setCollectionResponse(null);
       setBusy(false);
@@ -250,8 +254,33 @@ export function AdminDashboard({ token, dashboard, canCollectPayments, canReadCu
     }
 
     try {
-      const response = await request('/v1/payment-collections/' + encodeURIComponent(customerId));
-      setCollectionResponse(response.data ?? null);
+      const [customerResponse, historyResponse] = await Promise.all([
+        request('/v1/customers/' + encodeURIComponent(customerId)),
+        request('/v1/collections?per_page=50&customer_id=' + encodeURIComponent(customerId)),
+      ]);
+      const customer = customerResponse.data ?? null;
+      const billing = customer?.billing ?? null;
+      setCollectionResponse({
+        customer: customer ? {
+          name: customer.name,
+          customer_id: customer.customerId,
+          mobile: customer.mobile,
+          status: customer.status,
+          pppoe_username: customer.pppoe?.username,
+        } : null,
+        billing: billing ? {
+          billing_type: billing.billingType,
+          monthly_rent: billing.monthlyRent,
+          paid_amount: billing.paidAmount,
+          due_amount: billing.dueAmount,
+          expiry_date: billing.expiryDate,
+        } : null,
+        recent_collections: (historyResponse.data ?? []).map((collection: ApiObject) => ({
+          ...collection,
+          invoice_no: collection.invoice_number,
+          collection_date: collection.date,
+        })),
+      });
     } catch (error) {
       reportError(error, 'Unable to load this customer’s billing and collection history.');
     } finally {
@@ -259,7 +288,43 @@ export function AdminDashboard({ token, dashboard, canCollectPayments, canReadCu
     }
   };
 
+  const previewCollection = async () => {
+    const customerId = collectionCustomerId.get().trim();
+    const amount = Number(collectionAmount.get().trim());
+    const collectionDateValue = collectionDate.get().trim();
+    const expiryDate = collectionExpiry.get().trim();
+    if (!customerId || !Number.isFinite(amount) || amount <= 0 || !collectionDateValue) {
+      setErrorMessage('Enter a customer ID, valid amount and collection date before previewing.');
+      return;
+    }
+
+    setBusy(true);
+    setErrorMessage('');
+    setCollectionNotice('');
+    setCollectionPreview(null);
+    try {
+      const response = await request('/v1/collections/preview', {
+        method: 'POST',
+        body: {
+          customer_id: customerId,
+          amount,
+          collection_date: collectionDateValue,
+          expiry_date: expiryDate || undefined,
+        },
+      });
+      setCollectionPreview(response.data ?? null);
+    } catch (error) {
+      reportError(error, 'Unable to preview this payment collection.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const submitCollection = async () => {
+    if (!collectionPreview) {
+      setErrorMessage('Preview the collection before confirming it.');
+      return;
+    }
     const customerId = collectionCustomerId.get().trim();
     const amount = Number(collectionAmount.get().trim());
     const paymentMethod = collectionMethod.get().trim().toLowerCase();
@@ -282,17 +347,16 @@ export function AdminDashboard({ token, dashboard, canCollectPayments, canReadCu
     setErrorMessage('');
     setCollectionNotice('');
     try {
-      const response = await request('/v1/payment-collections', {
+      const response = await request('/v1/collections', {
         method: 'POST',
         body: {
           customer_id: customerId,
           amount,
           payment_method: paymentMethod,
           collection_date: collectionDateValue,
-          manual_expiry: Boolean(expiryDate),
           expiry_date: expiryDate || undefined,
           transaction_id: collectionReference.get().trim() || undefined,
-          payment_details: collectionNotes.get().trim() || undefined,
+          notes: collectionNotes.get().trim() || undefined,
           payment_attempt_key: collectionAttemptKey,
         },
       });
@@ -303,13 +367,22 @@ export function AdminDashboard({ token, dashboard, canCollectPayments, canReadCu
       ].filter(Boolean);
       setCollectionNotice(collectionMessages.join(' '));
       setCollectionAttemptKey(Crypto.randomUUID());
+      setCollectionPreview(null);
       collectionAmount.set('');
       collectionReference.set('');
       collectionNotes.set('');
 
       try {
-        const history = await request('/v1/payment-collections/' + encodeURIComponent(customerId));
-        setCollectionResponse(history.data ?? null);
+        const history = await request('/v1/collections?per_page=50&customer_id=' + encodeURIComponent(customerId));
+        setCollectionResponse((current) => current ? {
+          ...current,
+          billing: current.billing ? { ...current.billing, ...response.billing } : response.billing,
+          recent_collections: (history.data ?? []).map((collection: ApiObject) => ({
+            ...collection,
+            invoice_no: collection.invoice_number,
+            collection_date: collection.date,
+          })),
+        } : current);
       } catch (historyError) {
         reportError(historyError, 'Payment recorded, but collection history could not be refreshed.');
       }
@@ -368,6 +441,49 @@ export function AdminDashboard({ token, dashboard, canCollectPayments, canReadCu
       setOnus(response.data ?? []);
     } catch (error) {
       reportError(error, 'Unable to load ONU monitoring data.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const loadNetworkEvents = async (status: 'active' | 'resolved' | 'all' = networkEventFilter) => {
+    setPage('networkEvents');
+    setNetworkEventFilter(status);
+    setBusy(true);
+    setErrorMessage('');
+    try {
+      const response = await request('/v1/network/events?status=' + encodeURIComponent(status) + '&per_page=100');
+      setNetworkEvents(response.data ?? []);
+      setNetworkEventStats(response.stats ?? {});
+    } catch (error) {
+      reportError(error, 'Unable to load NOC alarm incidents.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openNetworkEvent = async (eventId: number) => {
+    setPage('networkEventDetail');
+    setBusy(true);
+    setErrorMessage('');
+    try {
+      const response = await request('/v1/network/events/' + eventId);
+      setSelectedNetworkEvent(response.data ?? null);
+    } catch (error) {
+      reportError(error, 'Unable to load this network incident.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const updateNetworkEventStatus = async (eventId: number, status: 'acknowledged' | 'resolved' | 'open') => {
+    setBusy(true);
+    setErrorMessage('');
+    try {
+      await request('/v1/network/events/' + eventId, { method: 'PATCH', body: { status } });
+      await loadNetworkEvents(networkEventFilter);
+    } catch (error) {
+      reportError(error, 'Unable to update the network incident.');
     } finally {
       setBusy(false);
     }
@@ -682,11 +798,12 @@ export function AdminDashboard({ token, dashboard, canCollectPayments, canReadCu
         )}
         {!supportOnly && canReadCustomers ? action('Customer Management', () => void loadCustomers('customers')) : null}
         {!supportOnly && canReadCustomers ? action('Billing Overview', () => void loadCustomers('billing')) : null}
-        {!supportOnly && canCollectPayments ? action('Payment Collection', () => void loadCollections()) : null}
-        {!supportOnly && canManagePackageRequests ? action('Customer Package Requests', () => void loadPackageRequests()) : null}
+        {!supportOnly && (canReadPaymentHistory || canCollectPayments) ? action(canCollectPayments ? 'Payment Collection' : 'Payment History', () => void loadCollections()) : null}
+        {!supportOnly && (canReadPackageRequests || canManagePackageRequests) ? action(canManagePackageRequests ? 'Customer Package Requests' : 'Package Request Queue', () => void loadPackageRequests()) : null}
         {!supportOnly && canReadNetwork ? action('MikroTik & Live Sessions', () => void loadNetwork()) : null}
         {!supportOnly && canReadNetwork ? action('OLT Inventory', () => void loadOlts()) : null}
         {!supportOnly && canReadNetwork ? action('ONU / PON Monitoring', () => void loadOnus()) : null}
+        {!supportOnly && canReadNetwork ? action('NOC Alarm Incidents', () => void loadNetworkEvents()) : null}
         {action('Support Call Centre', () => void loadSupport())}
         {action('Support Inbox & Chat', () => void loadTickets())}
         {action('Refresh Admin Dashboard', onRefresh)}
@@ -761,7 +878,7 @@ export function AdminDashboard({ token, dashboard, canCollectPayments, canReadCu
             {metric('Last sample', String(customerTraffic.timestamp ?? '—'))}
           </>,
         ) : null}
-        {canManagePackageRequests ? action('Open package requests', () => void loadPackageRequests()) : null}
+        {canReadPackageRequests || canManagePackageRequests ? action(canManagePackageRequests ? 'Open package requests' : 'View package request queue', () => void loadPackageRequests()) : null}
       </>
     );
   } else if (page === 'billing') {
@@ -800,14 +917,16 @@ export function AdminDashboard({ token, dashboard, canCollectPayments, canReadCu
     content = (
       <>
         {backButton}
-        {heading('Payment Collection')}
-        {caption('MANUAL STAFF COLLECTION · ACCOUNTING ENTRY')}
+        {heading(canCollectPayments ? 'Payment Collection' : 'Payment History')}
+        {caption(canCollectPayments ? 'MANUAL STAFF COLLECTION · ACCOUNTING ENTRY' : 'READ-ONLY PAYMENT HISTORY')}
         {card(
           <>
             <Text textStyle={{ color: palette.muted, fontSize: 12 }}>
-              Staff-verified cash, bank and MFS collections are posted to the customer ledger. Gateway payments must still be verified by their provider workflow.
+              {canCollectPayments
+                ? 'Staff-verified cash, bank and MFS collections are posted to the customer ledger. Gateway payments must still be verified by their provider workflow.'
+                : 'Read-only payment history. This account cannot preview or post a collection.'}
             </Text>
-            <TextInput value={collectionCustomerId} onChangeText={(value) => { collectionCustomerId.set(value); setCollectionCustomerIdValue(value); }} placeholder="Customer ID" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 11, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
+            <TextInput value={collectionCustomerId} onChangeText={(value) => { collectionCustomerId.set(value); setCollectionCustomerIdValue(value); setCollectionPreview(null); }} placeholder="Customer ID" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 11, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
             {action('Load customer billing and history', () => void loadCollections(collectionCustomerId.get().trim()), !collectionCustomerIdValue.trim())}
             {collectionResponse?.customer ? card(
               <>
@@ -830,17 +949,32 @@ export function AdminDashboard({ token, dashboard, canCollectPayments, canReadCu
                 {metric('Current expiry', String(collectionResponse.billing.expiry_date ?? '—'))}
               </>,
             ) : null}
-            <TextInput value={collectionAmount} onChangeText={(value) => collectionAmount.set(value)} placeholder="Collection amount (BDT)" keyboardType="decimal-pad" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 11, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
+            {canCollectPayments ? (
+              <>
+            <TextInput value={collectionAmount} onChangeText={(value) => { collectionAmount.set(value); setCollectionPreview(null); }} placeholder="Collection amount (BDT)" keyboardType="decimal-pad" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 11, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
             <TextInput value={collectionMethod} onChangeText={(value) => collectionMethod.set(value)} placeholder="cash / bkash / nagad / rocket / bank / other" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 11, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
-            <TextInput value={collectionDate} onChangeText={(value) => collectionDate.set(value)} placeholder="Collection date and time (YYYY-MM-DD HH:mm:ss)" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 11, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
-            <TextInput value={collectionExpiry} onChangeText={(value) => collectionExpiry.set(value)} placeholder="Manual expiry override (optional, YYYY-MM-DD)" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 11, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
+            <TextInput value={collectionDate} onChangeText={(value) => { collectionDate.set(value); setCollectionPreview(null); }} placeholder="Collection date and time (YYYY-MM-DD HH:mm:ss)" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 11, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
+            <TextInput value={collectionExpiry} onChangeText={(value) => { collectionExpiry.set(value); setCollectionPreview(null); }} placeholder="Manual expiry override (optional, YYYY-MM-DD)" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 11, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
             <Text textStyle={{ color: palette.muted, fontSize: 11 }}>
               Leave manual expiry blank to use the server’s prepaid or postpaid billing calculation.
             </Text>
             <TextInput value={collectionReference} onChangeText={(value) => collectionReference.set(value)} placeholder="Transaction / receipt reference (optional)" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 11, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
             <TextInput value={collectionNotes} onChangeText={(value) => collectionNotes.set(value)} placeholder="Collection notes (optional)" placeholderTextColor={palette.muted} style={{ width: '100%', padding: 11, backgroundColor: palette.input, borderRadius: 10, borderWidth: 1, borderColor: palette.border }} textStyle={{ color: palette.text, fontSize: 14 }} />
-            {action('Record manual collection', () => void submitCollection(), !collectionCustomerIdValue.trim())}
+            {action('Preview collection', () => void previewCollection(), !collectionCustomerIdValue.trim())}
+            {collectionPreview ? card(
+              <>
+                {caption('SERVER-CALCULATED COLLECTION PREVIEW')}
+                {metric('Current due', money(collectionPreview.current_due))}
+                {metric('Due after collection', money(collectionPreview.due_amount))}
+                {metric('Advance credit', money(collectionPreview.advance_paid))}
+                {metric('Calculated expiry', String(collectionPreview.expiry_date ?? '—'))}
+                {caption('No accounting entry is created until you confirm this preview.')}
+                {action('Confirm and record collection', () => void submitCollection())}
+              </>,
+            ) : null}
             {collectionNotice ? <Text textStyle={{ color: palette.green, fontSize: 13 }}>{collectionNotice}</Text> : null}
+              </>
+            ) : null}
           </>,
         )}
         {caption('RECENT COLLECTION HISTORY')}
@@ -866,8 +1000,8 @@ export function AdminDashboard({ token, dashboard, canCollectPayments, canReadCu
     content = (
       <>
         {backButton}
-        {heading('Customer Package Requests')}
-        {caption('STAFF REVIEW WORKFLOW')}
+        {heading(canManagePackageRequests ? 'Customer Package Requests' : 'Package Request Queue')}
+        {caption(canManagePackageRequests ? 'STAFF REVIEW WORKFLOW' : 'READ-ONLY REQUEST QUEUE')}
         {packageRequests.map((item, index) => card(
           <>
             <Text textStyle={{ color: palette.heading, fontSize: 15, fontWeight: '800' }}>
@@ -881,8 +1015,12 @@ export function AdminDashboard({ token, dashboard, canCollectPayments, canReadCu
             {metric('Requested at', String(item.created_at ?? '—'))}
             {item.customer_note ? <Text textStyle={{ color: palette.muted, fontSize: 12 }}>{String(item.customer_note)}</Text> : null}
             {item.review_note ? <Text textStyle={{ color: palette.muted, fontSize: 12 }}>{String(item.review_note)}</Text> : null}
-            {action('Mark reviewing', () => void updatePackageRequest(Number(item.id), 'reviewing', 'Request is under staff review.'))}
-            {action('Reject request', () => void updatePackageRequest(Number(item.id), 'rejected', 'Request rejected by X-Link staff.'))}
+            {canManagePackageRequests ? (
+              <>
+                {action('Mark reviewing', () => void updatePackageRequest(Number(item.id), 'reviewing', 'Request is under staff review.'))}
+                {action('Reject request', () => void updatePackageRequest(Number(item.id), 'rejected', 'Request rejected by X-Link staff.'))}
+              </>
+            ) : null}
           </>,
           String(item.id ?? index),
         ))}
@@ -996,6 +1134,85 @@ export function AdminDashboard({ token, dashboard, canCollectPayments, canReadCu
             .catch((error) => reportError(error, 'Unable to load ONUs.'))
             .finally(() => setBusy(false));
         }, false)}
+      </>
+    );
+  } else if (page === 'networkEvents') {
+    content = (
+      <>
+        {backButton}
+        {heading('NOC Alarm Incidents')}
+        {caption('SHARED WEB + ANDROID INCIDENT HISTORY')}
+        {card(
+          <>
+            {metric('Active incidents', String(networkEventStats.active_total ?? 0))}
+            {metric('POWER CUT', String(networkEventStats.power_cut ?? 0), Number(networkEventStats.power_cut ?? 0) > 0)}
+            {metric('OPTICAL LOS', String(networkEventStats.optical_los ?? 0), Number(networkEventStats.optical_los ?? 0) > 0)}
+            {metric('FIBER CUT SUSPECTED', String(networkEventStats.fiber_cut_suspected ?? 0), Number(networkEventStats.fiber_cut_suspected ?? 0) > 0)}
+            {metric('Critical / warning', String(networkEventStats.critical ?? 0) + ' / ' + String(networkEventStats.warning ?? 0))}
+            {metric('Resolved today', String(networkEventStats.resolved_today ?? 0))}
+          </>,
+        )}
+        {action('Active incidents', () => void loadNetworkEvents('active'), false)}
+        {action('Resolved history', () => void loadNetworkEvents('resolved'), false)}
+        {action('All incidents', () => void loadNetworkEvents('all'), false)}
+        {networkEvents.map((event, index) => card(
+          <>
+            <Text textStyle={{ color: palette.heading, fontSize: 15, fontWeight: '800' }}>
+              {String(event.title ?? 'Network incident')}
+            </Text>
+            {metric('Device', String(event.device?.name ?? event.device?.ip_address ?? 'Unknown OLT'))}
+            {metric('Type', String(event.event_type ?? '—'))}
+            {metric('Severity', String(event.severity ?? '—'), event.severity === 'critical')}
+            {metric('Status', String(event.status ?? '—'))}
+            {metric('Occurrences', String(event.occurrences ?? 1))}
+            {metric('Last seen', String(event.last_seen_at ?? '—'))}
+            {action('View incident details', () => void openNetworkEvent(Number(event.id)), false)}
+          </>,
+          String(event.id ?? index),
+        ))}
+        {!busy && networkEvents.length === 0 ? (
+          <Text textStyle={{ color: palette.muted }}>No network incidents match this view.</Text>
+        ) : null}
+        {action('Refresh incidents', () => void loadNetworkEvents(networkEventFilter), false)}
+      </>
+    );
+  } else if (page === 'networkEventDetail') {
+    const event: ApiObject = selectedNetworkEvent ?? {};
+    const metadata: ApiObject = event.metadata ?? {};
+    const affectedOnus = Array.isArray(metadata.affected_onus) ? metadata.affected_onus.join(', ') : '';
+    const status = String(event.status ?? '');
+    content = (
+      <>
+        {action('Back to NOC Alarm Incidents', () => void loadNetworkEvents(networkEventFilter), false)}
+        {heading(String(event.title ?? 'Network incident'))}
+        {caption(String(event.event_type ?? 'NETWORK EVENT').toUpperCase())}
+        {metric('Severity', String(event.severity ?? '—'), event.severity === 'critical')}
+        {metric('Status', status || '—')}
+        {metric('Device', String(event.device?.name ?? 'Unknown OLT'))}
+        {metric('Vendor / model', [event.device?.vendor, event.device?.model].filter(Boolean).join(' ') || '—')}
+        {metric('Management IP', String(event.device?.ip_address ?? '—'))}
+        {metric('PON port', String(metadata.pon_port ?? '—'))}
+        {metric('ONU ID', String(metadata.onu_id ?? '—'))}
+        {metric('ONU serial', String(metadata.onu_serial ?? '—'))}
+        {metric('Affected ONUs', affectedOnus || '—')}
+        {metric('Occurrences', String(event.occurrences ?? 1))}
+        {metric('First seen', String(event.first_seen_at ?? '—'))}
+        {metric('Last seen', String(event.last_seen_at ?? '—'))}
+        {metric('Acknowledged by', String(event.acknowledged_by ?? '—'))}
+        {metric('Acknowledged at', String(event.acknowledged_at ?? '—'))}
+        {metric('Resolved by', String(event.resolved_by ?? '—'))}
+        {metric('Resolved at', String(event.resolved_at ?? '—'))}
+        {metadata.evidence ? <Text textStyle={{ color: palette.muted, fontSize: 13 }}>{String(metadata.evidence)}</Text> : null}
+        {metadata.confirmation === 'suspected_not_confirmed' ? (
+          <Text textStyle={{ color: palette.red, fontSize: 13, fontWeight: '700' }}>
+            Suspected incident only — not confirmed by field inspection.
+          </Text>
+        ) : null}
+        {status === 'open' ? action('Acknowledge incident', () => void updateNetworkEventStatus(Number(event.id), 'acknowledged')) : null}
+        {status === 'open' || status === 'acknowledged'
+          ? action('Resolve incident', () => void updateNetworkEventStatus(Number(event.id), 'resolved'))
+          : null}
+        {status === 'resolved' ? action('Reopen incident', () => void updateNetworkEventStatus(Number(event.id), 'open')) : null}
       </>
     );
   } else if (page === 'support') {

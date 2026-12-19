@@ -265,7 +265,7 @@ class CustomerPortalApiTest extends TestCase
         $staff->revokePermissionTo('payment-collection');
 
         $this->withToken($token)
-            ->getJson('/api/v1/collections?customer_id=not-used')
+            ->postJson('/api/v1/collections', [])
             ->assertForbidden();
     }
 

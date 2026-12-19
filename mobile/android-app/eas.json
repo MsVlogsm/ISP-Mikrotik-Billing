@@ -17,6 +17,15 @@
         "EXPO_PUBLIC_API_BASE_URL": "https://bill.xlinkbd.net:8085/api",
         "EXPO_PUBLIC_API_ENV": "staging"
       }
+    },
+    "production": {
+      "extends": "preview",
+      "credentialsSource": "local",
+      "environment": "production",
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://bill.xlinkbd.net/api",
+        "EXPO_PUBLIC_API_ENV": "production"
+      }
     }
   }
 }
