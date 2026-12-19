@@ -189,7 +189,15 @@ class AdminAndroidApiTest extends TestCase
 
     public function test_noc_without_network_permission_cannot_read_network_inventory(): void
     {
+        $networkPermissions = [
+            Permission::findOrCreate('network-inventory', 'web'),
+            Permission::findOrCreate('mikrotik-setup', 'web'),
+            Permission::findOrCreate('view-noc-network', 'web'),
+        ];
         $role = Role::findOrCreate('NOC', 'web');
+        foreach ($networkPermissions as $permission) {
+            $role->revokePermissionTo($permission);
+        }
         $staff = User::factory()->create([
             'email' => 'noc.no-network@example.test',
             'password' => Hash::make('admin-password'),

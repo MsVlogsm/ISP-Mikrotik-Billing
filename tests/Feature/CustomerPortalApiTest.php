@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\BillingInfo;
 use App\Models\CollectionSummary;
 use App\Models\CustomersInfo;
 use App\Models\PPPSecrets;
@@ -56,6 +57,55 @@ class CustomerPortalApiTest extends TestCase
             ->assertJsonPath('user.email', $staff->email);
     }
 
+    public function test_shared_mobile_login_limits_support_role_to_support_only_abilities(): void
+    {
+        $staff = User::factory()->create([
+            'email' => 'mobile.support-only@example.test',
+            'password' => bcrypt('support-password'),
+        ]);
+        $staff->assignRole(\Spatie\Permission\Models\Role::findOrCreate('Support', 'web'));
+
+        $response = $this->postJson('/api/mobile/v1/auth/login', [
+            'login' => $staff->email,
+            'password' => 'support-password',
+            'device_name' => 'X-Link Android Support',
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('account_type', 'admin')
+            ->assertJsonPath('abilities.0', 'support:manage')
+            ->assertJsonPath('abilities.1', 'support:only');
+
+        $token = $response->json('access_token');
+
+        $this->withToken($token)
+            ->getJson('/api/v1/customers')
+            ->assertForbidden();
+
+        $this->withToken($token)
+            ->getJson('/api/mobile/v1/support/tickets')
+            ->assertOk();
+    }
+
+    public function test_shared_mobile_login_grants_payment_collection_only_to_authorized_staff(): void
+    {
+        $staff = User::factory()->create([
+            'email' => 'mobile.collector@example.test',
+            'password' => bcrypt('collector-password'),
+        ]);
+        $staff->assignRole(\Spatie\Permission\Models\Role::findOrCreate('NOC', 'web'));
+        $staff->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('payment-collection', 'web'));
+
+        $response = $this->postJson('/api/mobile/v1/auth/login', [
+            'login' => $staff->email,
+            'password' => 'collector-password',
+            'device_name' => 'X-Link Android Collector',
+        ]);
+
+        $response->assertOk()
+            ->assertJsonFragment(['payments:collect']);
+    }
+
     public function test_shared_mobile_logout_revokes_the_current_account_token(): void
     {
         [$account] = $this->createCustomerAccount('android-shared-logout-001', 'ANDROID-SHARED-LOGOUT-001');
@@ -68,6 +118,155 @@ class CustomerPortalApiTest extends TestCase
             ->assertJsonPath('success', true);
 
         $this->assertDatabaseMissing('personal_access_tokens', ['id' => $tokenId]);
+    }
+
+    public function test_staff_mobile_collection_posts_to_the_existing_billing_ledger_and_is_idempotent(): void
+    {
+        [$account, $customer] = $this->createCustomerAccount('android-collection-api-001', 'ANDROID-COLLECTION-API-001');
+        $customer->forceFill(['connection_date' => now()->subMonths(2)->toDateString()])->save();
+        BillingInfo::create([
+            'customer_bill_unique_id' => $customer->customer_unique_id,
+            'billing_type' => 'prepaid',
+            'monthly_rent' => 500,
+            'total_amount' => 500,
+            'due_amount' => 500,
+            'paid_amount' => 0,
+            'auto_disable' => true,
+            'auto_disable_date' => now()->subDay()->toDateString(),
+            'auto_disable_month' => 0,
+        ]);
+
+        $staff = User::factory()->create([
+            'email' => 'mobile-collection-admin@example.test',
+            'password' => bcrypt('collector-password'),
+        ]);
+        $staff->assignRole(\Spatie\Permission\Models\Role::findOrCreate('NOC', 'web'));
+        $staff->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('payment-collection', 'web'));
+        $token = $staff->createToken('x-link-android: collection', [
+            'api:customers:read',
+            'payments:collect',
+        ])->plainTextToken;
+
+        $payload = [
+            'customer_id' => $customer->customer_unique_id,
+            'amount' => 500,
+            'payment_method' => 'cash',
+            'collection_date' => now()->subMinute()->toDateTimeString(),
+            'payment_attempt_key' => (string) \Illuminate\Support\Str::uuid(),
+            'send_sms' => false,
+        ];
+
+        $this->withToken($token)
+            ->postJson('/api/v1/collections', $payload)
+            ->assertCreated()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('status', 'success')
+            ->assertJsonPath('collection.amount', 500);
+
+        $this->assertDatabaseCount('collection_summaries', 1);
+        $this->assertDatabaseHas('billing_infos', [
+            'customer_bill_unique_id' => $customer->customer_unique_id,
+            'paid_amount' => 500,
+            'due_amount' => 0,
+        ]);
+        $this->assertTrue(
+            \Carbon\Carbon::parse($customer->billing()->value('auto_disable_date'))
+                ->gt(now()->startOfDay())
+        );
+
+        $this->withToken($token)
+            ->getJson('/api/v1/customers/'.$customer->customer_unique_id)
+            ->assertOk()
+            ->assertJsonPath('data.customerId', $customer->customer_unique_id)
+            ->assertJsonPath('data.billing.paidAmount', 500);
+
+        $this->withToken($token)
+            ->getJson('/api/v1/collections?customer_id='.$customer->customer_unique_id.'&per_page=50')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.amount', 500)
+            ->assertJsonPath('meta.total', 1);
+
+        $this->withToken($token)
+            ->postJson('/api/v1/collections', $payload)
+            ->assertOk()
+            ->assertJsonPath('status', 'duplicate');
+
+        $this->assertDatabaseCount('collection_summaries', 1);
+
+        $duplicateReceipt = $payload;
+        $duplicateReceipt['payment_attempt_key'] = (string) \Illuminate\Support\Str::uuid();
+
+        $this->withToken($token)
+            ->postJson('/api/v1/collections', $duplicateReceipt)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('notes');
+
+        $this->assertDatabaseCount('collection_summaries', 1);
+    }
+
+    public function test_staff_mobile_overpayment_creates_the_existing_customer_advance_credit(): void
+    {
+        [, $customer] = $this->createCustomerAccount('android-advance-api-001', 'ANDROID-ADVANCE-API-001');
+        $customer->forceFill(['connection_date' => now()->subMonths(2)->toDateString()])->save();
+        BillingInfo::create([
+            'customer_bill_unique_id' => $customer->customer_unique_id,
+            'billing_type' => 'postpaid',
+            'monthly_rent' => 500,
+            'total_amount' => 500,
+            'due_amount' => 500,
+            'paid_amount' => 0,
+            'auto_disable' => true,
+            'auto_disable_date' => now()->subDay()->toDateString(),
+            'auto_disable_month' => 0,
+        ]);
+
+        $staff = User::factory()->create([
+            'email' => 'mobile-advance-collector@example.test',
+            'password' => bcrypt('collector-password'),
+        ]);
+        $staff->assignRole(\Spatie\Permission\Models\Role::findOrCreate('NOC', 'web'));
+        $staff->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('payment-collection', 'web'));
+        $token = $staff->createToken('x-link-android: collection', ['payments:collect'])->plainTextToken;
+
+        $this->withToken($token)
+            ->postJson('/api/v1/collections', [
+                'customer_id' => $customer->customer_unique_id,
+                'amount' => 1100,
+                'payment_method' => 'cash',
+                'collection_date' => now()->subMinute()->toDateTimeString(),
+                'payment_attempt_key' => (string) \Illuminate\Support\Str::uuid(),
+                'send_sms' => false,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('status', 'success');
+
+        $this->assertDatabaseHas('customer_advance_ledger_entries', [
+            'customer_unique_id' => $customer->customer_unique_id,
+            'direction' => 'credit',
+            'transaction_type' => 'overpayment',
+            'amount' => 600,
+        ]);
+        $this->assertSame(
+            600.0,
+            app(\App\Services\CustomerAdvanceLedgerService::class)->balance($customer->customer_unique_id)
+        );
+    }
+
+    public function test_mobile_collection_rechecks_the_staff_payment_permission_on_every_request(): void
+    {
+        $staff = User::factory()->create([
+            'email' => 'mobile-collection-revoked@example.test',
+            'password' => bcrypt('collector-password'),
+        ]);
+        $staff->assignRole(\Spatie\Permission\Models\Role::findOrCreate('NOC', 'web'));
+        $staff->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('payment-collection', 'web'));
+        $token = $staff->createToken('x-link-android: collection', ['payments:collect'])->plainTextToken;
+        $staff->revokePermissionTo('payment-collection');
+
+        $this->withToken($token)
+            ->getJson('/api/v1/collections?customer_id=not-used')
+            ->assertForbidden();
     }
 
     public function test_linked_pppoe_customer_can_sign_in_and_receive_a_customer_token(): void
