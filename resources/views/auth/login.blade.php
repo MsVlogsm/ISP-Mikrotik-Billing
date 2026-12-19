@@ -744,7 +744,10 @@
     }
 
 
-    /* Keep regular login copy on a readable text font; icons on this page use inline SVG. */
+    /* Keep login copy on a reliable text font; page icons are inline SVG. */
+    body.xlink-login-page {
+        font-family: Arial, Helvetica, sans-serif !important;
+    }
     body.xlink-login-page .xlink-login-screen span,
     body.xlink-login-page .xlink-login-screen p,
     body.xlink-login-page .xlink-login-screen label,
