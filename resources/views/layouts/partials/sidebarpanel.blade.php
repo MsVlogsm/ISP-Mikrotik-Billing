@@ -265,8 +265,10 @@
                 [
                     'heading' => 'Network & Devices',
                     'items' => [
+                        ['label' => 'Network Overview', 'icon' => 'bi-diagram-3', 'url' => route('network-inventory')],
                         ['label' => 'MikroTik', 'icon' => 'bi-router', 'id' => 'aixMikrotikMenu', 'children' => [
                             ['label' => 'Routers', 'icon' => 'bi-router', 'url' => route('mikrotik-sync')],
+                            ['label' => 'Router Dashboards', 'icon' => 'bi-speedometer2', 'url' => route('network-inventory.mikrotik')],
                             ['label' => 'IP Pools', 'icon' => 'bi-diagram-3', 'url' => route('mikrotik-ip-setup')],
                             ['label' => 'Manage Hotspot', 'icon' => 'bi-wifi', 'url' => route('mikrotik-hotspot-manager')],
                             ['label' => 'Hotspot Captive Portal', 'icon' => 'bi-window', 'url' => route('hotspot-page-setup')],
@@ -279,6 +281,10 @@
                             ['label' => 'Devices', 'icon' => 'bi-hdd-network', 'url' => route('network-inventory.olt')],
                             ['label' => 'ONUs', 'icon' => 'bi-diagram-3', 'url' => route('network-inventory.onu-management')],
                         ]],
+                        ['label' => 'Switches', 'icon' => 'bi-ethernet', 'id' => 'aixSwitchesMenu', 'children' => [
+                            ['label' => 'Switch Inventory', 'icon' => 'bi-ethernet', 'url' => route('network-inventory.devices', ['type' => 'switch'])],
+                            ['label' => 'Bridge FDB', 'icon' => 'bi-diagram-2', 'url' => route('mikrotik-bridge-hosts')],
+                        ]],
                         ['label' => 'Wi-Fi Routers', 'icon' => 'bi-wifi', 'id' => 'aixWifiRoutersMenu', 'children' => [
                             ['label' => 'Router Fleet', 'icon' => 'bi-router-fill', 'url' => route('network-inventory.access-points')],
                             ['label' => 'Setup Guides', 'icon' => 'bi-journal-bookmark', 'url' => route('mikrotik-pppoe-setup')],
@@ -289,6 +295,12 @@
                             ['label' => 'Mikrotik to Radius Migration', 'icon' => 'bi-arrow-left-right', 'url' => route('mikrotik-radius-setup')],
                             ['label' => 'IP Pools', 'icon' => 'bi-diagram-3', 'url' => route('mikrotik-ip-setup')],
                         ]],
+                        ['label' => 'Traffic Monitor', 'icon' => 'bi-activity', 'url' => route('traffic-monitor')],
+                        ['label' => 'Events & Alerts', 'icon' => 'bi-bell', 'url' => route('network-events')],
+                        ['label' => 'Health History', 'icon' => 'bi-clock-history', 'url' => route('network-inventory.health-history')],
+                        ['label' => 'Fiber Mapping', 'icon' => 'bi-bezier2', 'url' => route('fiber-mapping')],
+                        ['label' => 'Optical Audit', 'icon' => 'bi-bullseye', 'url' => route('optical-audit')],
+                        ['label' => 'Device Watcher', 'icon' => 'bi-eye', 'url' => route('device-watcher')],
                         ['label' => 'Network Diagram', 'icon' => 'bi-diagram-3', 'url' => route('network-topology.designer')],
                         ['label' => 'Network Topology v2', 'icon' => 'bi-diagram-2', 'url' => route('network-topology.live')],
                     ],
