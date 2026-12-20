@@ -22,7 +22,7 @@ body.fi-body .main {
 }
 body.fi-body .content {
     min-width: 0;
-    padding: 0 1.25rem 1.25rem;
+    padding: 0 1.25rem 6.375rem;
     color: var(--xlink-shell-text);
 }
 body.fi-body .navbar-vertical {
