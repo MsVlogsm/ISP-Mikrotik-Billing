@@ -44,6 +44,11 @@ class EnforceModulePermissions
 
         $path = trim($request->path(), '/');
         $method = strtoupper($request->method());
+
+        if ($user->hasRole('NOC') && $this->isFinanceRestrictedPath($path)) {
+            abort(403, 'NOC accounts cannot access global finance modules.');
+        }
+
         $required = $this->requiredPermission($path, $method);
 
         if ($required === null) {
@@ -65,6 +70,59 @@ class EnforceModulePermissions
         }
 
         return $next($request);
+    }
+
+    private function isFinanceRestrictedPath(string $path): bool
+    {
+        if (in_array($path, [
+            'admin/resellers',
+            'admin/expenses',
+            'admin/profit-summary',
+            'broadband/due-customers',
+            'due-customers',
+            'mobile-banking',
+            'billing-finance',
+            'income-summary',
+            'ledger-summary',
+            'extra-charges',
+            'collection-report',
+            'reseller-cashflow',
+            'reseller-ledger',
+            'partner-network',
+            'collection-form',
+            'payment-submissions',
+            'monthly-bill-form',
+            'company-settings/billing-operations',
+            'bandwidth-reseller',
+            'bandwidth-resellers',
+            'bandwidth-services',
+            'bandwidth-trading',
+            'bandwidth-invoices',
+            'mikrotik-setup/hotspot-dashboard',
+            'mikrotik-setup/hotspot-ledger',
+        ], true)) {
+            return true;
+        }
+
+        foreach ([
+            'admin/resellers/',
+            'admin/expenses/',
+            'collection-report/',
+            'payment-submissions/',
+            'bandwidth-resellers/',
+            'bandwidth-services/',
+            'bandwidth-trading/',
+            'bandwidth-invoices/',
+            'mobile-banking/',
+            'mikrotik-setup/hotspot-dashboard/',
+            'mikrotik-setup/hotspot-ledger/',
+        ] as $prefix) {
+            if (str_starts_with($path, $prefix)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function requiredPermission(string $path, string $method): string|array|null

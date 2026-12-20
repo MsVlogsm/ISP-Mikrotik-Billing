@@ -64,6 +64,11 @@ class PaymentCollection extends Component
     /** Stable across retries of one Livewire payment request. */
     public $payment_attempt_key = '';
 
+    public function boot(): void
+    {
+        $this->authorizePaymentCollection();
+    }
+
     public function mount()
     {
         $this->authorizePaymentCollection();
@@ -366,6 +371,8 @@ class PaymentCollection extends Component
 
     public function render()
     {
+        $this->authorizePaymentCollection();
+
         return view('livewire.payment-collection')->layout('layouts.app');
     }
 }

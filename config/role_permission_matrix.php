@@ -30,7 +30,7 @@ return [
         ],
         'permissions' => [
             'customer_operations' => ['view-customer', 'all-customer', 'customer-official-info', 'customer-server-info', 'customer-billing-info'],
-            'billing_and_collection' => ['view-payment-collections', 'payment-collection-report'],
+            'billing_and_collection' => ['view-payment-collections'],
             'network_read' => ['view-noc-network'],
             'package_request_read' => ['view-purchase-requests'],
         ],

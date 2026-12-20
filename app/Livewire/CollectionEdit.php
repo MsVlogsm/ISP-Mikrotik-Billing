@@ -42,6 +42,11 @@ class CollectionEdit extends Component
 
     public $advance_paid = 0;
 
+    public function boot(): void
+    {
+        $this->authorizeCollectionEdit();
+    }
+
     public function mount()
     {
         $this->authorizeCollectionEdit();
@@ -328,6 +333,8 @@ class CollectionEdit extends Component
 
     public function render()
     {
+        $this->authorizeCollectionEdit();
+
         return view('livewire.collection-edit')->layout('layouts.app');
     }
 }

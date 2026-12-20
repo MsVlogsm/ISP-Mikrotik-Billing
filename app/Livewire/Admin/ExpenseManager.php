@@ -46,6 +46,8 @@ class ExpenseManager extends Component
 
     private function authorizeExpenseManagement(): void
     {
+        $user = auth()->user();
+        abort_if($user?->hasRole('NOC') && ! $user->hasRole('Super Admin'), 403, 'NOC accounts cannot access expense records.');
         abort_unless(hasAccess(['Super Admin'], ['manage-expenses']), 403, 'You do not have permission to manage expenses.');
     }
 
