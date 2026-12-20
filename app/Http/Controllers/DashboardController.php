@@ -38,6 +38,21 @@ class DashboardController extends Controller
             $user->hasRole('Super Admin')
             || (! $user->hasRole('NOC') && $user->can('payment-collection-report'))
         );
+        $canViewNocDashboard = $user && (
+            $user->hasRole('Super Admin')
+            || $user->can('view-noc-network')
+            || $user->can('network-inventory')
+            || $user->can('mikrotik-setup')
+        );
+        $dashboardView = request()->routeIs('business-dashboard') ? 'business'
+            : (request()->routeIs('network-dashboard') ? 'network' : 'main');
+
+        if ($dashboardView === 'business' && ! $canViewFinanceDashboard) {
+            abort(403);
+        }
+        if ($dashboardView === 'network' && ! $canViewNocDashboard) {
+            abort(403);
+        }
 
         $results = [];
 
@@ -476,7 +491,7 @@ class DashboardController extends Controller
         ];
 
         return view('dashboard', compact(
-            'canViewFinanceDashboard', 'results', 'customersData', 'billInformationData', 'systemOverview', 'resellerData',
+            'canViewFinanceDashboard', 'canViewNocDashboard', 'dashboardView', 'results', 'customersData', 'billInformationData', 'systemOverview', 'resellerData',
             'onlineNow', 'offlineNow', 'onlineCompany', 'onlineReseller', 'livePppSessions', 'livePppSessionsByRouter', 'livePppTelemetry', 'expired', 'lockedDisabled', 'runningDue', 'monthCollection', 'weekCollection',
             'todayCollection', 'mfsCollection', 'resellerDue', 'bandwidthResellerDue', 'bandwidthMonthlyCommitment', 'activeCustomerTotal', 'activeCompany', 'activeReseller',
             'billingToday', 'customersExpiringToday', 'customersExpiringTodayCount', 'autoDisableToday', 'autoDisableTodayCount', 'autoDisableResultsToday', 'autoDisableResultsTodayCount',
