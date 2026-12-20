@@ -76,13 +76,13 @@
 <x-mikrotik.form-group label="MAC Address" name="fields.pppUser.caller_id" type="text"/>
 <x-mikrotik.form-group label="Bandwidth" name="fields.pppUser.bandwidth" type="text"/>
 <x-mikrotik.form-group label="Comments / Remarks / Special Note" name="fields.pppUser.comment" type="text"/>
-</x-slot>
 <div class="row g-3">
-<div class="col-md-4"><x-mikrotik.form-group label="Auto Temporary Disable" name="fields.pppUser.auto_disable" type="checkbox"/></div>
-<div class="col-md-4"><x-mikrotik.form-group label="Expire Date" name="fields.pppUser.auto_disable_date" type="date"/></div>
-<div class="col-md-4"><x-mikrotik.form-group label="Auto Temporary Month" name="fields.pppUser.auto_disable_month" type="text"/></div>
+<div class="col-md-4"><x-mikrotik.form-group label="Auto Temporary Disable" name="fields.pppUser.auto_disable" type="checkbox" :checked="(bool) ($fields['pppUser']['auto_disable'] ?? false)"/></div>
+<div class="col-md-4"><x-mikrotik.form-group label="Expire Date" name="fields.pppUser.auto_disable_date" type="date" :value="$fields['pppUser']['auto_disable_date'] ?? ''"/></div>
+<div class="col-md-4"><x-mikrotik.form-group label="Auto Temporary Month" name="fields.pppUser.auto_disable_month" type="text" :value="$fields['pppUser']['auto_disable_month'] ?? ''"/></div>
 </div>
 <x-section-border/>
+</x-slot>
 </x-mikrotik.section-form>
 </div>
 @endif
@@ -98,13 +98,13 @@
     :options="array_merge(['Free Customer'], $packageLists?->unique()->values()->toArray() ?? [])"
     wChange="loadPackagePrice"
 />
-<x-mikrotik.form-group label="Monthly Charge" name="fields.billing.monthly_rent" type="number" required="true"/>
-<x-mikrotik.form-group label="Due Amount" name="fields.billing.due_amount" type="number"/>
-<x-mikrotik.form-group label="Additional Charge" name="fields.billing.additional_charge" type="number"/>
-<x-mikrotik.form-group label="Discount" name="fields.billing.discount" type="number"/>
-<x-mikrotik.form-group label="Advance" name="fields.billing.advance" type="number"/>
-<x-mikrotik.form-group label="VAT (%)" name="fields.billing.vat" type="number"/>
-<x-mikrotik.form-group label="Total Amount" name="fields.billing.total_amount" type="number"/>
+<x-mikrotik.form-group label="Monthly Charge" name="fields.billing.monthly_rent" type="number" :value="$fields['billing']['monthly_rent'] ?? ''" required="true"/>
+<x-mikrotik.form-group label="Due Amount" name="fields.billing.due_amount" type="number" :value="$fields['billing']['due_amount'] ?? ''"/>
+<x-mikrotik.form-group label="Additional Charge" name="fields.billing.additional_charge" type="number" :value="$fields['billing']['additional_charge'] ?? ''"/>
+<x-mikrotik.form-group label="Discount" name="fields.billing.discount" type="number" :value="$fields['billing']['discount'] ?? ''"/>
+<x-mikrotik.form-group label="Advance" name="fields.billing.advance" type="number" :value="$fields['billing']['advance'] ?? ''"/>
+<x-mikrotik.form-group label="VAT (%)" name="fields.billing.vat" type="number" :value="$fields['billing']['vat'] ?? ''"/>
+<x-mikrotik.form-group label="Total Amount" name="fields.billing.total_amount" type="number" :value="$fields['billing']['total_amount'] ?? ''"/>
 </x-slot>
 <x-section-border/>
 </x-mikrotik.section-form>

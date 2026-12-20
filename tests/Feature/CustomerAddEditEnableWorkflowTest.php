@@ -124,6 +124,9 @@ class CustomerAddEditEnableWorkflowTest extends TestCase
             ->update(['auto_disable_date' => '2026-12-31']);
 
         Livewire::test(EditCustomer::class, ['customerId' => encrypt($customer->customer_unique_id)])
+            ->assertSee('wire:model="fields.pppUser.auto_disable_date"', false)
+            ->assertSee('value="2026-12-31"', false)
+            ->assertSee('value="500"', false)
             ->set('fields.pppUser.auto_disable_date', '')
             ->call('saveEditForm')
             ->assertHasErrors(['fields.pppUser.auto_disable_date' => 'required']);
