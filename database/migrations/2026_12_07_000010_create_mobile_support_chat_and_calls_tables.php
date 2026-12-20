@@ -33,7 +33,7 @@ return new class extends Migration
             $table->timestamp('started_at');
             $table->timestamp('answered_at')->nullable();
             $table->timestamp('ended_at')->nullable();
-            $table->timestamp('expires_at')->index();
+            $table->timestamp('expires_at')->useCurrent()->index();
             $table->timestamps();
             $table->index(['recipient_type', 'recipient_id', 'status']);
             $table->index(['initiator_type', 'initiator_id', 'status']);
