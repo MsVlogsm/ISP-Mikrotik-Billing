@@ -178,3 +178,10 @@ html[data-bs-theme="dark"] .dashboard-panel > header {
 .dashboard-chart-shell svg {
     max-width: 100%;
 }
+
+/* Preserve the single-column dashboard panels on tablet and mobile widths. */
+@media (max-width: 991.98px) {
+    .dashboard-panels {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+}
