@@ -25,11 +25,21 @@ class CustomerSummary extends Component
 
     public $limit = 10;
 
+    private function authorizeFinanceSummary(): void
+    {
+        $user = auth()->user();
+        abort_if($user?->hasRole('NOC') && ! $user->hasRole('Super Admin'), 403, 'NOC accounts cannot access global finance summaries.');
+        abort_unless(hasAccess(['Super Admin'], ['payment-collection-report']), 403, 'Unauthorized action.');
+    }
+
+    public function boot(): void
+    {
+        $this->authorizeFinanceSummary();
+    }
+
     public function mount()
     {
-        if (! hasAccess(['Super Admin'], ['payment-collection-report'])) {
-            abort(403, 'Unauthorized action.');
-        }
+        $this->authorizeFinanceSummary();
 
         return true;
     }
@@ -41,6 +51,8 @@ class CustomerSummary extends Component
 
     public function updatedCustomerList()
     {
+        $this->authorizeFinanceSummary();
+
         if ($this->customer_list) {
             // 1. Fetch active/soft-deleted customers matching the search term
             $activeCustomers = CustomersInfo::withTrashed()
@@ -166,6 +178,7 @@ class CustomerSummary extends Component
 
     public function selectCustomer($value)
     {
+        $this->authorizeFinanceSummary();
         $this->expire_date = '';
         $customer_id = decrypt($value);
         $this->customer_list = '';
@@ -309,6 +322,8 @@ class CustomerSummary extends Component
 
     public function render()
     {
+        $this->authorizeFinanceSummary();
+
         return view('livewire.customer-summary')->layout('layouts.app');
     }
 }
