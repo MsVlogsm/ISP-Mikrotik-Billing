@@ -448,6 +448,13 @@ Route::middleware([
             };
             $incidentCount = $health7->whereIn('status', ['down','degraded'])->count();
             $avgLatency = $health24->whereNotNull('latency_ms')->avg('latency_ms');
+            $oltInventory = \App\Models\NetworkInventoryDevice::type('olt')->get(['id', 'onu_total', 'onu_online']);
+            $onuTotal = (int) $oltInventory->sum('onu_total');
+            $onuOnline = (int) $oltInventory->sum('onu_online');
+            $onuMapped = (int) \App\Models\OltOnuCustomerMapping::whereNotNull('customer_id')->count();
+            $freshOpm = (int) \App\Models\OltOnuCustomerMapping::whereNotNull('rx_power')
+                ->where('opm_last_seen_at', '>=', now()->subMinutes(30))->count();
+            $latestOltSnapshot = \App\Models\OltLiveMetricSnapshot::latest('sampled_at')->first();
 
             return view('xlink.network-inventory', [
                 'routerTotal' => $totalRouters,
@@ -464,6 +471,11 @@ Route::middleware([
                 'uptime7' => $uptime($health7),
                 'incidentCount' => $incidentCount,
                 'avgLatency' => $avgLatency !== null ? round($avgLatency, 1) : null,
+                'onuTotal' => $onuTotal,
+                'onuOnline' => $onuOnline,
+                'onuMapped' => $onuMapped,
+                'freshOpm' => $freshOpm,
+                'latestOltSnapshot' => $latestOltSnapshot,
             ]);
         })->name('network-inventory');
 
@@ -489,6 +501,12 @@ Route::middleware([
                 'online' => $routers->where('action', 'connected')->count(),
             ]);
         })->name('network-inventory.mikrotik');
+
+        Route::get('/network-inventory/mikrotik/{router}/dashboard', [\App\Http\Controllers\MikrotikRouterDashboardController::class, 'show'])
+            ->name('network-inventory.mikrotik.dashboard');
+        Route::get('/network-inventory/mikrotik/{router}/telemetry', [\App\Http\Controllers\MikrotikRouterDashboardController::class, 'telemetry'])
+            ->middleware('throttle:30,1')
+            ->name('network-inventory.mikrotik.telemetry');
 
 
         Route::get('/network-inventory/device/{type}', function (string $type) {
