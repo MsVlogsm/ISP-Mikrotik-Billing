@@ -3149,7 +3149,7 @@ textarea.form-control-lg {
   --cp-tooltip-arrow-height: 0.4rem;
   z-index: var(--cp-tooltip-zindex);
   margin: var(--cp-tooltip-margin);
-  font-family: "Open Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+  font-family: var(--cp-body-font-family);
   font-size: var(--cp-tooltip-font-size);
 
 }
@@ -3262,7 +3262,7 @@ textarea.form-control-lg {
   --cp-popover-arrow-border: var(--cp-popover-border-color);
   z-index: var(--cp-popover-zindex);
   max-width: var(--cp-popover-max-width);
-  font-family: "Open Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+  font-family: var(--cp-body-font-family);
   font-size: var(--cp-popover-font-size);
   background-color: var(--cp-popover-bg);
   border: var(--cp-popover-border-width) solid var(--cp-popover-border-color);
@@ -7910,7 +7910,7 @@ html[dir=rtl] .img-dropdown {
   display: -ms-flexbox;
   display: flex;
   font-size: 0.8333333333rem;
-  font-family: "Open Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+  font-family: var(--cp-body-font-family);
   -webkit-transition: all 0.2s ease-in-out;
   transition: all 0.2s ease-in-out;
 

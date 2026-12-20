@@ -156,3 +156,25 @@ html[data-bs-theme="dark"] .dashboard-panel > header {
         transform: none !important;
     }
 }
+
+/* Keep dashboard grids and chart canvases inside the available content column. */
+.dashboard-shell,
+.dashboard-priority-metrics,
+.dashboard-card-deck,
+.dashboard-panels,
+.dashboard-panel,
+.dashboard-chart-shell {
+    min-width: 0;
+    max-width: 100%;
+}
+.dashboard-shell {
+    width: 100%;
+    box-sizing: border-box;
+}
+.dashboard-panels {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, .85fr) !important;
+}
+.dashboard-chart-shell canvas,
+.dashboard-chart-shell svg {
+    max-width: 100%;
+}
