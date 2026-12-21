@@ -743,6 +743,16 @@
         }
     }
 
+    /* Keep multilingual login text readable without icon fonts or display fonts. */
+    body.xlink-login-page,
+    body.xlink-login-page * {
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+    }
+    body.xlink-login-page .xlink-login-field input,
+    body.xlink-login-page .xlink-login-field input::placeholder {
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+    }
+
 </style>
 <script>
     document.body.classList.add('xlink-login-page');
