@@ -156,6 +156,7 @@ class FinanceDashboardAccessTest extends TestCase
     {
         $finance = $this->userWithRole('Finance QA');
         $finance->givePermissionTo(Permission::findOrCreate('payment-collection-report', 'web'));
+        $finance->givePermissionTo(Permission::findOrCreate('payment-collection-invoice', 'web'));
 
         $this->mock(MikrotikController::class, function (MockInterface $mock): void {
             $mock->shouldReceive('systemOverview')->once()->andReturn([]);
@@ -172,9 +173,59 @@ class FinanceDashboardAccessTest extends TestCase
             ->get(route('dashboard'))
             ->assertOk()
             ->assertSee('Yesterday Collection')
-            ->assertSee('Monthly Collection Analysis');
+            ->assertSee('Monthly Collection Analysis')
+            ->assertSee('aixReportsMenu')
+            ->assertSee('aixPaymentsMenu')
+            ->assertDontSee('aixCustomersMenu')
+            ->assertDontSee('aixSupportMenu')
+            ->assertDontSee('aixMikrotikMenu')
+            ->assertDontSee('aixOltMenu')
+            ->assertDontSee('aixSwitchesMenu')
+            ->assertDontSee('aixSettingsMenu')
+            ->assertDontSee('aixHomePageSettingsMenu');
 
         $this->get('/billing-finance')->assertOk();
+    }
+
+    public function test_sidebar_permission_filtering_is_shared_by_admin_manager_and_noc_roles(): void
+    {
+        $this->mock(MikrotikController::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('systemOverview')->zeroOrMoreTimes()->andReturn([]);
+            $mock->shouldReceive('getLivePppTelemetry')->zeroOrMoreTimes()->andReturn([
+                'status' => 'unavailable',
+                'total' => null,
+                'successful_routers' => 0,
+                'router_count' => 0,
+                'routers' => [],
+            ]);
+        });
+
+        $admin = $this->userWithRole('Admin');
+        $this->actingAs($admin)->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('aixCustomersMenu')
+            ->assertSee('aixReportsMenu')
+            ->assertSee('aixPaymentsMenu')
+            ->assertSee('aixInventoryMenu')
+            ->assertSee('aixHrStaffMenu');
+
+        $manager = $this->userWithRole('Manager');
+        $this->actingAs($manager)->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('aixCustomersMenu')
+            ->assertSee('aixReportsMenu')
+            ->assertSee('aixPaymentsMenu')
+            ->assertSee('aixInventoryMenu')
+            ->assertDontSee('aixHrStaffMenu');
+
+        $noc = $this->userWithRole('NOC');
+        $this->actingAs($noc)->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('aixCustomersMenu')
+            ->assertSee('aixReportsMenu')
+            ->assertDontSee('aixPaymentsMenu')
+            ->assertDontSee('aixSettingsMenu')
+            ->assertDontSee('aixMikrotikMenu');
     }
 
     public function test_noc_keeps_customer_payment_history_read_access_but_collection_requires_explicit_permission(): void
@@ -257,6 +308,18 @@ class FinanceDashboardAccessTest extends TestCase
         ])->assertOk();
         $this->assertContains('payments:read', $mobileLogin->json('abilities'));
         $this->assertContains('payments:collect', $mobileLogin->json('abilities'));
+    }
+
+    public function test_post_logout_ends_authenticated_session_and_protects_dashboard(): void
+    {
+        $finance = $this->userWithRole('Finance QA');
+
+        $this->actingAs($finance)
+            ->post('/logout')
+            ->assertRedirect();
+
+        $this->assertGuest();
+        $this->get(route('dashboard'))->assertRedirect(route('login'));
     }
 
     private function userWithRole(string $roleName): User
