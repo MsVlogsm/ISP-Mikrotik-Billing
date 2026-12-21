@@ -331,9 +331,125 @@
                     ],
                 ],
             ];
+            $aixSidebarPermissionMap = [
+                'income-summary' => ['payment-collection-report'],
+                'admin/expenses' => ['manage-expenses'],
+                'traffic-monitor' => ['view-noc-network', 'network-inventory', 'mikrotik-setup'],
+                'network-events' => ['network-inventory', 'mikrotik-setup'],
+                'company-settings/area-zone-setup' => ['site-setup'],
+                'network-map' => ['network-inventory', 'mikrotik-setup'],
+                'customers' => ['view-customer', 'all-customer'],
+                'customer-bulk-import' => ['create-customer'],
+                'mikrotik-server/import' => ['mikrotik-setup'],
+                'broadband/customers' => ['view-customer', 'all-customer'],
+                'broadband/online-customers' => ['view-customer', 'all-customer'],
+                'mikrotik-setup/hotspot-customers' => ['mikrotik-setup'],
+                'mikrotik-setup/hotspot-online-customers' => ['mikrotik-setup'],
+                'mikrotik-setup/hotspot-cards' => ['mikrotik-setup'],
+                'support-center/kyc' => ['view-customer', 'all-customer'],
+                'packages' => ['package-setup'],
+                'payment-collection' => ['payment-collection'],
+                'payment-invoice' => ['payment-collection-invoice'],
+                'payment-submissions' => ['payment-submissions'],
+                'support-tickets' => ['view-tickets', 'manage-tickets'],
+                'support-center/settings' => ['site-setup'],
+                'support-center/tickets' => ['view-tickets', 'manage-tickets'],
+                'admin/purchase-requests' => ['manage-purchase-requests'],
+                'support-center/contact-inquiries' => ['view-tickets', 'manage-tickets'],
+                'admin/resellers' => ['manage-resellers'],
+                'staff-team' => ['view-user'],
+                'attendance-payroll' => ['view-user'],
+                'admin-roles' => ['view-user-role'],
+                'stock-inventory' => ['stock-inventory-view'],
+                'stock-inventory/categories' => ['stock-inventory-view'],
+                'stock-inventory/products' => ['stock-inventory-view'],
+                'stock-inventory/assets' => ['stock-inventory-view'],
+                'communication-center/chat' => ['view-tickets', 'manage-tickets'],
+                'sms-service/send' => ['site-setup'],
+                'sms-service/templates' => ['site-setup'],
+                'communication-center/whatsapp' => ['view-tickets', 'manage-tickets'],
+                'sms-service/reports' => ['site-setup'],
+                'communication-center/notifications' => ['site-setup'],
+                'network-inventory' => ['network-inventory', 'mikrotik-setup'],
+                'mikrotik' => ['mikrotik-setup'],
+                'network-inventory/mikrotik-management' => ['network-inventory', 'mikrotik-setup'],
+                'mikrotik-setup/ip' => ['mikrotik-setup'],
+                'mikrotik-setup/hotspot-manager' => ['mikrotik-setup'],
+                'mikrotik-setup/hotspot-page-setup' => ['mikrotik-setup'],
+                'mikrotik-setup/firewall' => ['mikrotik-setup'],
+                'mikrotik-setup/queue' => ['mikrotik-setup'],
+                'network-inventory/olt-management' => ['network-inventory', 'mikrotik-setup'],
+                'network-inventory/onu-management' => ['network-inventory', 'mikrotik-setup'],
+                'network-inventory/device/switch' => ['network-inventory', 'mikrotik-setup'],
+                'mikrotik-bridge-hosts' => ['mikrotik-setup'],
+                'network-inventory/access-point-management' => ['network-inventory', 'mikrotik-setup'],
+                'mikrotik-setup/pppoe' => ['mikrotik-setup'],
+                'mikrotik-setup/backup' => ['mikrotik-setup'],
+                'mikrotik-setup/radius' => ['mikrotik-setup'],
+                'network-inventory/health-history' => ['network-inventory', 'mikrotik-setup'],
+                'fiber-mapping' => ['network-inventory', 'mikrotik-setup'],
+                'optical-audit' => ['network-inventory', 'mikrotik-setup'],
+                'device-watcher' => ['network-inventory', 'mikrotik-setup'],
+                'network-topology/designer' => ['network-inventory', 'mikrotik-setup'],
+                'network-topology/live' => ['network-inventory', 'mikrotik-setup'],
+                'system-settings' => ['site-setup'],
+                'settings/app-activation' => ['site-setup'],
+                'mobile-banking/gateways' => ['site-setup'],
+                'ai-engineer' => ['site-setup'],
+                'mobile-banking/logs' => ['site-setup'],
+                'site-settings' => ['site-setup'],
+                'admin/activity-logs' => ['view-audit-logs'],
+                'admin/login-logs' => ['view-audit-logs'],
+                'support-center/tickets/create' => ['view-tickets', 'manage-tickets'],
+                'billing-helpline' => ['view-tickets', 'manage-tickets'],
+            ];
+            $aixCanSeeSidebarEntry = function (array $entry) use ($aixSidebarPermissionMap) {
+                $user = auth()->user();
+                if (! $user || $user->hasRole('Super Admin')) {
+                    return true;
+                }
+
+                $path = isset($entry['url']) ? parse_url($entry['url'], PHP_URL_PATH) : null;
+                $path = is_string($path) ? trim($path, '/') : '';
+                $query = isset($entry['url']) ? parse_url($entry['url'], PHP_URL_QUERY) : null;
+                parse_str(is_string($query) ? $query : '', $queryParameters);
+
+                if ($path === 'ipilot/btrc') {
+                    return $user->hasAnyRole(['Super Admin', 'Admin', 'Manager']);
+                }
+
+                $permissions = $entry['permission'] ?? ($aixSidebarPermissionMap[$path] ?? null);
+                if ($path === 'customers' && ($queryParameters['type'] ?? null) === 'voucher') {
+                    $permissions = ['view-vouchers'];
+                }
+
+                if ($permissions === null && ($entry['target'] ?? null) === 'aixTemplateCustomizer') {
+                    $permissions = ['site-setup'];
+                }
+
+                return $permissions === null ? $path === 'dashboard' : $user->hasAnyPermission((array) $permissions);
+            };
+            $aixFilterSidebarItems = function (array $items) use ($aixCanSeeSidebarEntry) {
+                return collect($items)->map(function (array $item) use ($aixCanSeeSidebarEntry) {
+                    if (! empty($item['children'])) {
+                        $item['visible_children'] = collect($item['children'])
+                            ->filter(fn (array $child) => $aixCanSeeSidebarEntry($child))
+                            ->values();
+                        $item['visible'] = $item['visible_children']->isNotEmpty();
+                    } else {
+                        $item['visible'] = $aixCanSeeSidebarEntry($item);
+                    }
+
+                    return $item;
+                })->filter(fn (array $item) => $item['visible'])->values();
+            };
         @endphp
         <ul class="navbar-nav flex-column mb-3" id="navbarVerticalNav">
             @foreach ($aixSidebarSections as $section)
+                @php
+                    $aixVisibleItems = $aixFilterSidebarItems($section['items']);
+                @endphp
+                @if ($aixVisibleItems->isNotEmpty())
                 <li class="nav-item">
                     @if (!empty($section['heading']))
                         <div class="row navbar-vertical-label-wrapper mt-3 mb-2">
@@ -341,7 +457,7 @@
                             <div class="col ps-0"><hr class="mb-0 navbar-vertical-divider" /></div>
                         </div>
                     @endif
-                    @foreach ($section['items'] as $item)
+                    @foreach ($aixVisibleItems as $item)
                         @if (!empty($item['target']))
                             <a class="nav-link" href="#{{ $item['target'] }}" data-bs-toggle="offcanvas" role="button" aria-controls="{{ $item['target'] }}">
                                 <div class="d-flex align-items-center"><span class="nav-link-icon"><i class="bi {{ $item['icon'] }}"></i></span><span class="nav-link-text ps-1">{{ __($item['label']) }}</span></div>
@@ -352,7 +468,7 @@
                                 <div class="d-flex align-items-center"><span class="nav-link-icon"><i class="bi {{ $item['icon'] }}"></i></span><span class="nav-link-text ps-1">{{ __($item['label']) }}</span></div>
                             </a>
                             <ul class="nav collapse" id="{{ $item['id'] }}">
-                                @foreach ($item['children'] as $child)
+                                @foreach ($item['visible_children'] as $child)
                                     @if (empty($child['permission']) || auth()->user()->can($child['permission']))
                                         @if (!empty($child['target']))
                                             <li class="nav-item"><a class="nav-link" href="#{{ $child['target'] }}" data-bs-toggle="offcanvas" role="button" aria-controls="{{ $child['target'] }}"><span class="nav-link-icon"><i class="bi {{ $child['icon'] }}" aria-hidden="true"></i></span><span class="nav-link-text ps-1">{{ __($child['label']) }}</span></a></li>
@@ -369,6 +485,7 @@
                         @endif
                     @endforeach
                 </li>
+                @endif
             @endforeach
         </ul>
     @endif
