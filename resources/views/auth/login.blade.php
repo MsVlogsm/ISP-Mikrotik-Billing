@@ -757,6 +757,13 @@
         font-family: Arial, Helvetica, sans-serif !important;
     }
 
+
+
+    /* Keep login field values and placeholders out of icon-font rendering. */
+    html body.xlink-login-page .xlink-login-screen .xlink-login-field input,
+    html body.xlink-login-page .xlink-login-screen .xlink-login-field input::placeholder {
+        font-family: Arial, Helvetica, sans-serif !important;
+    }
 </style>
 <script>
     document.body.classList.add('xlink-login-page');
