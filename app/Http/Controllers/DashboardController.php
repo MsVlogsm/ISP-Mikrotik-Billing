@@ -505,7 +505,13 @@ class DashboardController extends Controller
      */
     public function liveTelemetry()
     {
-        abort_unless(auth()->check() && ! auth()->user()->hasRole('Reseller'), 403);
+        $user = auth()->user();
+        abort_unless($user && ! $user->hasRole('Reseller') && (
+            $user->hasRole('Super Admin')
+            || $user->can('view-noc-network')
+            || $user->can('network-inventory')
+            || $user->can('mikrotik-setup')
+        ), 403);
 
         $livePppTelemetry = [
             'status' => 'unavailable', 'total' => null, 'successful_routers' => 0,
