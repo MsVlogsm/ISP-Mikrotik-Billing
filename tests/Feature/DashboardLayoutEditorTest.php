@@ -166,6 +166,31 @@ class DashboardLayoutEditorTest extends TestCase
         ])->assertStatus(422);
     }
 
+    public function test_live_telemetry_requires_noc_permission_or_super_admin_role(): void
+    {
+        $staff = $this->userWithRole('Dashboard QA');
+        $this->actingAs($staff)->getJson(route('dashboard.live-telemetry'))->assertForbidden();
+
+        $noc = $this->userWithRole('NOC');
+        $noc->givePermissionTo(Permission::findOrCreate('view-noc-network', 'web'));
+        $this->mock(MikrotikController::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('getLivePppTelemetry')->once()->andReturn([
+                'status' => 'unavailable', 'total' => null, 'successful_routers' => 0,
+                'router_count' => 0, 'routers' => [],
+            ]);
+        });
+        $this->actingAs($noc)->getJson(route('dashboard.live-telemetry'))->assertOk();
+
+        $superAdmin = $this->userWithRole('Super Admin');
+        $this->mock(MikrotikController::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('getLivePppTelemetry')->once()->andReturn([
+                'status' => 'unavailable', 'total' => null, 'successful_routers' => 0,
+                'router_count' => 0, 'routers' => [],
+            ]);
+        });
+        $this->actingAs($superAdmin)->getJson(route('dashboard.live-telemetry'))->assertOk();
+    }
+
     private function mockDashboardTelemetry(): void
     {
         $this->mock(MikrotikController::class, function (MockInterface $mock): void {
