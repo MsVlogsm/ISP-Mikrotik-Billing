@@ -38,11 +38,19 @@ class Invoice extends Component
 
     public $advance_paid = 0;
 
+    private function authorizeInvoiceAccess(): void
+    {
+        abort_unless(hasAccess(['Super Admin'], ['payment-collection-invoice']), 403, 'Unauthorized action.');
+    }
+
+    public function boot(): void
+    {
+        $this->authorizeInvoiceAccess();
+    }
+
     public function mount()
     {
-        if (! hasAccess(['Super Admin'], ['payment-collection-invoice'])) {
-            abort(403, 'Unauthorized action.');
-        }
+        $this->authorizeInvoiceAccess();
     }
 
     /**
@@ -68,6 +76,8 @@ class Invoice extends Component
 
     public function updatedCustomerList()
     {
+        $this->authorizeInvoiceAccess();
+
         if ($this->customer_list) {
             // Fetch customers dynamically based on the search term
             $this->customers = $this->resellerScope()
@@ -121,6 +131,7 @@ class Invoice extends Component
 
     public function selectCustomer($value)
     {
+        $this->authorizeInvoiceAccess();
         // $this->paid_amount;
         $this->expire_date = '';
         $customer_id = decrypt($value);
@@ -150,6 +161,8 @@ class Invoice extends Component
 
     public function render()
     {
+        $this->authorizeInvoiceAccess();
+
         return view('livewire.payment.invoice')->layout('layouts.app');
     }
 }

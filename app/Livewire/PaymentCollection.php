@@ -6,12 +6,14 @@ use App\Http\Controllers\CustomersController;
 use App\Http\Controllers\SMSController;
 use App\Models\BillingInfo;
 use App\Services\PrepaidExpiryGuard;
+use App\Services\CustomerAdvanceLedgerService;
 use App\Models\CollectionSummary;
 use App\Models\CustomersInfo;
 use App\Services\PrepaidBillingCycle;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Str;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -34,6 +36,8 @@ class PaymentCollection extends Component
 
     public $limit = 10;
 
+    public $hasMoreCustomers = false;
+
     // In your Livewire component
     public $total_amount = 0;
 
@@ -43,8 +47,9 @@ class PaymentCollection extends Component
 
     public $expire_date = '';
 
-    /** Prepaid renewal basis: calendar month, exact 30 days, or operator-entered date. */
     public $expiry_mode = 'date_to_date';
+
+    public $expire_date_manually_set = false;
 
     public $advance_paid = 0;
 
@@ -60,6 +65,11 @@ class PaymentCollection extends Component
 
     /** Stable across retries of one Livewire payment request. */
     public $payment_attempt_key = '';
+
+    public function boot(): void
+    {
+        $this->authorizePaymentCollection();
+    }
 
     public function mount()
     {
@@ -93,21 +103,27 @@ class PaymentCollection extends Component
     public function updatingCustomerList()
     {
         $this->limit = 10;
+        $this->hasMoreCustomers = false;
     }
 
     public function updatedCustomerList()
     {
-        if ($this->customer_list) {
-            // Fetch customers dynamically based on the search term
-            $this->customers = $this->resellerScope()
+        if (filled($this->customer_list)) {
+            // Fetch one extra row so the mobile dropdown knows whether another page exists.
+            $results = $this->resellerScope()
                 ->search($this->customer_list)
                 ->leftJoin('p_p_p_secrets', 'p_p_p_secrets.id', '=', 'customers_infos.ppp_user_id')
                 ->with('customerAddress')
                 ->select('customers_infos.id', 'customers_infos.customer_unique_id', 'customers_infos.customer_name', 'customers_infos.email', 'customers_infos.mobile', 'customers_infos.status', 'p_p_p_secrets.username as username')
-                ->take($this->limit)
+                ->orderBy('customers_infos.id')
+                ->take($this->limit + 1)
                 ->get();
+
+            $this->hasMoreCustomers = $results->count() > $this->limit;
+            $this->customers = $results->take($this->limit)->values();
         } else {
             $this->customers = [];
+            $this->hasMoreCustomers = false;
         }
 
         // Reset highlighted index whenever the list updates
@@ -116,6 +132,10 @@ class PaymentCollection extends Component
 
     public function loadMore()
     {
+        if (! $this->hasMoreCustomers || ! filled($this->customer_list)) {
+            return;
+        }
+
         $this->limit += 10;
         $this->updatedCustomerList();
     }
@@ -142,73 +162,22 @@ class PaymentCollection extends Component
         }
     }
 
-    public function calculatePayment()
+    public function updatedCollectionDate(): void
     {
-        if (! $this->info_data?->billing) {
+        if ($this->info_data?->billing?->billing_type === 'prepaid' && $this->expiry_mode === 'manual') {
             return;
         }
 
-        $billing = $this->info_data->billing;
-        $amount = max(0, (float) ($this->paid_amount ?? 0));
-        $currentDue = (float) $billing->due_amount;
-        $this->due_amount = round($currentDue - $amount, 2);
-        $this->advance_paid = max(0, round($amount - max(0, $currentDue), 2));
+        $this->expire_date_manually_set = false;
 
-        if ($billing->billing_type === 'prepaid') {
-            if ($this->expiry_mode === 'manual') {
-                return;
-            }
-
-            $timezone = config('app.timezone') ?: 'Asia/Dhaka';
-            $paymentDate = filled($this->collection_date)
-                ? Carbon::parse($this->collection_date, $timezone)
-                : now($timezone);
-
-            $calculatedExpiry = PrepaidBillingCycle::expiryAfterPaymentDate(
-                $paymentDate,
-                $billing->auto_disable_date,
-                $currentDue,
-                $amount,
-                (float) $billing->monthly_rent,
-                $this->expiry_mode
-            );
-            $this->expire_date = $calculatedExpiry?->toDateString()
-                ?: ($billing->auto_disable_date ? Carbon::parse($billing->auto_disable_date, $timezone)->toDateString() : '');
-
-            return;
-        }
-
-        if ($amount <= 0) {
-            $this->expire_date = '';
-            return;
-        }
-
-        $rent = max(1, (int) $billing->monthly_rent);
-        if ($this->due_amount > 0) {
-            $extraMonth = (int) floor($this->due_amount / $rent);
-            $base = Carbon::parse($billing->auto_disable_date)->month(now()->month)->year(now()->year);
-            $this->expire_date = ($extraMonth < (int) $billing->auto_disable_month
-                ? $base->subMonths($extraMonth)
-                : $base->subMonths((int) $billing->auto_disable_month)->addMonth())
-                ->format('Y-m-d');
-        } elseif ($this->advance_paid > 0) {
-            $extraMonth = 1 + (int) floor($this->advance_paid / $rent);
-            $this->expire_date = Carbon::parse($billing->auto_disable_date)
-                ->month(now()->month)->year(now()->year)->addMonths($extraMonth)->format('Y-m-d');
-        } else {
-            $this->expire_date = Carbon::parse($billing->auto_disable_date)
-                ->month(now()->month)->year(now()->year)->addMonth()->format('Y-m-d');
+        if ($this->info_data?->billing) {
+            $this->calculatePayment();
         }
     }
 
-    public function updatedCollectionDate(): void
+    public function updatedExpireDate(): void
     {
-        if (
-            $this->info_data?->billing?->billing_type === 'prepaid'
-            && $this->expiry_mode !== 'manual'
-        ) {
-            $this->calculatePayment();
-        }
+        $this->expire_date_manually_set = true;
     }
 
     public function updatedExpiryMode(): void
@@ -216,6 +185,8 @@ class PaymentCollection extends Component
         if ($this->info_data?->billing?->billing_type !== 'prepaid') {
             return;
         }
+
+        $this->expire_date_manually_set = false;
 
         if ($this->expiry_mode === 'manual') {
             $timezone = config('app.timezone') ?: 'Asia/Dhaka';
@@ -230,14 +201,45 @@ class PaymentCollection extends Component
         $this->calculatePayment();
     }
 
+    public function calculatePayment()
+    {
+        if (! $this->info_data?->billing) {
+            return;
+        }
+
+        $timezone = config('app.timezone') ?: 'Asia/Dhaka';
+        $collectionDate = filled($this->collection_date)
+            ? Carbon::parse($this->collection_date, $timezone)
+            : now($timezone);
+        $manualExpirySelected = $this->expiry_mode === 'manual' || $this->expire_date_manually_set;
+        $preview = app(\App\Services\ManualPaymentCollectionService::class)->preview(
+            $this->info_data,
+            $this->info_data->billing,
+            max(0, (float) ($this->paid_amount ?? 0)),
+            $collectionDate,
+            $manualExpirySelected ? $this->expire_date : null,
+            $this->expiry_mode
+        );
+
+        $this->due_amount = $preview['due_amount'];
+        $this->advance_paid = $preview['advance_paid'];
+
+        if (! $this->expire_date_manually_set) {
+            $this->expire_date = $preview['expiry_date'];
+        }
+    }
+
     public function selectCustomer($value)
     {
         $this->authorizePaymentCollection();
         // $this->paid_amount;
         $this->expire_date = '';
+        $this->expire_date_manually_set = false;
+        $this->expiry_mode = 'date_to_date';
         $customer_id = decrypt($value);
         $this->customer_list = '';
         $this->customers = [];
+        $this->hasMoreCustomers = false;
         $this->info_data = $this->resellerScope()
             ->where('customer_unique_id', $customer_id)
             ->with([
@@ -259,7 +261,6 @@ class PaymentCollection extends Component
         $this->payment_method = 'cash';
         $this->transaction_id = '';
         $this->payment_details = '';
-        $this->expiry_mode = 'date_to_date';
         $this->collection_date = now()->format('Y-m-d\TH:i');
         $this->send_sms = true;
         $this->payment_attempt_key = (string) Str::uuid();
@@ -287,12 +288,8 @@ class PaymentCollection extends Component
             return false;
         }
 
-        $customerUniqueId = (string) $this->info_data->customer_unique_id;
         $isPrepaid = $this->info_data->billing->billing_type === 'prepaid';
-        $expiryDateRules = $isPrepaid && $this->expiry_mode !== 'manual'
-            ? ['nullable', 'date_format:Y-m-d']
-            : ['required', 'date_format:Y-m-d'];
-
+        $manualExpirySelected = $this->expiry_mode === 'manual' || $this->expire_date_manually_set;
         $this->validate([
             'paid_amount' => ['required', 'numeric', 'gt:0', 'max:99999999'],
             'payment_method' => ['required', Rule::in(['cash', 'bkash', 'nagad', 'rocket', 'bank', 'other'])],
@@ -300,186 +297,72 @@ class PaymentCollection extends Component
             'payment_details' => ['nullable', 'string', 'max:2000'],
             'collection_date' => ['required', 'date', 'before_or_equal:now'],
             'expiry_mode' => [$isPrepaid ? 'required' : 'nullable', Rule::in(['date_to_date', 'fixed_30_days', 'manual'])],
-            'expire_date' => $expiryDateRules,
+            'expire_date' => [$isPrepaid && ! $manualExpirySelected ? 'nullable' : 'required', 'date_format:Y-m-d'],
             'send_sms' => ['boolean'],
         ]);
 
-        $amount = round((float) $this->paid_amount, 2);
         $timezone = config('app.timezone') ?: 'Asia/Dhaka';
         $collectionDate = Carbon::parse($this->collection_date, $timezone);
-
-        if ($isPrepaid && $this->expiry_mode === 'manual') {
+        if ($isPrepaid && $manualExpirySelected) {
             $manualExpiry = Carbon::createFromFormat('!Y-m-d', (string) $this->expire_date, $timezone)->startOfDay();
             if ($manualExpiry->lte($collectionDate->copy()->startOfDay())) {
                 $this->addError('expire_date', 'Expiry date must be later than the collection date.');
                 return false;
             }
         }
-        $attemptKey = filled($this->payment_attempt_key)
-            ? (string) $this->payment_attempt_key
-            : (string) Str::uuid();
 
-        // A same-day identical cash receipt is usually an accidental retry.
-        // Require a separate receipt reference or an explicit note to record it again.
-        if (! filled($this->transaction_id) && ! filled($this->payment_details)) {
-            $duplicateReceipt = CollectionSummary::query()
-                ->where('customer_collection_unique_id', $customerUniqueId)
-                ->where('payment_status', 'paid')
-                ->where('payment_method', $this->payment_method)
-                ->where('collection_amount', $amount)
-                ->whereNull('transaction_id')
-                ->whereDate('collection_date', $collectionDate->toDateString())
-                ->exists();
-
-            if ($duplicateReceipt) {
-                $this->addError('payment_details', 'An identical payment is already recorded for this customer today. Check Collection History. For a separate real receipt, enter its receipt/reference ID or explain it in Notes.');
-                return false;
-            }
-        }
-
-        $prepaidDueRemains = false;
-
-        DB::beginTransaction();
         try {
-            // The unique attempt key protects against a retried Livewire request
-            // when the database committed but the browser did not receive the reply.
-            if (CollectionSummary::where('payment_attempt_key', $attemptKey)->exists()) {
-                DB::rollBack();
-                flash()->warning('This payment request was already recorded. Do not submit it again.');
+            $result = app(\App\Services\ManualPaymentCollectionService::class)->collect(auth()->user(), [
+                'customer_id' => $this->info_data->customer_unique_id,
+                'amount' => $this->paid_amount,
+                'payment_method' => $this->payment_method,
+                'transaction_id' => $this->transaction_id,
+                'notes' => $this->payment_details,
+                'collection_date' => $this->collection_date,
+                'expiry_date' => $manualExpirySelected ? $this->expire_date : null,
+                'expiry_mode' => $this->expiry_mode,
+                'payment_attempt_key' => $this->payment_attempt_key,
+                'send_sms' => $this->send_sms,
+            ]);
+        } catch (ValidationException $exception) {
+            if (isset($exception->errors()['notes'])) {
+                $this->addError('payment_details', $exception->errors()['notes'][0]);
                 return false;
             }
 
-            $billing = BillingInfo::where('customer_bill_unique_id', $customerUniqueId)
-                ->lockForUpdate()
-                ->firstOrFail();
-            $currentDue = (float) $billing->due_amount;
-            $newDue = round($currentDue - $amount, 2);
-            $newExpiry = null;
-
-            if ($billing->billing_type === 'prepaid') {
-                $prepaidDueRemains = $newDue > 0.009;
-
-                if (! $prepaidDueRemains) {
-                    if ($this->expiry_mode === 'manual') {
-                        $newExpiry = Carbon::createFromFormat('!Y-m-d', (string) $this->expire_date, $timezone);
-                    } else {
-                        $newExpiry = PrepaidBillingCycle::expiryAfterPaymentDate(
-                            $collectionDate,
-                            $billing->auto_disable_date,
-                            $currentDue,
-                            $amount,
-                            (float) $billing->monthly_rent,
-                            $this->expiry_mode
-                        );
-                    }
-
-                    if ($newExpiry) {
-                        $billing->auto_disable_date = $newExpiry->toDateString();
-                    }
-                }
-            } else {
-                $billing->auto_disable_date = $this->expire_date;
-            }
-
-            CollectionSummary::create([
-                'customer_collection_unique_id' => $customerUniqueId,
-                'collection_date' => $collectionDate,
-                'collection_amount' => $amount,
-                'collected_by' => auth()->user()->email,
-                'payment_type' => $this->payment_method === 'cash' ? 'cash' : 'online',
-                'payment_method' => $this->payment_method,
-                'transaction_id' => filled($this->transaction_id) ? trim($this->transaction_id) : null,
-                'payment_attempt_key' => $attemptKey,
-                'details' => filled($this->payment_details) ? trim($this->payment_details) : null,
-                'payment_status' => 'paid',
-                'invoice_no' => CollectionSummary::nextInvoiceNumber(),
-            ]);
-
-            $billing->paid_amount = round((float) $billing->paid_amount + $amount, 2);
-            $billing->paid_date = $collectionDate;
-            $billing->due_amount = $newDue;
-            if ($billing->billing_type === 'prepaid') {
-                app(PrepaidExpiryGuard::class)->saveAfterPaidCollection($billing);
-            } else {
-                $billing->save();
-            }
-
-            DB::commit();
-        } catch (\Throwable $th) {
-            if (DB::transactionLevel() > 0) {
-                DB::rollBack();
-            }
-            report($th);
+            throw $exception;
+        } catch (\Throwable $exception) {
+            report($exception);
             \Log::error('Payment collection transaction failed.', [
-                'customer_unique_id' => $customerUniqueId,
-                'payment_attempt_key' => $attemptKey,
-                'error' => $th->getMessage(),
+                'customer_unique_id' => $this->info_data->customer_unique_id,
+                'payment_attempt_key' => $this->payment_attempt_key,
+                'error' => $exception->getMessage(),
             ]);
             sweetalert()->error('Unable to process the payment action. Check Collection History before retrying.', ['title' => 'Payment not confirmed']);
             return false;
         }
 
-        // Activation is deliberately separate from receipt persistence. A router
-        // failure leaves the paid receipt intact and can be retried without paying again.
-        $freshCustomer = CustomersInfo::with('billing', 'pppUser')
-            ->where('customer_unique_id', $customerUniqueId)
-            ->first();
-        if ($freshCustomer && in_array($freshCustomer->status, ['pending', 'disable'], true)) {
-            $canEnable = true;
-            if ($freshCustomer->billing?->billing_type === 'prepaid') {
-                $canEnable = (float) $freshCustomer->billing->due_amount <= 0.009
-                    && $freshCustomer->billing->auto_disable_date
-                    && Carbon::parse($freshCustomer->billing->auto_disable_date)->startOfDay()->gt(today());
-            }
+        if ($result['duplicate']) {
+            flash()->warning('This payment request was already recorded. Do not submit it again.');
+            return false;
+        }
 
-            if ($canEnable) {
-                try {
-                    $response = (new CustomersController)->customerEnable(encrypt($customerUniqueId));
-                    $result = $response instanceof \Illuminate\Http\JsonResponse ? $response->getData(true) : [];
-                    if (($result['success'] ?? true) === false) {
-                        flash()->warning('Payment recorded. Activation did not finish: '.($result['message'] ?? 'Use Retry Enable without collecting another payment.'));
-                    } elseif (! empty($result['router_sync_pending'])) {
-                        flash()->warning('Payment recorded. MikroTik activation is queued. Do not collect the same bill again; use Retry Enable if needed.');
-                    }
-                } catch (\Throwable $activationError) {
-                    report($activationError);
-                    flash()->warning('Payment recorded, but activation could not be confirmed. Use Retry Enable without collecting another payment.');
-                }
-            } elseif ($freshCustomer->billing?->billing_type === 'prepaid') {
-                flash()->warning('Payment recorded, but the prepaid due is not fully covered. Customer was not enabled.');
+        foreach ($result['warnings'] as $warning) {
+            flash()->warning($warning);
+        }
+
+        flash()->success('Payment recorded successfully. Check Collection History before making another receipt.');
+        if ($result['sms_message']) {
+            if ($result['sms_sent']) {
+                flash()->success($result['sms_message']);
+            } else {
+                flash()->warning($result['sms_message']);
             }
         }
 
-        try {
-            event(new \App\Events\PackagePurchased($freshCustomer ?: $this->info_data, $amount));
-            flash()->success('Payment recorded successfully. Check Collection History before making another receipt.');
-            $data = [
-                'recipient' => $this->info_data->mobile,
-                'customer_name' => $this->info_data->customer_name,
-                'collection_amount' => $amount,
-                'ip_or_user_name' => $this->info_data->pppUser->username ?? '',
-                'due_amount' => $freshCustomer?->billing?->due_amount ?? $this->due_amount,
-                'company_name' => siteUrlSettings('site_name'),
-            ];
-
-            $response = $this->send_sms ? app(SMSController::class)->paymentCollectionSMS($data) : null;
-            if ($this->send_sms && $response && $response->isSuccessful()) {
-                flash()->success($response->getMessage());
-            } elseif ($this->send_sms) {
-                flash()->warning('Payment was recorded, but the SMS receipt was not confirmed.');
-            }
-        } catch (\Throwable $th) {
-            report($th);
-            flash()->warning('Payment was recorded. A post-payment notification failed; do not submit the receipt again.');
-        } finally {
-            $this->reset();
-            $this->payment_attempt_key = (string) Str::uuid();
-            $this->dispatch('focusInput');
-        }
-
-        if ($prepaidDueRemains) {
-            flash()->warning('Payment recorded, but the prepaid due remains. Expiry was not extended; clear the remaining due before renewal.');
-        }
+        $this->reset();
+        $this->payment_attempt_key = (string) Str::uuid();
+        $this->dispatch('focusInput');
 
         return true;
     }
@@ -527,6 +410,8 @@ class PaymentCollection extends Component
 
     public function render()
     {
+        $this->authorizePaymentCollection();
+
         return view('livewire.payment-collection')->layout('layouts.app');
     }
 }

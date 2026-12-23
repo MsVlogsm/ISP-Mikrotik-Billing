@@ -33,6 +33,27 @@ class DashboardController extends Controller
             return redirect()->route($route);
         }
 
+        $user = auth()->user();
+        $canViewFinanceDashboard = $user && (
+            $user->hasRole('Super Admin')
+            || (! $user->hasRole('NOC') && $user->can('payment-collection-report'))
+        );
+        $canViewNocDashboard = $user && (
+            $user->hasRole('Super Admin')
+            || $user->can('view-noc-network')
+            || $user->can('network-inventory')
+            || $user->can('mikrotik-setup')
+        );
+        $dashboardView = request()->routeIs('business-dashboard') ? 'business'
+            : (request()->routeIs('network-dashboard') ? 'network' : 'main');
+
+        if ($dashboardView === 'business' && ! $canViewFinanceDashboard) {
+            abort(403);
+        }
+        if ($dashboardView === 'network' && ! $canViewNocDashboard) {
+            abort(403);
+        }
+
         $results = [];
 
         $currentYear = Carbon::now()->year;
@@ -58,6 +79,9 @@ class DashboardController extends Controller
             'recent' => $recentCount,
         ];
 
+        $billInformationData = [];
+        $resellerData = [];
+        if ($canViewFinanceDashboard) {
         // Optimized query: sum columns directly on the database using Eloquent model
         $billingStats = BillingInfo::join('customers_infos', 'billing_infos.customer_bill_unique_id', '=', 'customers_infos.customer_unique_id')
             ->whereNull('customers_infos.deleted_at')
@@ -122,6 +146,9 @@ class DashboardController extends Controller
             'total_commission' => ResellerCommission::sum('amount'),
         ];
 
+        }
+
+        if ($canViewFinanceDashboard) {
         $isSqlite = config('database.default') === 'sqlite';
         $monthExpr = $isSqlite ? "CAST(strftime('%m', collection_date) AS INTEGER)" : 'MONTH(collection_date)';
         $hotspotMonthExpr = $isSqlite ? "CAST(strftime('%m', sale_date) AS INTEGER)" : 'MONTH(sale_date)';
@@ -162,6 +189,8 @@ class DashboardController extends Controller
                 'income_current_year' => (float) $incomeCurrentYear,
                 'revenue_difference' => (float) $revenueDifference,
             ];
+        }
+
         }
 
         try {
@@ -352,6 +381,17 @@ class DashboardController extends Controller
         $autoDisableTodayCount = $autoDisableToday->count();
         $autoDisableToday = $autoDisableToday->take(20)->values();
 
+        $runningDue = 0;
+        $monthCollectionPppoe = 0;
+        $monthCollectionHotspot = 0;
+        $monthCollection = 0;
+        $todayPppoe = 0;
+        $todayHotspot = 0;
+        $todayCollection = 0;
+        $weekPppoe = 0;
+        $weekHotspot = 0;
+        $weekCollection = 0;
+        if ($canViewFinanceDashboard) {
         $runningDue = (float) (clone $activeCustomers)->join('billing_infos', 'billing_infos.customer_bill_unique_id', '=', 'customers_infos.customer_unique_id')
             ->sum('billing_infos.due_amount');
         $runningDue = abs($runningDue);
@@ -367,6 +407,8 @@ class DashboardController extends Controller
         $weekPppoe = CollectionSummary::postedForAccounting()->whereBetween('collection_date', [$weekStart, Carbon::now()->endOfDay()])->sum('collection_amount');
         $weekHotspot = HotspotSale::whereBetween('sale_date', [$weekStart->toDateString(), Carbon::now()->toDateString()])->sum('amount');
         $weekCollection = (float) $weekPppoe + (float) $weekHotspot;
+
+        }
 
         $mfsKeywords = ['bkash', 'nagad', 'rocket', 'upay', 'sslcommerz', 'mobile', 'mfs', 'sms', 'banking'];
         $activeTicketStatuses = ['new', 'open', 'pending', 'in_progress'];
@@ -385,6 +427,13 @@ class DashboardController extends Controller
         $kycApprovedMonth = KycRequest::where('status', 'reviewed')
             ->whereBetween('reviewed_at', [$monthStart, $monthEnd])->count();
 
+        $mfsPending = 0;
+        $mfsCollection = 0;
+        $resellerDue = 0;
+        $bandwidthResellerDue = 0;
+        $bandwidthMonthlyCommitment = 0;
+        $recentTransactions = collect();
+        if ($canViewFinanceDashboard) {
         $mfsMethods = ['bkash', 'nagad', 'rocket', 'upay', 'sslcommerz'];
         $mfsPending = CollectionSummary::whereIn('payment_status', ['pending', 'processing', 'initiated'])
             ->where(function ($query) use ($mfsMethods) {
@@ -410,6 +459,7 @@ class DashboardController extends Controller
             ->where('status', 'active')
             ->sum('monthly_due');
         $recentTransactions = CollectionSummary::with('customer')->latest('collection_date')->latest('id')->limit(8)->get();
+        }
         $newConnections = CustomersInfo::where('created_at', '>=', Carbon::now()->subMonths(11)->startOfMonth())
             ->get(['created_at'])
             ->groupBy(fn ($customer) => Carbon::parse($customer->created_at)->format('Y-m'))
@@ -441,7 +491,7 @@ class DashboardController extends Controller
         ];
 
         return view('dashboard', compact(
-            'results', 'customersData', 'billInformationData', 'systemOverview', 'resellerData',
+            'canViewFinanceDashboard', 'canViewNocDashboard', 'dashboardView', 'results', 'customersData', 'billInformationData', 'systemOverview', 'resellerData',
             'onlineNow', 'offlineNow', 'onlineCompany', 'onlineReseller', 'livePppSessions', 'livePppSessionsByRouter', 'livePppTelemetry', 'expired', 'lockedDisabled', 'runningDue', 'monthCollection', 'weekCollection',
             'todayCollection', 'mfsCollection', 'resellerDue', 'bandwidthResellerDue', 'bandwidthMonthlyCommitment', 'activeCustomerTotal', 'activeCompany', 'activeReseller',
             'billingToday', 'customersExpiringToday', 'customersExpiringTodayCount', 'autoDisableToday', 'autoDisableTodayCount', 'autoDisableResultsToday', 'autoDisableResultsTodayCount',
@@ -449,4 +499,75 @@ class DashboardController extends Controller
             'recentTransactions', 'newConnections', 'hotspotCustomers', 'hotspotCardStock', 'attendanceTotal', 'attendanceToday', 'deviceStats', 'monthCollectionPppoe', 'monthCollectionHotspot', 'todayPppoe', 'todayHotspot', 'weekPppoe', 'weekHotspot'
         ));
     }
+
+    /**
+     * Return the read-only live session metrics used by the dashboard.
+     */
+    public function liveTelemetry()
+    {
+        $user = auth()->user();
+        abort_unless($user && ! $user->hasRole('Reseller') && (
+            $user->hasRole('Super Admin')
+            || $user->can('view-noc-network')
+            || $user->can('network-inventory')
+            || $user->can('mikrotik-setup')
+        ), 403);
+
+        $livePppTelemetry = [
+            'status' => 'unavailable', 'total' => null, 'successful_routers' => 0,
+            'router_count' => 0, 'routers' => [], 'checked_at' => null,
+        ];
+
+        try {
+            $livePppTelemetry = app(\App\Http\Controllers\MikrotikController::class)->getLivePppTelemetry();
+        } catch (\Throwable $e) {
+            \Log::debug('Dashboard live PPP session read failed: '.$e->getMessage());
+        }
+
+        $activeCustomers = CustomersInfo::where('status', 'active');
+        $onlineCompany = (clone $activeCustomers)->whereNull('reseller_id')->whereHas('pppUser', fn ($query) => $query->where('status', 'active'))->count();
+        $onlineReseller = (clone $activeCustomers)->whereNotNull('reseller_id')->whereHas('pppUser', fn ($query) => $query->where('status', 'active'))->count();
+
+        $onlineSessionFilter = app(\App\Services\OnlineCustomerSessionFilter::class);
+        $onlineSessionSnapshot = $onlineSessionFilter->fromTelemetry($livePppTelemetry);
+        $onlineSessionSnapshot['users_by_router'] = $onlineSessionFilter->addDisconnectedRouterAliases(
+            $onlineSessionSnapshot['users_by_router'],
+            $onlineSessionSnapshot['successful_routers']
+        );
+        $onlineNow = $onlineSessionFilter->apply(
+            CustomersInfo::query(),
+            $onlineSessionSnapshot['users_by_router'],
+            $onlineSessionSnapshot['successful_routers']
+        )->count();
+
+        $telemetryRouterCount = (int) ($livePppTelemetry['router_count'] ?? 0);
+        $telemetrySuccessfulRouterCount = (int) ($livePppTelemetry['successful_routers'] ?? 0);
+        $livePppSessions = $livePppTelemetry['total'] ?? null;
+        $offlineNow = $livePppSessions !== null
+            && $telemetryRouterCount > 0
+            && $telemetrySuccessfulRouterCount === $telemetryRouterCount
+                ? max(0, ($onlineCompany + $onlineReseller) - $onlineNow)
+                : null;
+
+        $routers = [];
+        foreach (($livePppTelemetry['routers'] ?? []) as $routerName => $router) {
+            $routers[(string) $routerName] = [
+                'status' => $router['status'] ?? 'unavailable',
+                'count' => ($router['status'] ?? null) === 'ok' ? (int) ($router['count'] ?? 0) : null,
+                'synced_at' => $router['synced_at'] ?? null,
+            ];
+        }
+
+        return response()->json([
+            'status' => $livePppTelemetry['status'] ?? 'unavailable',
+            'total' => $livePppSessions,
+            'successful_routers' => $telemetrySuccessfulRouterCount,
+            'router_count' => $telemetryRouterCount,
+            'online_customers' => $onlineNow,
+            'offline_customers' => $offlineNow,
+            'checked_at' => $livePppTelemetry['checked_at'] ?? null,
+            'routers' => $routers,
+        ]);
+    }
+
 }

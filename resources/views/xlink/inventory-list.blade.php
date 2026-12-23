@@ -1,5 +1,26 @@
 <x-app-layout>
-<div class="container-fluid px-1">
+@push('styles')
+<style>
+.network-device-inventory{--ndi-card:#fff;--ndi-bg:#f4f7fb;--ndi-line:#e4eaf1;--ndi-text:#172334;--ndi-muted:#718096;color:var(--ndi-text)}
+[data-bs-theme=dark] .network-device-inventory{--ndi-card:#181e25;--ndi-bg:#101419;--ndi-line:#2d3742;--ndi-text:#e7edf4;--ndi-muted:#9aa8b7}
+.network-device-inventory .card{border:1px solid var(--ndi-line)!important;border-radius:15px!important;background:var(--ndi-card);box-shadow:0 6px 20px rgba(15,23,42,.035)!important;overflow:hidden}
+.network-device-inventory .card-header{padding:14px 17px;border-bottom:1px solid var(--ndi-line);background:var(--ndi-card);color:var(--ndi-text)}
+.network-device-inventory .card-body{padding:17px}
+.network-device-inventory .text-muted{color:var(--ndi-muted)!important}
+.network-device-inventory .form-control,.network-device-inventory .form-select{min-height:39px;border:1px solid var(--ndi-line);border-radius:9px;background-color:var(--ndi-card);color:var(--ndi-text);font-size:.82rem;box-shadow:none}
+.network-device-inventory .form-control:focus,.network-device-inventory .form-select:focus{border-color:#1d9bf0;box-shadow:0 0 0 3px rgba(29,155,240,.12)}
+.network-device-inventory .form-label{font-size:.75rem;font-weight:700;color:var(--ndi-muted)}
+.network-device-inventory .btn{border-radius:9px;font-weight:700;font-size:.78rem}
+.network-device-inventory .table{color:var(--ndi-text);font-size:.8rem}
+.network-device-inventory .table thead th{padding:12px 13px;background:var(--ndi-bg);color:var(--ndi-muted);font-size:.69rem;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;border-bottom:1px solid var(--ndi-line)}
+.network-device-inventory .table tbody td{padding:12px 13px;border-color:var(--ndi-line);vertical-align:middle}
+.network-device-inventory .table tbody tr:hover{background:var(--ndi-bg)}
+.network-device-inventory .border,.network-device-inventory .border-bottom{border-color:var(--ndi-line)!important}
+.network-device-inventory .table-responsive{border-radius:0 0 15px 15px}
+@media(max-width:600px){.network-device-inventory .card-body{padding:13px}.network-device-inventory .table{min-width:760px}}
+</style>
+@endpush
+<div class="container-fluid px-1 network-device-inventory">
   <div class="d-flex justify-content-between align-items-center mb-4">
     <div><h3 class="mb-1"><i class="bi bi-hdd-network me-2"></i>{{ $label }} Inventory</h3><div class="text-muted">Database-backed device inventory</div></div>
     <a class="btn btn-outline-secondary" href="{{ route('network-inventory') }}">Back to Inventory</a>
@@ -17,6 +38,22 @@
         <div class="col-md-2"><label class="form-label">Model</label><input name="model" class="form-control"></div>
         <div class="col-md-2"><label class="form-label">Location</label><input name="location" class="form-control"></div>
         <div class="col-md-2"><label class="form-label">Status</label><select name="status" class="form-select"><option>online</option><option>offline</option><option>unknown</option></select></div><div class="col-md-2"><label class="form-label">Health port</label><input name="health_port" class="form-control" placeholder="e.g. 80 / 443 / 8728"></div><div class="col-md-1 d-flex align-items-center"><div class="form-check mt-4"><input name="monitor_enabled" value="1" type="checkbox" class="form-check-input" id="monitor"><label class="form-check-label" for="monitor">Monitor</label></div></div>
+        @if($type === 'switch')
+        <div class="col-12"><div class="border rounded p-3">
+          <strong>Read-only FDB collection</strong>
+          <div class="small text-muted mb-3">Use SNMP v1/v2c with a read-only community. MikroTik proxy and SSH fallback are optional; SSH uses the fixed read-only vendor command allowlist.</div>
+          <div class="row g-3">
+            <div class="col-md-2"><label class="form-label">SNMP version</label><select name="snmp_version" class="form-select"><option value="2C" @selected(old('snmp_version','2C')==='2C')>v2c</option><option value="1" @selected(old('snmp_version')==='1')>v1</option></select></div>
+            <div class="col-md-2"><label class="form-label">SNMP port</label><input type="number" min="1" max="65535" name="snmp_port" value="{{ old('snmp_port',161) }}" class="form-control"></div>
+            <div class="col-md-4"><label class="form-label">Read-only SNMP community</label><input type="password" name="snmp_community" autocomplete="new-password" class="form-control" placeholder="Dedicated read-only community"></div>
+            <div class="col-md-4"><label class="form-label">MikroTik SNMP proxy</label><select name="bridge_fdb_proxy_router_id" class="form-select"><option value="">Direct device SNMP</option>@foreach($proxyRouters as $router)<option value="{{ $router->id }}" @selected((string)old('bridge_fdb_proxy_router_id')===(string)$router->id)>{{ $router->router_name }} · RouterOS API</option>@endforeach</select></div>
+            <div class="col-12"><div class="form-check"><input name="ssh_enabled" value="1" type="checkbox" class="form-check-input" id="switch-ssh-enabled" @checked(old('ssh_enabled'))><label class="form-check-label" for="switch-ssh-enabled">Enable SSH read-only CLI fallback</label></div></div>
+            <div class="col-md-4"><label class="form-label">SSH username</label><input name="username" class="form-control" autocomplete="off" value="{{ old('username') }}"></div>
+            <div class="col-md-4"><label class="form-label">SSH password</label><input type="password" name="password" class="form-control" autocomplete="new-password"></div>
+            <div class="col-md-2"><label class="form-label">SSH port</label><input type="number" min="1" max="65535" name="ssh_port" value="{{ old('ssh_port',22) }}" class="form-control"></div>
+          </div>
+        </div></div>
+        @endif
         <div class="col-12"><label class="form-label">Notes</label><input name="notes" class="form-control"></div>
         <div class="col-12"><button class="btn btn-primary">Add Device</button></div>
       </form>

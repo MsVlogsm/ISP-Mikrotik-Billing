@@ -97,7 +97,7 @@
     <!-- Main Navigation Layout (Alpine Powered Tab Switcher) -->
     @php
         $tabErrorKeys = [
-            'identity' => ['data.site_name', 'data.portal_name', 'data.site_title', 'data.site_description', 'data.site_keywords', 'data.site_author', 'data.site_logo', 'data.site_icon', 'data.site_favicon'],
+            'identity' => ['data.site_name', 'data.portal_name', 'data.site_title', 'data.site_description', 'data.site_keywords', 'data.site_author', 'data.site_og_title', 'data.site_og_description', 'data.site_og_image', 'data.site_logo', 'data.site_icon', 'data.site_favicon'],
             'theme'    => ['data.portal_theme_preset', 'data.theme_name', 'data.theme_primary_color', 'data.theme_accent_color', 'data.theme_font_family', 'data.theme_mode', 'data.theme_section_height', 'data.portal_primary_color', 'data.portal_accent_color'],
             'contact'  => ['data.site_email', 'data.site_phone', 'data.site_address', 'data.site_map', 'data.site_whatsapp', 'data.site_facebook', 'data.site_twitter', 'data.site_instagram', 'data.site_linkedin', 'data.site_youtube', 'data.site_pinterest'],
             'billing'  => ['data.site_invoice_prefix', 'data.customer_id_prefix', 'data.site_invoice_color', 'data.site_invoice_footer', 'data.site_invoice_notes', 'data.site_invoice_terms', 'data.site_invoice_logo', 'data.site_invoice_signature'],
@@ -330,7 +330,8 @@
                                 </div>
                             </div>
 
-                            <h5 class="form-section-title text-primary fw-bold mt-5"><i class="bi bi-search me-2"></i>{{ __('Search Engine Optimization (SEO)') }}</h5>
+                            <h5 class="form-section-title text-primary fw-bold mt-5"><i class="bi bi-search me-2"></i>{{ __('Centralized SEO Hub') }}</h5>
+                            <p class="text-muted small mb-3">Manage Meta Titles, Descriptions, and OpenGraph tags directly from the admin dashboard.</p>
                             <div class="row g-3">
                                 <div class="col-md-6">
                                     <label class="form-label fw-semibold">{{ __('Meta Author') }}</label>
@@ -344,6 +345,19 @@
                                 <div class="col-12">
                                     <label class="form-label fw-semibold">{{ __('Meta Description') }}</label>
                                     <textarea class="form-control rounded-3" rows="3" placeholder="{{ __('Write a short summary description for search indexes...') }}" wire:model="data.site_description"></textarea>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold">{{ __('OpenGraph Title') }}</label>
+                                    <input type="text" class="form-control rounded-3" wire:model="data.site_og_title" maxlength="255" placeholder="{{ __('Title used when this page is shared on social platforms') }}">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold">{{ __('OpenGraph Image URL') }}</label>
+                                    <input type="url" class="form-control rounded-3" wire:model="data.site_og_image" maxlength="2048" placeholder="https://example.com/social-preview.jpg">
+                                    @error('data.site_og_image') <span class="text-danger small">{{ $message }}</span> @enderror
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label fw-semibold">{{ __('OpenGraph Description') }}</label>
+                                    <textarea class="form-control rounded-3" rows="3" wire:model="data.site_og_description" maxlength="1000" placeholder="{{ __('Description used when this page is shared on social platforms') }}"></textarea>
                                 </div>
                             </div>
                         </div>

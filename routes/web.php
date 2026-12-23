@@ -12,9 +12,13 @@ use App\Livewire\Admin\AdminVoucherList;
 use App\Livewire\Admin\SystemLogViewer;
 use App\Http\Controllers\CollectionReportController;
 use App\Http\Controllers\BillingFinanceDashboardController;
+use App\Http\Controllers\CoverageController;
+use App\Http\Controllers\CustomerPaymentSubmissionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\CustomerDetailsController;
 use App\Http\Controllers\ImportController;
+use App\Http\Controllers\MikrotikBridgeHostController;
+use App\Http\Controllers\Layer2BridgeHarvestingController;
 use App\Http\Controllers\MainSiteController;
 use App\Http\Controllers\Payment\BkashPaymentController;
 use App\Http\Controllers\Payment\NagadPaymentController;
@@ -44,6 +48,7 @@ use App\Livewire\Mikrotik\RadiusSetup;
 use App\Livewire\Mikrotik\RouterLogViewer;
 use App\Livewire\Mikrotik\TrafficMonitor;
 use App\Livewire\NetworkMap;
+use Illuminate\Support\Facades\Broadcast;
 use App\Livewire\DeviceManager;
 use App\Livewire\NetworkEvents;
 use App\Livewire\NetworkTopology;
@@ -76,6 +81,10 @@ use App\Http\Middleware\EnforceModulePermissions;
 // Extract domain host from APP_URL for consistent subdomain routing
 $baseDomain = parse_url(config('app.url'), PHP_URL_HOST) ?: config('app.url');
 
+// Register broadcast auth before the application's catch-all route.
+Broadcast::routes(['middleware' => ['web']]);
+require base_path('routes/channels.php');
+
 // Main domain
 Route::domain($baseDomain)->group(function () {
     Route::get('/', function () {
@@ -101,6 +110,8 @@ Route::domain($baseDomain)->group(function () {
         return app(MainSiteController::class)->index();
     })->name('welcome');
     Route::get('/all-packages', [MainSiteController::class, 'allPackages'])->name('all-packages');
+    Route::get('/coverage', [CoverageController::class, 'index'])->name('coverage.index');
+    Route::post('/connection-requests', [MainSiteController::class, 'storeConnectionRequest'])->middleware('throttle:5,1')->name('connection-requests.store');
     Route::get('/lang/{locale}', function ($locale) {
         if (in_array($locale, ['en', 'bn'])) {
             session()->put('main_site_locale', $locale);
@@ -160,6 +171,12 @@ Route::middleware([
         Route::redirect('/', '/dashboard');
 
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+        Route::get('/dashboard/live-telemetry', [DashboardController::class, 'liveTelemetry'])->name('dashboard.live-telemetry');
+        Route::get('/business-dashboard', [DashboardController::class, 'index'])->name('business-dashboard');
+        Route::get('/network-dashboard', [DashboardController::class, 'index'])->name('network-dashboard');
+        Route::get('/dashboard/layout/{dashboardType}', [\App\Http\Controllers\DashboardLayoutController::class, 'show'])->name('dashboard.layout.show');
+        Route::put('/dashboard/layout/{dashboardType}', [\App\Http\Controllers\DashboardLayoutController::class, 'update'])->name('dashboard.layout.update');
+        Route::delete('/dashboard/layout/{dashboardType}', [\App\Http\Controllers\DashboardLayoutController::class, 'destroy'])->name('dashboard.layout.destroy');
         Route::get('/dashboard-index', [DashboardController::class, 'index'])->name('dashboard.index');
         Route::get('/roles', ManageRole::class)->name('roles.index');
         Route::get('/users', ManageUser::class)->name('users.index');
@@ -174,6 +191,7 @@ Route::middleware([
         Route::get('/ipilot', [\App\Http\Controllers\IpilotWorkspaceController::class, 'dashboard'])->name('ipilot');
         Route::get('/ipilot/app-settings', [\App\Http\Controllers\IpilotApplicationSettingsController::class, 'index'])->name('ipilot.app-settings');
         Route::post('/ipilot/app-settings', [\App\Http\Controllers\IpilotApplicationSettingsController::class, 'update'])->name('ipilot.app-settings.update');
+        Route::get('/ipilot/gis/saghata', [\App\Http\Controllers\IpilotGisWorkspaceController::class, 'saghata'])->name('ipilot.gis.saghata');
         Route::get('/ipilot/gis/outside-plant', [\App\Http\Controllers\IpilotGisWorkspaceController::class, 'outsidePlant'])->name('ipilot.gis.outside-plant');
         Route::get('/ipilot/gis/operations', [\App\Http\Controllers\IpilotGisWorkspaceController::class, 'operations'])->name('ipilot.gis.operations');
         Route::get('/ipilot/gis/planning', [\App\Http\Controllers\IpilotGisWorkspaceController::class, 'planning'])->name('ipilot.gis.planning');
@@ -225,6 +243,7 @@ Route::middleware([
         Route::get('customers/{id}', [CustomerDetailsController::class, 'show'])->name('customers.show');
         Route::get('/customer-details/{id}', [CustomerDetailsController::class, 'show'])->name('customer.details');
         Route::get('customer/{id}/paid-ledger', [CustomerDetailsController::class, 'paidLedger'])->name('customer.paid-ledger');
+        Route::post('customer/{id}/advance-refund', [\App\Http\Controllers\CustomerActionsController::class, 'refundAdvance'])->name('customer.advance.refund');
         Route::get('customers', CustomerList::class)->name('customers.index');
 
         Route::get('/new/customers', CustomerList::class)->name('customers-new');
@@ -232,6 +251,8 @@ Route::middleware([
         Route::get('/admin-roles', ManageRole::class)->name('admin-roles');
         Route::get('/support-tickets', ManageTickets::class)->name('admin-tickets');
         Route::get('/mikrotik', MikrotikSync::class)->name('mikrotik-sync');
+        Route::get('/mikrotik-bridge-hosts', [MikrotikBridgeHostController::class, 'index'])->name('mikrotik-bridge-hosts');
+        Route::get('/layer2-bridge-harvesting', [Layer2BridgeHarvestingController::class, 'index'])->name('layer2-bridge-harvesting');
         Route::get('/mikrotik-server', MikrotikSync::class)->name('mikrotik-server');
         Route::get('/mikrotik-server/backup', BackupManager::class)->name('mikrotik-server-backup');
         Route::get('/mikrotik-server/import', MikrotikClients::class)->name('mikrotik-server-import');
@@ -246,6 +267,7 @@ Route::middleware([
         Route::get('/network-topology/designer', NetworkTopology::class)->name('network-topology.designer');
         Route::get('/fiber-mapping', \App\Livewire\FiberMapping::class)->name('fiber-mapping');
         Route::get('/network-topology/live', NetworkTopology::class)->defaults('mode', 'live')->name('network-topology.live');
+        Route::get('/network-topology/telemetry', \App\Http\Controllers\NetworkTopologyTelemetryController::class)->name('network-topology.telemetry');
         Route::get('/optical-audit', OpticalAudit::class)->name('optical-audit');
         Route::get('/traffic-monitor', TrafficMonitor::class)->name('traffic-monitor');
         Route::get('/high-usage-monitor', HighUsageMonitor::class)->name('high-usage-monitor');
@@ -322,6 +344,10 @@ Route::middleware([
 
         // payment routes
         Route::get('/payment-collection', PaymentCollection::class)->name('payment-collection');
+        Route::get('/payment-submissions', [CustomerPaymentSubmissionController::class, 'index'])->name('payment-submissions.index');
+        Route::post('/payment-submissions/{submission}/approve', [CustomerPaymentSubmissionController::class, 'approve'])->name('payment-submissions.approve');
+        Route::post('/payment-submissions/{submission}/reject', [CustomerPaymentSubmissionController::class, 'reject'])->name('payment-submissions.reject');
+        Route::get('/payment-submissions/{submission}/proof', [CustomerPaymentSubmissionController::class, 'proof'])->name('payment-submissions.proof');
         Route::get('/payment-collection-edit', CollectionEdit::class)->name('collection-edit');
         Route::get('/payment-invoice', Invoice::class)->name('payment-invoice');
 
@@ -362,6 +388,7 @@ Route::middleware([
                     ['Devices Inventory','xlink.devices-inventory','bi-hdd-network'],
                     ['Stock Inventory','xlink.stock-inventory','bi-box-seam'],
                     ['Communication Center','xlink.communication-center','bi-chat-dots'],
+                    ['Support Call Centre','xlink.support-call-centre','bi-telephone'],
                     ['Support Center','xlink.support-center','bi-headset'],
                     ['Team & Access','xlink.team-access','bi-people'],
                     ['System Settings','xlink.system-settings','bi-gear'],
@@ -426,6 +453,13 @@ Route::middleware([
             };
             $incidentCount = $health7->whereIn('status', ['down','degraded'])->count();
             $avgLatency = $health24->whereNotNull('latency_ms')->avg('latency_ms');
+            $oltInventory = \App\Models\NetworkInventoryDevice::type('olt')->get(['id', 'onu_total', 'onu_online']);
+            $onuTotal = (int) $oltInventory->sum('onu_total');
+            $onuOnline = (int) $oltInventory->sum('onu_online');
+            $onuMapped = (int) \App\Models\OltOnuCustomerMapping::whereNotNull('customer_id')->count();
+            $freshOpm = (int) \App\Models\OltOnuCustomerMapping::whereNotNull('rx_power')
+                ->where('opm_last_seen_at', '>=', now()->subMinutes(30))->count();
+            $latestOltSnapshot = \App\Models\OltLiveMetricSnapshot::latest('sampled_at')->first();
 
             return view('xlink.network-inventory', [
                 'routerTotal' => $totalRouters,
@@ -442,6 +476,11 @@ Route::middleware([
                 'uptime7' => $uptime($health7),
                 'incidentCount' => $incidentCount,
                 'avgLatency' => $avgLatency !== null ? round($avgLatency, 1) : null,
+                'onuTotal' => $onuTotal,
+                'onuOnline' => $onuOnline,
+                'onuMapped' => $onuMapped,
+                'freshOpm' => $freshOpm,
+                'latestOltSnapshot' => $latestOltSnapshot,
             ]);
         })->name('network-inventory');
 
@@ -468,6 +507,12 @@ Route::middleware([
             ]);
         })->name('network-inventory.mikrotik');
 
+        Route::get('/network-inventory/mikrotik/{router}/dashboard', [\App\Http\Controllers\MikrotikRouterDashboardController::class, 'show'])
+            ->name('network-inventory.mikrotik.dashboard');
+        Route::get('/network-inventory/mikrotik/{router}/telemetry', [\App\Http\Controllers\MikrotikRouterDashboardController::class, 'telemetry'])
+            ->middleware('throttle:30,1')
+            ->name('network-inventory.mikrotik.telemetry');
+
 
         Route::get('/network-inventory/device/{type}', function (string $type) {
             abort_unless(in_array($type, ['olt','switch','access-point'], true), 404);
@@ -487,7 +532,10 @@ Route::middleware([
             }
             $perPage = min(max((int) request('per_page', 10), 10), 50);
             $devices = $query->orderBy('name')->paginate($perPage)->withQueryString();
-            return view('xlink.inventory-list', compact('devices','type','label'));
+            $proxyRouters = $type === 'switch'
+                ? \App\Models\RouterList::query()->where('action', 'connected')->whereNotNull('api_port')->orderBy('router_name')->get(['id', 'router_name'])
+                : collect();
+            return view('xlink.inventory-list', compact('devices','type','label','proxyRouters'));
         })->name('network-inventory.devices');
 
         Route::post('/network-inventory/device/{type}', function (\Illuminate\Http\Request $request, string $type) {
@@ -514,6 +562,52 @@ Route::middleware([
                 'customer_count' => ['nullable','integer','min:0'],
                 'monitor_enabled' => ['nullable','boolean'],
             ]);
+            if ($type === 'switch') {
+                $switchData = $request->validate([
+                    'ip_address' => ['required','ip'],
+                    'snmp_version' => ['nullable','in:1,2C'],
+                    'snmp_port' => ['nullable','integer','min:1','max:65535'],
+                    'snmp_community' => ['nullable','string','max:255'],
+                    'ssh_enabled' => ['nullable','boolean'],
+                    'username' => ['nullable','string','max:255'],
+                    'password' => ['nullable','string','max:255'],
+                    'ssh_port' => ['nullable','integer','min:1','max:65535'],
+                    'bridge_fdb_proxy_router_id' => ['nullable','integer','min:1'],
+                ]);
+                $proxyRouterId = (int) ($switchData['bridge_fdb_proxy_router_id'] ?? 0);
+                $sshEnabled = (bool) ($switchData['ssh_enabled'] ?? false);
+                if ($proxyRouterId > 0 && ! \App\Models\RouterList::query()->whereKey($proxyRouterId)->where('action', 'connected')->whereNotNull('api_port')->exists()) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'bridge_fdb_proxy_router_id' => 'Select a connected MikroTik router with API access.',
+                    ]);
+                }
+                if ($proxyRouterId > 0 && ! filled($switchData['snmp_community'] ?? null)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'snmp_community' => 'A dedicated read-only SNMP community is required when using a MikroTik proxy.',
+                    ]);
+                }
+                if ($sshEnabled && (! filled($switchData['username'] ?? null) || ! filled($switchData['password'] ?? null))) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'username' => 'SSH username and password are both required when SSH fallback is enabled.',
+                        'password' => 'SSH username and password are both required when SSH fallback is enabled.',
+                    ]);
+                }
+                if (! filled($switchData['snmp_community'] ?? null) && ! $sshEnabled) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'snmp_community' => 'Configure read-only SNMP access or enable the SSH read-only fallback before adding a Switch.',
+                    ]);
+                }
+                $data = array_merge($data, [
+                    'snmp_version' => $switchData['snmp_version'] ?? '2C',
+                    'snmp_port' => (int) ($switchData['snmp_port'] ?? 161),
+                    'snmp_community' => $switchData['snmp_community'] ?? null,
+                    'ssh_enabled' => $sshEnabled,
+                    'username' => $switchData['username'] ?? null,
+                    'password' => $switchData['password'] ?? null,
+                    'ssh_port' => (int) ($switchData['ssh_port'] ?? 22),
+                    'adapter_config' => $proxyRouterId > 0 ? json_encode(['bridge_fdb' => ['proxy_router_id' => $proxyRouterId]], JSON_THROW_ON_ERROR) : null,
+                ]);
+            }
             if ($type === 'olt') $data['snmp_port'] = (int) ($data['snmp_port'] ?? 161);
             \App\Models\NetworkInventoryDevice::create($data + [
                 'type' => $type,
@@ -1042,10 +1136,10 @@ Route::middleware([
             }
             $products = $query->orderByRaw('CASE WHEN quantity <= reorder_level THEN 0 ELSE 1 END')
                 ->orderBy('name')->paginate(25)->withQueryString();
-            return view('xlink.stock-inventory', ['tab'=>'products','products'=>$products,'stats'=>[], 'filters'=>$request->query()]);
+            return view('xlink.stock-inventory', ['tab'=>'products','products'=>$products,'categories'=>\App\Models\StockInventoryCategory::where('status','active')->orderBy('name')->get(),'stats'=>[], 'filters'=>$request->query()]);
         })->name('stock-inventory.products');
         Route::post('/stock-inventory/products', function(\Illuminate\Http\Request $r){
-            $d=$r->validate(['sku'=>'required|string|max:80|unique:stock_inventory_products,sku','name'=>'required|string|max:160','category'=>'nullable|string|max:100','unit'=>'required|string|max:20','quantity'=>'required|integer|min:0','reorder_level'=>'required|integer|min:0','unit_cost'=>'required|numeric|min:0','notes'=>'nullable|string|max:1000']);
+            $d=$r->validate(['sku'=>'required|string|max:80|unique:stock_inventory_products,sku','name'=>'required|string|max:160','category'=>'nullable|string|max:100','unit'=>'required|string|max:20','quantity'=>'required|integer|min:0','reorder_level'=>'required|integer|min:0','unit_cost'=>'required|numeric|min:0','selling_price'=>'nullable|numeric|min:0','notes'=>'nullable|string|max:1000']); $d['selling_price']=(float)($d['selling_price']??0);
             \Illuminate\Support\Facades\DB::transaction(function() use($d){
                 $opening=(int)$d['quantity'];
                 $product=\App\Models\StockInventoryProduct::create($d);
@@ -1086,12 +1180,42 @@ Route::middleware([
             });
         })->name('stock-inventory.movements.store');
         Route::get('/stock-inventory/movements', function(){ $movements=\App\Models\StockInventoryMovement::with('product')->latest()->paginate(30); return view('xlink.stock-inventory',['tab'=>'movements','movements'=>$movements,'products'=>\App\Models\StockInventoryProduct::orderBy('name')->get(),'stats'=>[]]); })->name('stock-inventory.movements');
-        Route::post('/stock-inventory/products/{product}/update', function(\Illuminate\Http\Request $r, \App\Models\StockInventoryProduct $product){ $d=$r->validate(['sku'=>'required|string|max:80|unique:stock_inventory_products,sku,'.$product->id,'name'=>'required|string|max:160','category'=>'nullable|string|max:100','unit'=>'required|string|max:20','reorder_level'=>'required|integer|min:0','unit_cost'=>'required|numeric|min:0','status'=>'required|in:active,inactive','notes'=>'nullable|string|max:1000']); $product->update($d); return back()->with('inventory_message','Product updated.'); })->name('stock-inventory.products.update');
+        Route::post('/stock-inventory/products/{product}/update', function(\Illuminate\Http\Request $r, \App\Models\StockInventoryProduct $product){ $d=$r->validate(['sku'=>'required|string|max:80|unique:stock_inventory_products,sku,'.$product->id,'name'=>'required|string|max:160','category'=>'nullable|string|max:100','unit'=>'required|string|max:20','reorder_level'=>'required|integer|min:0','unit_cost'=>'required|numeric|min:0','selling_price'=>'required|numeric|min:0','status'=>'required|in:active,inactive','notes'=>'nullable|string|max:1000']); $product->update($d); return back()->with('inventory_message','Product updated.'); })->name('stock-inventory.products.update');
         Route::post('/stock-inventory/products/{product}/delete', function(\App\Models\StockInventoryProduct $product){ abort_if($product->movements()->exists(),422,'Product with movement history cannot be deleted.'); $product->delete(); return back()->with('inventory_message','Product deleted.'); })->name('stock-inventory.products.delete');
         Route::get('/stock-inventory/categories', function(){
-            $categories = \App\Models\StockInventoryProduct::query()->selectRaw('category, COUNT(*) as product_count')->whereNotNull('category')->where('category','<>','')->groupBy('category')->orderBy('category')->get();
-            return view('xlink.stock-inventory',['tab'=>'categories','categories'=>$categories,'stats'=>[]]);
+            $categories = \App\Models\StockInventoryCategory::with('parent')->withCount(['products','children'])->orderBy('name')->paginate(25)->withQueryString();
+            $categoryParents = \App\Models\StockInventoryCategory::orderBy('name')->get();
+            return view('xlink.stock-inventory',['tab'=>'categories','categories'=>$categories,'categoryParents'=>$categoryParents,'stats'=>[]]);
         })->name('stock-inventory.categories');
+        Route::post('/stock-inventory/categories', function(\Illuminate\Http\Request $r){
+            $data = $r->validate(['name'=>'required|string|max:120|unique:stock_inventory_categories,name','parent_category_id'=>'nullable|exists:stock_inventory_categories,id','status'=>'required|in:active,inactive','notes'=>'nullable|string|max:1000']);
+            \App\Models\StockInventoryCategory::create($data);
+            return back()->with('inventory_message','Item category added.');
+        })->name('stock-inventory.categories.store');
+        Route::put('/stock-inventory/categories/{category}', function(\Illuminate\Http\Request $r, \App\Models\StockInventoryCategory $category){
+            $data = $r->validate(['name'=>'required|string|max:120|unique:stock_inventory_categories,name,'.$category->id,'parent_category_id'=>'nullable|exists:stock_inventory_categories,id','status'=>'required|in:active,inactive','notes'=>'nullable|string|max:1000']);
+            $parentId = (int) ($data['parent_category_id'] ?? 0);
+            $parent = $parentId ? \App\Models\StockInventoryCategory::find($parentId) : null;
+            while ($parent) {
+                if ($parent->id === $category->id) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['parent_category_id'=>'A category cannot be nested under itself.']);
+                }
+                $parent = $parent->parent;
+            }
+            $oldName = $category->name;
+            \Illuminate\Support\Facades\DB::transaction(function() use($category,$data,$oldName) {
+                $category->update($data);
+                if ($oldName !== $data['name']) {
+                    \App\Models\StockInventoryProduct::where('category',$oldName)->update(['category'=>$data['name']]);
+                }
+            });
+            return back()->with('inventory_message','Item category updated.');
+        })->name('stock-inventory.categories.update');
+        Route::delete('/stock-inventory/categories/{category}', function(\App\Models\StockInventoryCategory $category){
+            abort_if($category->products()->exists() || $category->children()->exists(),422,'A category linked to products or child categories cannot be deleted.');
+            $category->delete();
+            return back()->with('inventory_message','Item category deleted.');
+        })->name('stock-inventory.categories.delete');
         Route::get('/stock-inventory/stock', fn()=>redirect()->route('stock-inventory.movements'))->name('stock-inventory.stock');
         Route::get('/stock-inventory/vendors', function(){
             $suppliers = \App\Models\StockInventorySupplier::withSum('purchases as purchase_total','total_amount')->withSum('payments as paid_total','amount')->orderBy('name')->paginate(25)->withQueryString();
@@ -1108,26 +1232,165 @@ Route::middleware([
             return back()->with('inventory_message','Supplier payment recorded.');
         })->name('stock-inventory.vendor-payments.store');
 
-        Route::post('/stock-inventory/suppliers', function(\Illuminate\Http\Request $r){ $d=$r->validate(['name'=>'required|string|max:160','phone'=>'nullable|string|max:40','email'=>'nullable|email|max:190','address'=>'nullable|string|max:1000']); \App\Models\StockInventorySupplier::create($d); return back()->with('inventory_message','Supplier added.'); })->name('stock-inventory.suppliers.store');
+        Route::post('/stock-inventory/suppliers', function(\Illuminate\Http\Request $r){
+            $data = $r->validate(['name'=>'required|string|max:160','contact_person'=>'nullable|string|max:160','phone'=>'nullable|string|max:40','email'=>'nullable|email|max:190','website'=>'nullable|url|max:255','address'=>'nullable|string|max:1000','status'=>'sometimes|in:active,inactive','notes'=>'nullable|string|max:1000','logo'=>['nullable',\Illuminate\Validation\Rules\File::image()->max(2048)]]); $data['status']=$data['status']??'active';
+            if ($r->hasFile('logo')) $data['logo_path'] = $r->file('logo')->storePublicly('stock-inventory/providers','public');
+            unset($data['logo']);
+            \App\Models\StockInventorySupplier::create($data);
+            return back()->with('inventory_message','Provider added.');
+        })->name('stock-inventory.suppliers.store');
+        Route::put('/stock-inventory/suppliers/{supplier}', function(\Illuminate\Http\Request $r, \App\Models\StockInventorySupplier $supplier){
+            $data = $r->validate(['name'=>'required|string|max:160','contact_person'=>'nullable|string|max:160','phone'=>'nullable|string|max:40','email'=>'nullable|email|max:190','website'=>'nullable|url|max:255','address'=>'nullable|string|max:1000','status'=>'required|in:active,inactive','notes'=>'nullable|string|max:1000','logo'=>['nullable',\Illuminate\Validation\Rules\File::image()->max(2048)]]);
+            $oldLogo = $supplier->logo_path;
+            if ($r->hasFile('logo')) {
+                $data['logo_path'] = $r->file('logo')->storePublicly('stock-inventory/providers','public');
+            }
+            unset($data['logo']);
+            $supplier->update($data);
+            if ($r->hasFile('logo') && $oldLogo) \Illuminate\Support\Facades\Storage::disk('public')->delete($oldLogo);
+            return back()->with('inventory_message','Provider updated.');
+        })->name('stock-inventory.suppliers.update');
         Route::post('/stock-inventory/suppliers/{supplier}/payments', function(\Illuminate\Http\Request $r, \App\Models\StockInventorySupplier $supplier){ $d=$r->validate(['payment_date'=>'required|date','amount'=>'required|numeric|min:0.01','method'=>'required|in:cash,bank,bkash,nagad,rocket,other','reference'=>'nullable|string|max:120','notes'=>'nullable|string|max:1000']); \App\Models\StockInventorySupplierPayment::create($d+['supplier_id'=>$supplier->id,'recorded_by'=>auth()->id()]); return back()->with('inventory_message','Supplier payment recorded.'); })->name('stock-inventory.suppliers.payments.store');
         Route::get('/stock-inventory/purchases', function(){ return view('xlink.stock-inventory',['tab'=>'purchases','title'=>'Purchases','products'=>\App\Models\StockInventoryProduct::orderBy('name')->get(),'suppliers'=>\App\Models\StockInventorySupplier::withSum('purchases as purchase_total','total_amount')->withSum('payments as paid_total','amount')->orderBy('name')->get(),'purchases'=>\App\Models\StockInventoryPurchase::with(['supplier','items.product'])->latest('purchase_date')->paginate(25),'stats'=>[]]); })->name('stock-inventory.purchases');
         Route::post('/stock-inventory/purchases', function(\Illuminate\Http\Request $r){
-            $d=$r->validate(['supplier_id'=>'nullable|exists:stock_inventory_suppliers,id','invoice_no'=>'nullable|string|max:120','purchase_date'=>'required|date','product_id'=>'required|exists:stock_inventory_products,id','quantity'=>'required|integer|min:1','unit_cost'=>'required|numeric|min:0','notes'=>'nullable|string|max:1000']);
-            $total=(float)$d['quantity']*(float)$d['unit_cost'];
+            if (!$r->has('items') && $r->filled('product_id')) {
+                $r->merge(['items'=>[['product_id'=>$r->input('product_id'),'quantity'=>$r->input('quantity'),'unit_cost'=>$r->input('unit_cost')]]]);
+            }
+            $d=$r->validate([
+                'supplier_id'=>'nullable|exists:stock_inventory_suppliers,id',
+                'invoice_no'=>'nullable|string|max:120',
+                'purchase_date'=>'required|date',
+                'items'=>'required|array|min:1',
+                'items.*.product_id'=>'required|integer|distinct|exists:stock_inventory_products,id',
+                'items.*.quantity'=>'required|integer|min:1',
+                'items.*.unit_cost'=>'required|numeric|min:0',
+                'notes'=>'nullable|string|max:1000',
+            ]);
+            $total=round(collect($d['items'])->sum(fn($item)=>(int)$item['quantity']*(float)$item['unit_cost']),2);
             \Illuminate\Support\Facades\DB::transaction(function() use($d,$total){
-                $product=\App\Models\StockInventoryProduct::whereKey($d['product_id'])->lockForUpdate()->firstOrFail();
-                abort_if($product->status!=='active',422,'Inactive products cannot receive purchases.');
-                $oldQuantity=(int)$product->quantity;
-                $newQuantity=$oldQuantity+(int)$d['quantity'];
-                $oldValue=$oldQuantity*(float)$product->unit_cost;
-                $newAverageCost=$newQuantity>0 ? (($oldValue+$total)/$newQuantity) : (float)$d['unit_cost'];
-                $purchase=\App\Models\StockInventoryPurchase::create(['supplier_id'=>$d['supplier_id']??null,'invoice_no'=>$d['invoice_no']??null,'purchase_date'=>$d['purchase_date'],'total_amount'=>$total,'status'=>'received','notes'=>$d['notes']??null]);
-                \App\Models\StockInventoryPurchaseItem::create(['purchase_id'=>$purchase->id,'product_id'=>$product->id,'quantity'=>$d['quantity'],'unit_cost'=>$d['unit_cost'],'line_total'=>$total]);
-                $product->update(['quantity'=>$newQuantity,'unit_cost'=>round($newAverageCost,2)]);
-                \App\Models\StockInventoryMovement::create(['product_id'=>$product->id,'movement_type'=>'stock-in','quantity'=>(int)$d['quantity'],'reference'=>$d['invoice_no']??('Purchase #'.$purchase->id),'source'=>isset($d['supplier_id'])?\App\Models\StockInventorySupplier::whereKey($d['supplier_id'])->value('name'):null,'notes'=>'Received purchase #'.$purchase->id.($d['notes']?' — '.$d['notes']:'')]);
+                $purchase=\App\Models\StockInventoryPurchase::create([
+                    'supplier_id'=>$d['supplier_id']??null,'invoice_no'=>$d['invoice_no']??null,
+                    'purchase_date'=>$d['purchase_date'],'total_amount'=>$total,'status'=>'received','notes'=>$d['notes']??null,
+                ]);
+                $providerName=isset($d['supplier_id']) ? \App\Models\StockInventorySupplier::whereKey($d['supplier_id'])->value('name') : null;
+                foreach (collect($d['items'])->sortBy('product_id') as $item) {
+                    $product=\App\Models\StockInventoryProduct::whereKey($item['product_id'])->lockForUpdate()->firstOrFail();
+                    abort_if($product->status!=='active',422,'Inactive products cannot receive purchases.');
+                    $quantity=(int)$item['quantity'];
+                    $lineTotal=round($quantity*(float)$item['unit_cost'],2);
+                    $oldQuantity=(int)$product->quantity;
+                    $newQuantity=$oldQuantity+$quantity;
+                    $oldValue=$oldQuantity*(float)$product->unit_cost;
+                    $newAverageCost=$newQuantity>0 ? (($oldValue+$lineTotal)/$newQuantity) : (float)$item['unit_cost'];
+                    $purchase->items()->create(['product_id'=>$product->id,'quantity'=>$quantity,'unit_cost'=>$item['unit_cost'],'line_total'=>$lineTotal]);
+                    $product->update(['quantity'=>$newQuantity,'unit_cost'=>round($newAverageCost,2)]);
+                    \App\Models\StockInventoryMovement::create([
+                        'product_id'=>$product->id,'movement_type'=>'stock-in','quantity'=>$quantity,
+                        'reference'=>$d['invoice_no']??('Purchase #'.$purchase->id),'source'=>$providerName,
+                        'notes'=>'Received purchase #'.$purchase->id.($d['notes']?' — '.$d['notes']:''),
+                    ]);
+                }
             });
-            return back()->with('inventory_message','Purchase received, stock updated, and movement ledger recorded.');
+            return back()->with('inventory_message','Purchase bill received, stock updated, and movement ledger recorded.');
         })->name('stock-inventory.purchases.store');
+
+        Route::get('/stock-inventory/clients', function(){
+            $clients = \App\Models\StockInventoryClient::withCount('saleInvoices')->orderBy('name')->paginate(25)->withQueryString();
+            return view('xlink.stock-inventory',['tab'=>'clients','clients'=>$clients,'stats'=>[]]);
+        })->name('stock-inventory.clients');
+        Route::post('/stock-inventory/clients', function(\Illuminate\Http\Request $r){
+            $data = $r->validate(['name'=>'required|string|max:160','contact_person'=>'nullable|string|max:160','phone'=>'nullable|string|max:40','email'=>'nullable|email|max:190','website'=>'nullable|url|max:255','address'=>'nullable|string|max:1000','status'=>'required|in:active,inactive','notes'=>'nullable|string|max:1000']);
+            \App\Models\StockInventoryClient::create($data);
+            return back()->with('inventory_message','Client added.');
+        })->name('stock-inventory.clients.store');
+        Route::put('/stock-inventory/clients/{client}', function(\Illuminate\Http\Request $r, \App\Models\StockInventoryClient $client){
+            $data = $r->validate(['name'=>'required|string|max:160','contact_person'=>'nullable|string|max:160','phone'=>'nullable|string|max:40','email'=>'nullable|email|max:190','website'=>'nullable|url|max:255','address'=>'nullable|string|max:1000','status'=>'required|in:active,inactive','notes'=>'nullable|string|max:1000']);
+            $client->update($data);
+            return back()->with('inventory_message','Client updated.');
+        })->name('stock-inventory.clients.update');
+
+        Route::get('/stock-inventory/sale-invoices', function(){
+            $invoices = \App\Models\StockInventorySaleInvoice::with(['client','items.product'])->latest('invoice_date')->latest('id')->paginate(25)->withQueryString();
+            $clients = \App\Models\StockInventoryClient::where('status','active')->orderBy('name')->get();
+            $products = \App\Models\StockInventoryProduct::where('status','active')->where('quantity','>',0)->orderBy('name')->get();
+            return view('xlink.stock-inventory',['tab'=>'sale-invoices','invoices'=>$invoices,'clients'=>$clients,'products'=>$products,'stats'=>[]]);
+        })->name('stock-inventory.sale-invoices');
+        Route::post('/stock-inventory/sale-invoices', function(\Illuminate\Http\Request $r){
+            $data = $r->validate([
+                'invoice_no'=>'nullable|string|max:80|unique:stock_inventory_sale_invoices,invoice_no',
+                'client_id'=>'required|exists:stock_inventory_clients,id',
+                'invoice_date'=>'required|date',
+                'items'=>'required|array|min:1',
+                'items.*.product_id'=>'required|integer|distinct|exists:stock_inventory_products,id',
+                'items.*.quantity'=>'required|integer|min:1',
+                'items.*.unit_price'=>'nullable|numeric|min:0',
+                'discount_amount'=>'nullable|numeric|min:0',
+                'tax_amount'=>'nullable|numeric|min:0',
+                'paid_amount'=>'nullable|numeric|min:0',
+                'notes'=>'nullable|string|max:1000',
+            ]);
+            $client = \App\Models\StockInventoryClient::findOrFail($data['client_id']);
+            abort_if($client->status !== 'active',422,'Inactive clients cannot receive a new sale invoice.');
+            $discount = (float)($data['discount_amount'] ?? 0);
+            $tax = (float)($data['tax_amount'] ?? 0);
+            $paid = (float)($data['paid_amount'] ?? 0);
+            $invoice = \Illuminate\Support\Facades\DB::transaction(function() use($data,$client,$discount,$tax,$paid) {
+                $lines = [];
+                $subtotal = 0.0;
+                $items = collect($data['items'])->sortBy('product_id');
+                foreach ($items as $index => $item) {
+                    $product = \App\Models\StockInventoryProduct::whereKey($item['product_id'])->lockForUpdate()->firstOrFail();
+                    if ($product->status !== 'active') {
+                        throw \Illuminate\Validation\ValidationException::withMessages(["items.{$index}.product_id"=>'Inactive products cannot be sold.']);
+                    }
+                    if ((int)$product->quantity < (int)$item['quantity']) {
+                        throw \Illuminate\Validation\ValidationException::withMessages(["items.{$index}.quantity"=>'Insufficient stock for this sale.']);
+                    }
+                    $unitPrice = array_key_exists('unit_price',$item) && $item['unit_price'] !== null && $item['unit_price'] !== ''
+                        ? (float)$item['unit_price'] : (float)$product->selling_price;
+                    if ($unitPrice <= 0) {
+                        throw \Illuminate\Validation\ValidationException::withMessages(["items.{$index}.unit_price"=>'Enter a selling price for this product.']);
+                    }
+                    $lineTotal = round($unitPrice * (int)$item['quantity'],2);
+                    $subtotal += $lineTotal;
+                    $lines[] = ['product'=>$product,'quantity'=>(int)$item['quantity'],'unit_price'=>$unitPrice,'line_total'=>$lineTotal];
+                }
+                $subtotal = round($subtotal,2);
+                if ($discount > $subtotal) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['discount_amount'=>'Discount cannot exceed the invoice subtotal.']);
+                }
+                $total = round($subtotal - $discount + $tax,2);
+                if ($paid > $total) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['paid_amount'=>'Paid amount cannot exceed the invoice total.']);
+                }
+                $invoiceNo = $data['invoice_no'] ?? ('SI-'.now()->format('Ymd-His').'-'.\Illuminate\Support\Str::upper(\Illuminate\Support\Str::random(4)));
+                $status = $paid >= $total ? 'paid' : ($paid > 0 ? 'partial' : 'unpaid');
+                $invoice = \App\Models\StockInventorySaleInvoice::create([
+                    'invoice_no'=>$invoiceNo,'client_id'=>$client->id,'invoice_date'=>$data['invoice_date'],
+                    'subtotal_amount'=>$subtotal,'discount_amount'=>$discount,'tax_amount'=>$tax,
+                    'total_amount'=>$total,'paid_amount'=>$paid,'status'=>$status,
+                    'notes'=>$data['notes'] ?? null,'recorded_by'=>auth()->id(),
+                ]);
+                foreach ($lines as $line) {
+                    $line['product']->decrement('quantity',$line['quantity']);
+                    $invoice->items()->create([
+                        'product_id'=>$line['product']->id,'quantity'=>$line['quantity'],
+                        'unit_price'=>$line['unit_price'],'line_total'=>$line['line_total'],
+                    ]);
+                    \App\Models\StockInventoryMovement::create([
+                        'product_id'=>$line['product']->id,'movement_type'=>'sale','quantity'=>$line['quantity'],
+                        'reference'=>$invoice->invoice_no,'source'=>'Stock Inventory','destination'=>$client->name,
+                        'notes'=>'Sale invoice '.$invoice->invoice_no,
+                    ]);
+                }
+                return $invoice;
+            });
+            return redirect()->route('stock-inventory.sale-invoices')->with('inventory_message','Sale invoice created, stock updated, and movement ledger recorded.');
+        })->name('stock-inventory.sale-invoices.store');
+        Route::get('/stock-inventory/sale-invoices/{invoice}/print', function(\App\Models\StockInventorySaleInvoice $invoice){
+            $invoice->load(['client','items.product']);
+            return view('xlink.stock-inventory-sale-invoice-print',['invoice'=>$invoice]);
+        })->name('stock-inventory.sale-invoices.print');
         Route::get('/stock-inventory/assets', function(){ $q=trim((string)request('q','')); $type=trim((string)request('asset_type','')); $status=trim((string)request('status','')); $query=\App\Models\StockInventoryAsset::with('product')->latest('id'); if($q!=='')$query->where(function($x)use($q){$x->where('asset_tag','like',"%$q%")->orWhere('serial_no','like',"%$q%")->orWhere('mac_address','like',"%$q%")->orWhere('vendor','like',"%$q%")->orWhere('model','like',"%$q%")->orWhere('location','like',"%$q%");}); if($type!=='')$query->where('asset_type',$type); if($status!=='')$query->where('status',$status); return view('xlink.stock-inventory',['tab'=>'assets','products'=>\App\Models\StockInventoryProduct::orderBy('name')->get(),'assets'=>$query->paginate(25)->withQueryString(),'stats'=>[]]); })->name('stock-inventory.assets');
         Route::post('/stock-inventory/assets', function(\Illuminate\Http\Request $r){ $d=$r->validate(['asset_type'=>'required|string|max:40','product_id'=>'nullable|exists:stock_inventory_products,id','asset_tag'=>'nullable|string|max:120','serial_no'=>'nullable|string|max:160','mac_address'=>'nullable|string|max:80','vendor'=>'nullable|string|max:120','model'=>'nullable|string|max:120','status'=>'required|string|max:40','location'=>'nullable|string|max:160','assigned_to'=>'nullable|string|max:160','purchase_date'=>'nullable|date','warranty_end'=>'nullable|date','reference'=>'nullable|string|max:120','notes'=>'nullable|string|max:1000']); \App\Models\StockInventoryAsset::create($d); return back()->with('inventory_message','Network asset saved.'); })->name('stock-inventory.assets.store');
         Route::get('/stock-inventory/reports', function(){
@@ -1183,10 +1446,10 @@ Route::middleware([
                 'recentNotifications','recentConversations'
             ) + ['tab'=>'dashboard']);
         })->name('xlink.communication-center');
-        Route::get('/communication-center/chat', function () {
-            $tickets = \App\Models\SupportTicket::with('customer')->latest()->paginate(20)->withQueryString();
-            return view('xlink.communication-center', ['tab'=>'chat','tickets'=>$tickets]);
-        })->name('communication-center.chat');
+        Route::get('/support-call-centre', [\App\Http\Controllers\SupportCallCenterController::class, 'index'])->name('xlink.support-call-centre');
+        Route::patch('/support-call-centre/callbacks/{callback}', [\App\Http\Controllers\SupportCallCenterController::class, 'updateCallback'])->name('support-call-centre.callbacks.update');
+        Route::get('/communication-center/chat', \App\Livewire\SupportChatWorkspace::class)->name('communication-center.chat');
+        Route::get('/communication-center/automations', \App\Livewire\SupportChatAutomationManager::class)->name('communication-center.automations');
         Route::get('/communication-center/settings', function () {
             $whatsapp = \App\Models\MainSiteData::where('type','site_whatsapp')->value('value');
             return view('xlink.communication-center', ['tab'=>'settings','whatsapp'=>$whatsapp]);
@@ -1283,6 +1546,8 @@ Route::middleware([
             return view('xlink.communication-center', ['tab'=>'whatsapp','tickets'=>$tickets]);
         })->name('communication-center.whatsapp');
         Route::get('/support-center', [SupportCenterController::class, 'dashboard'])->name('xlink.support-center');
+        Route::get('/employee-tasks', \App\Livewire\EmployeeTaskBoard::class)->name('employee-tasks');
+        Route::get('/network/auto-suspend', \App\Livewire\NetworkAutomationPolicySettings::class)->name('network.auto-suspend');
         Route::get('/support-center/tickets', [SupportCenterController::class, 'tickets'])->name('support-center.tickets');
         Route::get('/support-center/tickets/export', [SupportCenterController::class, 'exportTickets'])->name('support-center.tickets-export');
         Route::get('/support-center/tickets/create', [SupportCenterController::class, 'createTicket'])->name('support-center.create-ticket');
@@ -1292,6 +1557,8 @@ Route::middleware([
         Route::get('/support-center/sales-queries/create', [SupportCenterController::class, 'createSalesQuery'])->name('support-center.sales-create');
         Route::post('/support-center/sales-queries', [SupportCenterController::class, 'storeSalesQuery'])->name('support-center.sales-store');
         Route::put('/support-center/sales-queries/{query}', [SupportCenterController::class, 'updateSalesQuery'])->name('support-center.sales-update');
+        Route::get('/support-center/contact-inquiries', [SupportCenterController::class, 'contactInquiries'])->name('support-center.contact-inquiries');
+        Route::put('/support-center/contact-inquiries/{inquiry}', [SupportCenterController::class, 'updateContactInquiry'])->name('support-center.contact-inquiries.update');
         Route::get('/support-center/kyc', [SupportCenterController::class, 'kyc'])->name('support-center.kyc');
         Route::put('/support-center/kyc/{kyc}', [SupportCenterController::class, 'updateKyc'])->name('support-center.kyc-update');
         Route::get('/support-center/templates', [SupportCenterController::class, 'templates'])->name('support-center.templates');
@@ -1494,6 +1761,10 @@ Route::middleware([
                 return back()->with('email_test_success',false)->with('email_test_message','Test email failed. Verify SMTP host, port, encryption, credentials and outbound network access.');
             }
         })->name('company-settings.email.test');
+
+        Route::get('/settings/app-activation', [\App\Http\Controllers\MobileAppActivationController::class, 'index'])->name('mobile-app-activation');
+        Route::post('/settings/app-activation/pairing-sessions', [\App\Http\Controllers\MobileAppActivationController::class, 'createPairingSession'])->name('mobile-app-activation.sessions.store');
+        Route::get('/settings/app-activation/pairing-sessions/{pairingSession}/status', [\App\Http\Controllers\MobileAppActivationController::class, 'pairingSessionStatus'])->name('mobile-app-activation.sessions.status');
 
         Route::get('/system-settings', function () {
             $debug = config('app.debug') ? 'ON' : 'OFF';
@@ -1753,6 +2024,10 @@ Route::middleware(EnsurePortalPort::class)->group(function () {
     Route::post('/recharge/voucher', [PortalVoucherController::class, 'redeem'])->name('portal.voucher.redeem');
 });
 
+Route::get('/billing/reminder-payment/{customer}', [\App\Http\Controllers\ReminderPaymentLinkController::class, 'show'])
+    ->middleware('signed')
+    ->name('billing.reminder-payment');
+
 // Final fallback: redirect unknown external hosts/IP requests without shadowing application routes.
 Route::any('{any}', function () use ($baseDomain) {
     $host = request()->getHost();
@@ -1764,4 +2039,3 @@ Route::any('{any}', function () use ($baseDomain) {
 
     return redirect()->away(config('app.url') . '/warning');
 })->where('any', '.*');
-

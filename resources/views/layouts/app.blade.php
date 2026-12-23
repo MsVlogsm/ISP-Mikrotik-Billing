@@ -5,7 +5,6 @@
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="theme-color" content="#ffffff">
     <!-- ===============================================-->
@@ -29,6 +28,7 @@
     @filamentStyles
     <link rel="stylesheet" href="{{ asset('css/filament/filament/app.css') }}">
     <link rel="stylesheet" href="{{ asset('css/xlink-dark-mode-readability.css') }}?v={{ filemtime(public_path('css/xlink-dark-mode-readability.css')) }}">
+    <link rel="stylesheet" href="{{ asset('xlink-dashboard/xlink-admin-shell-refresh.css') }}?v={{ filemtime(public_path('xlink-dashboard/xlink-admin-shell-refresh.css')) }}">
     @livewireStyles
     <!-- ===============================================-->
     <!--    Stylesheets-->
@@ -170,6 +170,9 @@
     <!--    End of Main Content-->
     <!-- ===============================================-->
     @include('layouts.partials.customize')
+    @if (auth()->check() && !auth()->user()->hasRole('Reseller') && (auth()->user()->roles()->exists() || auth()->user()->permissions()->exists()))
+        @include('layouts.partials.template-customizer')
+    @endif
     @auth
         @include('layouts.partials.ai-engineer-floating')
     @endauth
@@ -453,6 +456,10 @@
            });
         });
     </script>
+
+    @auth
+        @livewire('global-undo-controls')
+    @endauth
 
     @stack('scripts')
 </body>

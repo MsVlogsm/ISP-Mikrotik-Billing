@@ -122,11 +122,11 @@
     </div>
 
     <div class="card border-0 shadow-sm m-sm-0 m-md-3 p-0 overflow-hidden customer-table-card">
-        <div class="table-responsive bg-white px-3 pb-3" wire:ignore>
+        <div class="customer-table-container bg-white px-3 pb-3" wire:ignore>
             <table class="customer-table customer-table--compact table table-hover custom-data-table border-0 w-100" style="width:100%">
                 <thead class="bg-light">
                     <tr>
-                        <th class="text-center" style="width:36px;"><input type="checkbox" id="select-all-customers" class="form-check-input" title="{{ __('Select All') }}" aria-label="{{ __('Select All') }}"></th>
+                        <th class="text-center" style="width:36px;"></th>
                         <th>{{ __('CID') }}</th>
                         <th>{{ __('Customer') }}</th>
                         <th>{{ __('Connection') }}</th>
@@ -573,7 +573,7 @@
         html[data-bs-theme="dark"] .customer-filter-actions-label {
             color: #a9bfd9;
         }
-        .customer-table-card .table-responsive {
+        .customer-table-card .customer-table-container {
             border-radius: 14px;
         }
         .custom-data-table {
@@ -764,10 +764,31 @@
             font-size: 0.8rem;
             color: #6c757d;
         }
+        .customer-table-card .dt-scroll .dt-scroll-body {
+            border-bottom: 0 !important;
+        }
 
         /* Sweet Billing-inspired compact customer rows. Keep every data field and action. */
-        .customer-table-card .table-responsive {
+        .customer-table-card .customer-table-container {
             padding: 0 .5rem .5rem !important;
+        }
+        @media (max-width: 767.98px) {
+            .customer-table-card .dt-paging,
+            .customer-table-card .dt-paging nav,
+            .customer-table-card .dt-paging .pagination {
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: .15rem;
+            }
+            .customer-table-card .dt-paging .dt-paging-button {
+                padding: .3rem .5rem !important;
+                margin: .05rem !important;
+            }
+            .customer-table-card .dt-info {
+                width: 100%;
+                text-align: center;
+            }
         }
         .customer-table--compact {
             border-collapse: separate !important;
@@ -906,6 +927,9 @@
             var table = $('.customer-table').DataTable({
                 processing: true,
                 // serverSide: true,
+                scrollX: true,
+                scrollCollapse: true,
+                rowId: 'customer_unique_id',
                 pagingType: 'full_numbers',
                 pageLength: 50,
                 lengthChange: true,
@@ -914,7 +938,11 @@
                     [10, 25, 50, 100, -1],
                     [10, 25, 50, 100, 'All']
                 ],
-                select: true,
+                select: {
+                    style: 'multi',
+                    selector: 'td:first-child',
+                    headerCheckbox: 'select-page'
+                },
                 dom: '<"d-flex flex-column flex-md-row justify-content-md-between align-items-center gap-2 mb-3"Bf>rt<"d-flex flex-column flex-md-row justify-content-md-between align-items-center gap-2 mt-3"ip>',
                 buttons: [
                     'pageLength',
@@ -989,14 +1017,14 @@
                     }
                 },
                 columns: [
-                    { data: 'DT_RowIndex', name: 'DT_RowIndex', title: '<input type="checkbox" id="select-all-customers" class="form-check-input" title="{{ __('Select All') }}" aria-label="{{ __('Select All') }}">', searchable: false, orderable: false, className: 'text-center', render: function(data, type, row) { return '<input type="checkbox" class="customer-select form-check-input" value="'+(row.customer_unique_id || '')+'">'; } },
+                    { data: 'customer_unique_id', name: 'customer_unique_id', title: '', searchable: false, orderable: false, className: 'text-center', render: $.fn.dataTable.render.select() },
                     { data: 'cid', name: 'customer_unique_id', title: '{{ __('CID') }}', className: 'text-start' },
                     { data: 'customer_name_display', name: 'customer_name', title: '{{ __('Customer') }}', className: 'text-start' },
                     { data: 'connection', name: 'ppp_user.username', title: '{{ __('Connection') }}', className: 'text-start' },
                     { data: 'mobile_display', name: 'mobile', title: '{{ __('Mobile') }}', className: 'text-start' },
                     { data: 'package_display', name: 'package.package', title: '{{ __('Package') }}', className: 'text-start' },
                     { data: 'onu_rx_power_display', name: 'onu_rx_power_display', title: '{{ __('ONU RX Power') }}', orderable: false, searchable: false, className: 'text-start' },
-                    { data: 'billing_date_display', name: 'billing.auto_disable_date', title: '{{ __('Billing Date') }}', className: 'text-start' },
+                    { data: 'billing_date_display', name: 'connection_date', title: '{{ __('Billing Date') }}', className: 'text-start' },
                     { data: 'balance_display', name: 'billing.due_amount', title: '{{ __('Balance') }}', className: 'text-end' },
                     { data: 'expiry_display', name: 'billing.auto_disable_date', title: '{{ __('Expiry') }}', className: 'text-start' },
                     { data: 'address_display', name: 'customers_address', title: '{{ __('Address') }}', className: 'text-start' },
@@ -1005,6 +1033,23 @@
                     { data: 'action', name: 'action', title: '{{ __('Actions') }}', orderable: false, searchable: false, className: 'text-center' }
                 ]
             });
+
+            function prepareCustomerActionDropdowns() {
+                if (!window.bootstrap?.Dropdown) return;
+
+                table.table().container().querySelectorAll('.customer-row-actions .dropdown-toggle').forEach((toggle) => {
+                    window.bootstrap.Dropdown.getOrCreateInstance(toggle, {
+                        boundary: 'viewport',
+                        popperConfig: (defaultPopperConfig) => ({
+                            ...defaultPopperConfig,
+                            strategy: 'fixed',
+                        }),
+                    });
+                });
+            }
+
+            table.on('draw', prepareCustomerActionDropdowns);
+            prepareCustomerActionDropdowns();
 
             function updateCustomerCount() {
                 var count = table.page.info().recordsTotal;
@@ -1018,27 +1063,15 @@
             }
 
             function updateBulkClientSelectionCount() {
-                $('#bulk-client-selected-count').text($('.customer-select:checked').length);
+                $('#bulk-client-selected-count').text(table.rows({ selected: true }).count());
             }
 
             table.on('draw', function () {
                 updateCustomerCount();
-                $('#select-all-customers').prop('checked', false);
                 updateBulkClientSelectionCount();
             });
 
-            // Select/unselect all customers visible on the current page.
-            $(document).off('change.customerSelectAll', '#select-all-customers').on('change.customerSelectAll', '#select-all-customers', function () {
-                $('.customer-select').prop('checked', this.checked);
-                updateBulkClientSelectionCount();
-            });
-
-            $(document).off('change.customerSelect', '.customer-select').on('change.customerSelect', '.customer-select', function () {
-                const total = $('.customer-select').length;
-                const selected = $('.customer-select:checked').length;
-                $('#select-all-customers').prop('checked', total > 0 && total === selected);
-                updateBulkClientSelectionCount();
-            });
+            table.on('select.dt deselect.dt', updateBulkClientSelectionCount);
             
             // Logic to reset table search when a filter is clicked
             function resetTableState() {
@@ -1047,18 +1080,21 @@
             }
 
             $('input[name="collection"]').on('change', function() { 
+                table.rows({ selected: true }).deselect();
                 resetTableState();
                 table.clear().draw(); 
                 table.ajax.reload(null, true); 
             });
 
             $('#router_filter').on('change', function() { 
+                table.rows({ selected: true }).deselect();
                 resetTableState();
                 table.clear().draw();
                 table.ajax.reload(null, true); 
             });
 
             $('#reset_table').on('click', function() {
+                table.rows({ selected: true }).deselect();
                 $('#router_filter').val('');
                 $('#all_active_list').prop('checked', true);
                 resetTableState();
@@ -1067,9 +1103,9 @@
             });
 
             window.openBulkClientChange = function() {
-                const selectedCustomerIds = $('.customer-select:checked').map(function () {
-                    return String(this.value || '').trim();
-                }).get().filter(Boolean);
+                const selectedCustomerIds = table.rows({ selected: true }).data().toArray()
+                    .map(row => String(row.customer_unique_id || '').trim())
+                    .filter(Boolean);
 
                 if (!selectedCustomerIds.length) {
                     Swal.fire({
@@ -1187,6 +1223,32 @@
                 button.innerHTML = '<span class=\"spinner-border spinner-border-sm me-1\" role=\"status\"></span><span>Syncing…</span>';
                 Livewire.dispatch('sync-customer-onu', { id: encryptedCustomerId });
             };
+
+            const customerOnuSyncPollers = new Map();
+
+            $wire.on('customer-onu-sync-queued', (event) => {
+                const encryptedCustomerId = event.encryptedCustomerId;
+                if (!encryptedCustomerId) return;
+
+                const existingPoller = customerOnuSyncPollers.get(encryptedCustomerId);
+                if (existingPoller) clearInterval(existingPoller);
+
+                const poller = setInterval(async () => {
+                    try {
+                        const completed = await $wire.$call('checkCustomerOnuSync', encryptedCustomerId);
+                        if (completed) {
+                            clearInterval(poller);
+                            customerOnuSyncPollers.delete(encryptedCustomerId);
+                        }
+                    } catch (error) {
+                        clearInterval(poller);
+                        customerOnuSyncPollers.delete(encryptedCustomerId);
+                        console.error('Customer ONU sync status check failed', error);
+                    }
+                }, 3000);
+
+                customerOnuSyncPollers.set(encryptedCustomerId, poller);
+            });
 
             $wire.on('customer-onu-sync-complete', () => {
                 table.ajax.reload(null, false);

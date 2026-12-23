@@ -30,6 +30,45 @@ class BridgeFdbSnmpServiceTest extends TestCase
         ], $result);
     }
 
+    public function test_vsol_cmac_table_joins_exact_mac_vlan_type_and_port_columns(): void
+    {
+        $service = app(BridgeFdbSnmpService::class);
+        $method = new ReflectionMethod($service, 'normalizeVsolCmacRows');
+        $method->setAccessible(true);
+
+        $result = $method->invoke($service,
+            [
+                '.1.3.6.1.4.1.37950.1.1.5.10.3.2.1.2.1' => 'INTEGER: 3362',
+                '.1.3.6.1.4.1.37950.1.1.5.10.3.2.1.2.2' => 'INTEGER: 4095',
+            ],
+            [
+                '.1.3.6.1.4.1.37950.1.1.5.10.3.2.1.3.1' => 'Hex-STRING: AA BB CC DD EE 11',
+                '.1.3.6.1.4.1.37950.1.1.5.10.3.2.1.3.2' => 'Hex-STRING: AA BB CC DD EE 12',
+            ],
+            [
+                '.1.3.6.1.4.1.37950.1.1.5.10.3.2.1.4.1' => 'INTEGER: 1',
+                '.1.3.6.1.4.1.37950.1.1.5.10.3.2.1.4.2' => 'INTEGER: 0',
+            ],
+            [
+                '.1.3.6.1.4.1.37950.1.1.5.10.3.2.1.5.1' => 'STRING: "EPON0/1:12"',
+                '.1.3.6.1.4.1.37950.1.1.5.10.3.2.1.5.2' => 'STRING: "EPON0/1:13"',
+            ]
+        );
+
+        $this->assertCount(1, $result);
+        $this->assertSame([
+            'mac_address' => 'aa:bb:cc:dd:ee:11',
+            'vlan_id' => 3362,
+            'fdb_id' => null,
+            'bridge_port' => null,
+            'if_index' => null,
+            'interface_name' => 'EPON0/1:12',
+            'entry_status' => 'learned',
+            'status_code' => null,
+            'source' => 'vsol-cmac',
+        ], $result[0]);
+    }
+
     public function test_indexed_integer_values_preserve_composite_fdb_indexes_and_numeric_bridge_port_indexes(): void
     {
         $service = app(BridgeFdbSnmpService::class);
@@ -49,6 +88,32 @@ class BridgeFdbSnmpServiceTest extends TestCase
         ], '1.3.6.1.2.1.17.1.4.1.2');
 
         $this->assertSame(42, $bridgePorts[7]);
+    }
+
+    public function test_interface_index_uses_confirmed_direct_if_mib_index_when_bridge_mapping_is_missing(): void
+    {
+        $service = app(BridgeFdbSnmpService::class);
+        $method = new ReflectionMethod($service, 'resolveInterfaceIndex');
+
+        $this->assertSame(101, $method->invoke($service, 1, [1 => 101], [126 => 'EPON0/4:12'], [101 => 'GE0/1']));
+        $this->assertSame(126, $method->invoke($service, 126, [1 => 101], [126 => 'EPON0/4:12'], []));
+        $this->assertNull($method->invoke($service, 999, [1 => 101], [], []));
+    }
+
+    public function test_indexed_interface_values_remove_snmp_type_prefix_and_quotes(): void
+    {
+        $service = app(BridgeFdbSnmpService::class);
+        $method = new ReflectionMethod($service, 'indexedValues');
+
+        $result = $method->invoke($service, [
+            '.1.3.6.1.2.1.31.1.1.1.1.126' => 'STRING: "EPON0/4:12"',
+            '.1.3.6.1.2.1.31.1.1.1.1.1' => 'STRING: "GE0/1"',
+        ], '1.3.6.1.2.1.31.1.1.1.1');
+
+        $this->assertSame([
+            126 => 'EPON0/4:12',
+            1 => 'GE0/1',
+        ], $result);
     }
 
     public function test_poll_without_a_read_only_community_records_an_error_without_network_writes(): void

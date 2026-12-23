@@ -37,6 +37,8 @@ class SupportTickets extends Page
 
     public string $category = 'connection';
 
+    public int $satisfactionRating = 5;
+
     public bool $showForm = false;
 
     // View/Edit ticket
@@ -129,6 +131,36 @@ class SupportTickets extends Page
 
         $this->loadTickets();
         $this->dispatch('notify', type: 'success', message: 'Support ticket has been closed successfully.');
+    }
+
+    public function submitSatisfactionRating(int $id): void
+    {
+        $ticket = SupportTicket::findOrFail($id);
+
+        if (! $this->customer || $ticket->customer_unique_id !== $this->customer->customer_unique_id) {
+            abort(403);
+        }
+
+        abort_unless($ticket->status === 'closed', 403, 'Ticket must be closed before rating.');
+
+        if ($ticket->satisfaction_rating !== null) {
+            $this->dispatch('notify', type: 'warning', message: 'A rating has already been submitted for this ticket.');
+
+            return;
+        }
+
+        $validated = $this->validate([
+            'satisfactionRating' => ['required', 'integer', 'between:1,5'],
+        ]);
+
+        $ticket->update([
+            'satisfaction_rating' => $validated['satisfactionRating'],
+            'satisfaction_rated_at' => now(),
+        ]);
+
+        $this->satisfactionRating = 5;
+        $this->loadTickets();
+        $this->dispatch('notify', type: 'success', message: 'Thank you for rating your support experience.');
     }
 
     public function closeView(): void

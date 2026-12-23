@@ -4,11 +4,16 @@ namespace Tests\Feature;
 
 use App\Models\CustomersInfo;
 use App\Models\NetworkInventoryDevice;
+use App\Models\OnuMacLedger;
 use App\Models\OltOnuCustomerMapping;
 use App\Models\PPPSecrets;
 use App\Models\RouterList;
 use App\Services\Olt\OltReadOnlyAdapterManager;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
 
 class SyncOltOnuMappingsTest extends TestCase
@@ -56,6 +61,7 @@ class SyncOltOnuMappingsTest extends TestCase
         array $extraOnuFields = [],
         string $resultStatus = 'ok',
         bool $includeReadOnlyMetadata = true,
+        array $additionalOnus = [],
     ): void {
         $manager = \Mockery::mock(OltReadOnlyAdapterManager::class);
         $manager->shouldReceive('read')->once()->with(\Mockery::on(
@@ -63,13 +69,18 @@ class SyncOltOnuMappingsTest extends TestCase
         ))->andReturn([
             'ok' => true, 'status' => $resultStatus, 'message' => 'test response',
             'meta' => $includeReadOnlyMetadata
-                ? ['read_only' => true, 'writes_performed' => false]
+                ? [
+                    'read_only' => true,
+                    'writes_performed' => false,
+                    'onu_discovery_configured' => true,
+                    'onu_count' => 1 + count($additionalOnus),
+                ]
                 : ['read_only' => false, 'writes_performed' => false],
-            'onus' => [array_merge([
+            'onus' => array_merge([array_merge([
                 'onu_id' => '25', 'pon_port' => '1', 'onu_mac' => $mac,
                 'client_macs' => $clientMacs,
                 'status' => 'online', 'snmp_index' => '1.25',
-            ], $extraOnuFields)],
+            ], $extraOnuFields)], $additionalOnus),
         ]);
         $this->app->instance(OltReadOnlyAdapterManager::class, $manager);
     }
@@ -340,6 +351,133 @@ class SyncOltOnuMappingsTest extends TestCase
         $this->assertDatabaseCount('olt_monitoring_snapshots', 2);
     }
 
+    public function test_location_conflict_does_not_move_an_onu_mapping_onto_an_occupied_pon_index(): void
+    {
+        $olt = $this->olt();
+        $stableMac = '70:a5:6a:79:72:5e';
+        $occupiedMac = 'a2:4f:a2:72:fe:c0';
+
+        $stableMapping = OltOnuCustomerMapping::create([
+            'olt_device_id' => $olt->id,
+            'onu_id' => '7',
+            'pon_port' => '1',
+            'onu_mac' => $stableMac,
+            'status' => 'online',
+        ]);
+        $occupiedMapping = OltOnuCustomerMapping::create([
+            'olt_device_id' => $olt->id,
+            'onu_id' => '8',
+            'pon_port' => '2',
+            'onu_mac' => $occupiedMac,
+            'status' => 'offline',
+        ]);
+
+        $this->fakeAdapter($olt, $stableMac, [], [
+            'onu_id' => '8',
+            'pon_port' => '2',
+        ]);
+
+        $this->artisan('olt:sync-onu-mappings', ['--device' => $olt->id])
+            ->expectsOutputToContain("ONU 8: live PON 2/ONU 8 is already occupied by mapping #{$occupiedMapping->id}; existing mapping #{$stableMapping->id} was left unchanged for manual review.")
+            ->assertExitCode(0);
+
+        $stableMapping->refresh();
+        $occupiedMapping->refresh();
+
+        $this->assertSame('1', (string) $stableMapping->pon_port);
+        $this->assertSame('7', (string) $stableMapping->onu_id);
+        $this->assertSame($stableMac, $stableMapping->onu_mac);
+        $this->assertSame('2', (string) $occupiedMapping->pon_port);
+        $this->assertSame('8', (string) $occupiedMapping->onu_id);
+        $this->assertSame($occupiedMac, $occupiedMapping->onu_mac);
+        $this->assertDatabaseCount('olt_monitoring_snapshots', 0);
+    }
+
+    public function test_unique_index_race_skips_one_mapping_and_continues_refreshing_other_onus(): void
+    {
+        $olt = $this->olt();
+        $stableMac = '70:a5:6a:79:72:5e';
+        $nextMac = 'a4:b1:c1:22:33:66';
+        [$customer, $ppp] = $this->customer('BTRACE01', 'race.existing.customer', 'active', $stableMac);
+        $stableMapping = OltOnuCustomerMapping::create([
+            'olt_device_id' => $olt->id,
+            'customer_id' => $customer->id,
+            'ppp_user_id' => $ppp->id,
+            'onu_id' => '25',
+            'pon_port' => '1',
+            'onu_mac' => $stableMac,
+            'status' => 'online',
+            'rx_power' => -25.0,
+            'tx_power' => 1.8,
+            'opm_last_seen_at' => now()->subHours(2),
+        ]);
+
+        $eventName = 'eloquent.saving: '.OltOnuCustomerMapping::class;
+        $competingMappingId = null;
+        Event::listen($eventName, function ($mapping) use ($stableMapping, $olt, &$competingMappingId): void {
+            if ($competingMappingId !== null || ! $mapping->is($stableMapping)) {
+                return;
+            }
+
+            $competingMappingId = DB::table('olt_onu_customer_mappings')->insertGetId([
+                'olt_device_id' => $olt->id,
+                'onu_id' => '27',
+                'pon_port' => '2',
+                'onu_mac' => 'a4:b1:c1:22:33:77',
+                'status' => 'online',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            throw new UniqueConstraintViolationException(
+                'mysql',
+                'update `olt_onu_customer_mappings` set `pon_port` = ?, `onu_id` = ? where `id` = ?',
+                ['2', '27', $stableMapping->id],
+                new \PDOException("SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '3-2-27'")
+            );
+        });
+
+        $this->fakeAdapter($olt, $stableMac, [], [
+            'onu_id' => '27',
+            'pon_port' => '2',
+            'rx_power' => -22.1,
+            'tx_power' => 2.2,
+            'opm_source' => 'test-opm',
+        ], additionalOnus: [[
+            'onu_id' => '26',
+            'pon_port' => '1',
+            'onu_mac' => $nextMac,
+            'client_macs' => [],
+            'status' => 'online',
+            'snmp_index' => '1.26',
+            'rx_power' => -18.5,
+            'tx_power' => 2.1,
+            'opm_source' => 'test-opm',
+        ]]);
+
+        try {
+            $this->artisan('olt:sync-onu-mappings', ['--device' => $olt->id])
+                ->expectsOutputToContain('ONU 27: duplicate OLT/PON/ONU index conflict')
+                ->assertExitCode(0);
+            $this->assertNotNull($competingMappingId);
+        } finally {
+            Event::forget($eventName);
+        }
+
+        $stableMapping->refresh();
+        $this->assertSame('1', (string) $stableMapping->pon_port);
+        $this->assertSame('25', (string) $stableMapping->onu_id);
+        $this->assertSame($customer->id, $stableMapping->customer_id);
+        $this->assertSame($ppp->id, $stableMapping->ppp_user_id);
+
+        $nextMapping = OltOnuCustomerMapping::where('olt_device_id', $olt->id)
+            ->where('pon_port', '1')->where('onu_id', '26')->firstOrFail();
+        $this->assertEquals(-18.5, (float) $nextMapping->rx_power);
+        $this->assertEquals(2.1, (float) $nextMapping->tx_power);
+        $this->assertNotNull($nextMapping->opm_last_seen_at);
+        $this->assertDatabaseCount('olt_monitoring_snapshots', 0);
+    }
+
     public function test_partial_or_unverified_poll_does_not_claim_an_absent_onu_is_stale(): void
     {
         $olt = $this->olt();
@@ -359,5 +497,236 @@ class SyncOltOnuMappingsTest extends TestCase
 
         $this->assertDatabaseCount('olt_monitoring_snapshots', 0);
     }
+
+
+    public function test_auto_fixes_duplicate_onu_mac_when_one_live_location_and_exact_ledger_pair_are_verified(): void
+    {
+        $olt = $this->olt();
+        $mac = '00:11:46:0f:37:84';
+        [$customer, $ppp] = $this->customer('BT0001', 'm.osmangoni', 'active', $mac);
+
+        $canonical = OltOnuCustomerMapping::create([
+            'olt_device_id' => $olt->id,
+            'onu_id' => '30',
+            'pon_port' => '3',
+            'onu_mac' => $mac,
+            'status' => 'online',
+            'rx_power' => -14.1,
+            'tx_power' => 2.49,
+        ]);
+        $stale = OltOnuCustomerMapping::create([
+            'olt_device_id' => $olt->id,
+            'customer_id' => $customer->id,
+            'ppp_user_id' => $ppp->id,
+            'onu_id' => '21',
+            'pon_port' => '1',
+            'onu_mac' => $mac,
+            'status' => 'offline',
+            'rx_power' => -22.9,
+            'tx_power' => 2.4,
+            'last_seen_at' => now()->subHours(12),
+        ]);
+
+        OnuMacLedger::create([
+            'olt_device_id' => $olt->id,
+            'customer_id' => $customer->id,
+            'customer_unique_id' => $customer->customer_unique_id,
+            'pon_port' => '3',
+            'onu_id' => '30',
+            'current_mac' => $mac,
+            'service_type' => 'pppoe',
+            'pppoe_username' => $ppp->username,
+            'rx_power' => -14.1,
+            'tx_power' => 2.49,
+            'status' => 'online',
+            'first_seen_at' => now()->subDays(10),
+            'last_seen_at' => now()->subMinute(),
+        ]);
+
+        DB::table('olt_onu_customer_ppp_links')->insert([
+            'olt_onu_customer_mapping_id' => $canonical->id,
+            'customer_id' => $customer->id,
+            'ppp_user_id' => $ppp->id,
+            'client_mac' => '5c:e9:31:8a:f5:63',
+            'source' => 'test-live-pppoe-session',
+            'status' => 'active',
+            'first_seen_at' => now()->subDays(2),
+            'last_seen_at' => now()->subMinute(),
+            'created_at' => now()->subDays(2),
+            'updated_at' => now()->subMinute(),
+        ]);
+
+        $this->fakeAdapter($olt, $mac, [], [
+            'onu_id' => '30',
+            'pon_port' => '3',
+            'rx_power' => -14.12,
+            'tx_power' => 2.49,
+            'opm_source' => 'test-opm',
+        ], 'partial', true, [[
+            'onu_id' => '21',
+            'pon_port' => '1',
+            'onu_mac' => $mac,
+            'status' => 'offline',
+            'snmp_index' => '1.21',
+            'client_macs' => [],
+        ]]);
+
+        $this->withoutMockingConsoleOutput();
+        Artisan::call('olt:sync-onu-mappings', ['--device' => $olt->id]);
+        $output = Artisan::output();
+        $this->assertStringContainsString("Auto-fixed duplicate ONU MAC {$mac}", $output, $output);
+
+        $canonical->refresh();
+        $stale->refresh();
+
+        $this->assertSame('3', (string) $canonical->pon_port);
+        $this->assertSame('30', (string) $canonical->onu_id);
+        $this->assertSame($mac, $canonical->onu_mac);
+        $this->assertSame($customer->id, $canonical->customer_id);
+        $this->assertSame($ppp->id, $canonical->ppp_user_id);
+        $this->assertNotNull($canonical->opm_last_seen_at);
+
+        $this->assertSame('__stale_'.$stale->id, $stale->onu_id);
+        $this->assertNull($stale->onu_mac);
+        $this->assertNull($stale->customer_id);
+        $this->assertNull($stale->ppp_user_id);
+        $this->assertStringContainsString($mac, $stale->notes);
+
+        $this->assertDatabaseHas('olt_onu_customer_ppp_links', [
+            'olt_onu_customer_mapping_id' => $canonical->id,
+            'customer_id' => $customer->id,
+            'ppp_user_id' => $ppp->id,
+            'client_mac' => '5c:e9:31:8a:f5:63',
+            'status' => 'active',
+        ]);
+        $this->assertDatabaseCount('olt_monitoring_snapshots', 0);
+    }
+
+    public function test_duplicate_live_onu_mac_with_multiple_online_locations_is_not_auto_fixed(): void
+    {
+        $olt = $this->olt();
+        $mac = '00:11:46:0f:37:85';
+
+        $canonical = OltOnuCustomerMapping::create([
+            'olt_device_id' => $olt->id,
+            'onu_id' => '30',
+            'pon_port' => '3',
+            'onu_mac' => $mac,
+            'status' => 'online',
+        ]);
+        $stale = OltOnuCustomerMapping::create([
+            'olt_device_id' => $olt->id,
+            'onu_id' => '21',
+            'pon_port' => '1',
+            'onu_mac' => $mac,
+            'status' => 'offline',
+        ]);
+
+        $this->fakeAdapter($olt, $mac, [], [
+            'onu_id' => '30',
+            'pon_port' => '3',
+        ], 'partial', true, [[
+            'onu_id' => '21',
+            'pon_port' => '1',
+            'onu_mac' => $mac,
+            'status' => 'online',
+            'snmp_index' => '1.21',
+            'client_macs' => [],
+        ]]);
+
+        $this->artisan('olt:sync-onu-mappings', ['--device' => $olt->id])
+            ->expectsOutputToContain('no single online location was verified')
+            ->assertExitCode(0);
+
+        $canonical->refresh();
+        $stale->refresh();
+
+        $this->assertSame('30', (string) $canonical->onu_id);
+        $this->assertSame('3', (string) $canonical->pon_port);
+        $this->assertSame($mac, $canonical->onu_mac);
+        $this->assertSame('21', (string) $stale->onu_id);
+        $this->assertSame('1', (string) $stale->pon_port);
+        $this->assertSame($mac, $stale->onu_mac);
+        $this->assertDatabaseCount('olt_monitoring_snapshots', 0);
+    }
+
+
+
+    public function test_auto_fix_withholds_when_customer_ppp_pair_is_assigned_to_another_onu(): void
+    {
+        $olt = $this->olt();
+        $mac = '00:11:46:0f:37:86';
+        [$customer, $ppp] = $this->customer('BT0007', 'already.assigned.customer', 'active', $mac);
+
+        $canonical = OltOnuCustomerMapping::create([
+            'olt_device_id' => $olt->id,
+            'onu_id' => '30',
+            'pon_port' => '3',
+            'onu_mac' => $mac,
+            'status' => 'online',
+        ]);
+        $stale = OltOnuCustomerMapping::create([
+            'olt_device_id' => $olt->id,
+            'customer_id' => $customer->id,
+            'ppp_user_id' => $ppp->id,
+            'onu_id' => '21',
+            'pon_port' => '1',
+            'onu_mac' => $mac,
+            'status' => 'offline',
+        ]);
+        OltOnuCustomerMapping::create([
+            'olt_device_id' => $olt->id,
+            'customer_id' => $customer->id,
+            'ppp_user_id' => $ppp->id,
+            'onu_id' => '9',
+            'pon_port' => '2',
+            'onu_mac' => '00:11:46:0f:37:99',
+            'status' => 'online',
+        ]);
+
+        OnuMacLedger::create([
+            'olt_device_id' => $olt->id,
+            'customer_id' => $customer->id,
+            'customer_unique_id' => $customer->customer_unique_id,
+            'pon_port' => '3',
+            'onu_id' => '30',
+            'current_mac' => $mac,
+            'service_type' => 'pppoe',
+            'pppoe_username' => $ppp->username,
+            'status' => 'online',
+            'first_seen_at' => now()->subDays(10),
+            'last_seen_at' => now()->subMinute(),
+        ]);
+
+        $this->fakeAdapter($olt, $mac, [], [
+            'onu_id' => '30',
+            'pon_port' => '3',
+        ], 'partial', true, [[
+            'onu_id' => '21',
+            'pon_port' => '1',
+            'onu_mac' => $mac,
+            'status' => 'offline',
+            'snmp_index' => '1.21',
+            'client_macs' => [],
+        ]]);
+
+        $this->artisan('olt:sync-onu-mappings', ['--device' => $olt->id])
+            ->expectsOutputToContain('customer/PPPoE pair is already assigned to another ONU mapping')
+            ->assertExitCode(0);
+
+        $canonical->refresh();
+        $stale->refresh();
+
+        $this->assertNull($canonical->customer_id);
+        $this->assertNull($canonical->ppp_user_id);
+        $this->assertSame($customer->id, $stale->customer_id);
+        $this->assertSame($ppp->id, $stale->ppp_user_id);
+        $this->assertSame('30', (string) $canonical->onu_id);
+        $this->assertSame('21', (string) $stale->onu_id);
+        $this->assertSame($mac, $canonical->onu_mac);
+        $this->assertSame($mac, $stale->onu_mac);
+        $this->assertDatabaseCount('olt_monitoring_snapshots', 0);
+    }
+
 
 }

@@ -3,46 +3,46 @@ html[data-bs-theme="dark"] {
     color-scheme: dark;
 
     /* Shared palette for every page using the main application layout. */
-    --xlink-app-bg: #0a1220;
-    --xlink-surface: #111d30;
-    --xlink-surface-raised: #17263b;
-    --xlink-surface-hover: #1d3049;
-    --xlink-input-bg: #0d192b;
-    --xlink-border: #334760;
-    --xlink-text: #eaf1fb;
-    --xlink-muted: #b2c0d3;
-    --xlink-subtle: #d0dbea;
-    --xlink-link: #91bbff;
-    --xlink-link-hover: #c1d8ff;
+    --xlink-app-bg: #000000;
+    --xlink-surface: #16181C;
+    --xlink-surface-raised: #202327;
+    --xlink-surface-hover: #292D32;
+    --xlink-input-bg: #16181C;
+    --xlink-border: #2F3336;
+    --xlink-text: #E7E9EA;
+    --xlink-muted: #A8B0B8;
+    --xlink-subtle: #C8CDD2;
+    --xlink-link: #1D9BF0;
+    --xlink-link-hover: #64B5F6;
 
     /* Legacy theme variables are used throughout the original Bootstrap skin. */
     --cp-body-color: var(--xlink-text);
-    --cp-body-color-rgb: 234, 241, 251;
+    --cp-body-color-rgb: 231, 233, 234;
     --cp-body-bg: var(--xlink-app-bg);
-    --cp-body-bg-rgb: 10, 18, 32;
-    --cp-emphasis-color: #f7faff;
-    --cp-emphasis-color-rgb: 247, 250, 255;
+    --cp-body-bg-rgb: 0, 0, 0;
+    --cp-emphasis-color: #F7F9FA;
+    --cp-emphasis-color-rgb: 247, 249, 250;
     --cp-secondary-color: var(--xlink-muted);
-    --cp-secondary-color-rgb: 178, 192, 211;
-    --cp-tertiary-color: #9aacc3;
+    --cp-secondary-color-rgb: 168, 176, 184;
+    --cp-tertiary-color: var(--xlink-muted);
     --cp-tertiary-bg: var(--xlink-surface-raised);
-    --cp-tertiary-bg-rgb: 23, 38, 59;
+    --cp-tertiary-bg-rgb: 32, 35, 39;
     --cp-secondary-bg: var(--xlink-surface);
-    --cp-secondary-bg-rgb: 17, 29, 48;
+    --cp-secondary-bg-rgb: 22, 24, 28;
     --cp-heading-color: var(--xlink-text);
     --cp-border-color: var(--xlink-border);
-    --cp-border-color-translucent: rgba(174, 194, 220, .18);
+    --cp-border-color-translucent: rgba(231, 233, 234, .14);
     --cp-link-color: var(--xlink-link);
     --cp-link-hover-color: var(--xlink-link-hover);
-    --cp-link-color-rgb: 145, 187, 255;
-    --cp-link-hover-color-rgb: 193, 216, 255;
+    --cp-link-color-rgb: 29, 155, 240;
+    --cp-link-hover-color-rgb: 100, 181, 246;
     --cp-prose-body: var(--xlink-text);
 
     /* Bootstrap variable aliases used by plug-ins and newer components. */
     --bs-body-color: var(--xlink-text);
     --bs-body-bg: var(--xlink-app-bg);
     --bs-secondary-color: var(--xlink-muted);
-    --bs-tertiary-color: #9aacc3;
+    --bs-tertiary-color: var(--xlink-muted);
     --bs-secondary-bg: var(--xlink-surface);
     --bs-tertiary-bg: var(--xlink-surface-raised);
     --bs-border-color: var(--xlink-border);
@@ -577,4 +577,211 @@ html[data-bs-theme="dark"] .content .action-btn:hover {
 }
 html[data-bs-theme="dark"] .content .empty-state {
     color: var(--xlink-muted) !important;
+}
+
+/* --------------------------------------------------------------------------
+   Cross-page compatibility pass for legacy, page-local component styles.
+   These selectors are intentionally dark-mode-only; Light mode is unchanged.
+   -------------------------------------------------------------------------- */
+html[data-bs-theme="dark"] .content :is(.va-tile, .va-result) {
+    color: var(--xlink-text) !important;
+    background: var(--xlink-surface) !important;
+    border-color: var(--xlink-border) !important;
+}
+html[data-bs-theme="dark"] .content .va-tile:hover,
+html[data-bs-theme="dark"] .content .va-tile:focus-visible {
+    color: var(--xlink-text) !important;
+    background: var(--xlink-surface-hover) !important;
+    border-color: #7397c5 !important;
+}
+html[data-bs-theme="dark"] .content .va-tile small,
+html[data-bs-theme="dark"] .content .va-result-grid span {
+    color: var(--xlink-muted) !important;
+}
+html[data-bs-theme="dark"] .content .va-icon {
+    color: #c5d9fa !important;
+    background: #243d62 !important;
+}
+html[data-bs-theme="dark"] .content .va-result-grid strong {
+    color: var(--xlink-text) !important;
+}
+
+/* Hotspot screens: keep the voucher preview legible; retain white print output. */
+html[data-bs-theme="dark"] .content .hs-table tbody td,
+html[data-bs-theme="dark"] .content .resource-val,
+html[data-bs-theme="dark"] .content .voucher-user {
+    color: var(--xlink-text) !important;
+}
+html[data-bs-theme="dark"] .content .hs-table tbody tr,
+html[data-bs-theme="dark"] .content .hs-table tbody tr:hover {
+    color: var(--xlink-text) !important;
+    background: var(--xlink-surface) !important;
+}
+html[data-bs-theme="dark"] .content .hs-table tbody td {
+    border-color: var(--xlink-border) !important;
+}
+html[data-bs-theme="dark"] .content :is(.voucher-card, .voucher-premium) {
+    color: var(--xlink-text) !important;
+    background: var(--xlink-surface) !important;
+    border-color: #536985 !important;
+}
+html[data-bs-theme="dark"] .content .voucher-code,
+html[data-bs-theme="dark"] .content .voucher-user {
+    color: #dbe9ff !important;
+}
+html[data-bs-theme="dark"] .content :is(.voucher-pass, .voucher-info, .resource-mini) {
+    color: var(--xlink-muted) !important;
+}
+html[data-bs-theme="dark"] .content .voucher-info {
+    border-top-color: var(--xlink-border) !important;
+}
+html[data-bs-theme="dark"] .content .voucher-qr {
+    background: #e7edf5 !important;
+}
+html[data-bs-theme="dark"] .content :is(.icon-lock, .icon-edit, .icon-print, .icon-qr, .icon-comment) {
+    color: #b7c9e2 !important;
+}
+@media print {
+    html[data-bs-theme="dark"] .content :is(.voucher-card, .voucher-premium, .voucher-qr) {
+        color: #1e293b !important;
+        background: #fff !important;
+    }
+}
+
+/* Bootstrap's explicit table-light utility must follow the selected theme too. */
+html[data-bs-theme="dark"] .content .table-light {
+    --bs-table-color: var(--xlink-text);
+    --bs-table-bg: var(--xlink-surface-raised);
+    --bs-table-border-color: var(--xlink-border);
+    --bs-table-striped-bg: var(--xlink-surface);
+    --bs-table-striped-color: var(--xlink-text);
+    --bs-table-hover-bg: var(--xlink-surface-hover);
+    --bs-table-hover-color: var(--xlink-text);
+    color: var(--xlink-text) !important;
+}
+html[data-bs-theme="dark"] .content .table-light > :not(caption) > * > * {
+    color: var(--xlink-text) !important;
+    background-color: var(--xlink-surface-raised) !important;
+    border-color: var(--xlink-border) !important;
+}
+
+/* Customer-list row menus have a page-local palette; normalize the menu shell. */
+html[data-bs-theme="dark"] .content .customer-row-actions .dropdown-menu {
+    color: var(--xlink-text) !important;
+    background: var(--xlink-surface) !important;
+    border-color: var(--xlink-border) !important;
+}
+html[data-bs-theme="dark"] .content .customer-row-actions .dropdown-menu .dropdown-item {
+    color: var(--xlink-text) !important;
+    background: transparent !important;
+}
+html[data-bs-theme="dark"] .content .customer-row-actions .dropdown-menu .dropdown-item:hover,
+html[data-bs-theme="dark"] .content .customer-row-actions .dropdown-menu .dropdown-item:focus-visible {
+    color: #fff !important;
+    background: var(--xlink-surface-hover) !important;
+}
+html[data-bs-theme="dark"] .content .customer-row-actions .dropdown-menu .dropdown-item:active,
+html[data-bs-theme="dark"] .content .customer-row-actions .dropdown-menu .dropdown-item.active {
+    color: #fff !important;
+    background: #245b96 !important;
+}
+html[data-bs-theme="dark"] .content .customer-row-actions .dropdown-menu .dropdown-divider {
+    border-color: var(--xlink-border) !important;
+}
+
+/* Light theme sidebar: restore readable contrast for the main application navigation. */
+html[data-bs-theme="light"] .navbar-vertical,
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-content {
+    color: #334155 !important;
+    background-color: #f8fafc;
+}
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-label {
+    color: #64748b !important;
+    font-weight: 700;
+}
+html[data-bs-theme="light"] .navbar-vertical .nav-link,
+html[data-bs-theme="light"] .navbar-vertical .nav-link .nav-link-text,
+html[data-bs-theme="light"] .navbar-vertical .nav-link .nav-link-icon,
+html[data-bs-theme="light"] .navbar-vertical .nav-link i,
+html[data-bs-theme="light"] .navbar-vertical .nav-link svg {
+    color: #334155 !important;
+    opacity: 1 !important;
+}
+html[data-bs-theme="light"] .navbar-vertical .nav-link:hover,
+html[data-bs-theme="light"] .navbar-vertical .nav-link:focus-visible {
+    color: #0f172a !important;
+    background-color: #e8eef6 !important;
+}
+html[data-bs-theme="light"] .navbar-vertical .nav-link:hover :is(.nav-link-text, .nav-link-icon, i, svg),
+html[data-bs-theme="light"] .navbar-vertical .nav-link:focus-visible :is(.nav-link-text, .nav-link-icon, i, svg) {
+    color: #0f172a !important;
+}
+html[data-bs-theme="light"] .navbar-vertical .nav-link.active,
+html[data-bs-theme="light"] .navbar-vertical .nav-link[aria-current="page"] {
+    color: #1d4ed8 !important;
+    background-color: #dbeafe !important;
+    font-weight: 600;
+}
+html[data-bs-theme="light"] .navbar-vertical .nav-link.active :is(.nav-link-text, .nav-link-icon, i, svg),
+html[data-bs-theme="light"] .navbar-vertical .nav-link[aria-current="page"] :is(.nav-link-text, .nav-link-icon, i, svg) {
+    color: #1d4ed8 !important;
+}
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-divider,
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-label-wrapper hr {
+    border-color: #cbd5e1 !important;
+    opacity: 1;
+}
+
+/* Higher-specificity Light sidebar overrides: beat legacy _master.scss defaults. */
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-content .navbar-nav .navbar-vertical-label {
+    color: #475569 !important;
+    font-size: .76rem !important;
+    font-weight: 700 !important;
+    line-height: 1.45;
+    opacity: 1 !important;
+    text-shadow: none !important;
+}
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-content .navbar-nav .nav-link,
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-content .navbar-nav .nav-link .nav-link-text,
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-content .navbar-nav > .nav-link,
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-content .navbar-nav > .collapse > .nav-link {
+    color: #334155 !important;
+    font-weight: 600 !important;
+    opacity: 1 !important;
+    text-shadow: none !important;
+}
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-content .navbar-nav .nav-link .nav-link-icon,
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-content .navbar-nav .nav-link i,
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-content .navbar-nav .nav-link.dropdown-indicator::after {
+    color: #475569 !important;
+    border-color: currentColor !important;
+    opacity: 1 !important;
+}
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-content .navbar-nav .nav-link:hover,
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-content .navbar-nav .nav-link:focus-visible {
+    color: #0f172a !important;
+    background-color: #e8eef6 !important;
+}
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-content .navbar-nav .nav-link:hover .nav-link-text,
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-content .navbar-nav .nav-link:focus-visible .nav-link-text,
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-content .navbar-nav .nav-link:hover .nav-link-icon,
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-content .navbar-nav .nav-link:focus-visible .nav-link-icon,
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-content .navbar-nav .nav-link:hover i,
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-content .navbar-nav .nav-link:focus-visible i {
+    color: #0f172a !important;
+}
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-content .navbar-nav .nav-link.active,
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-content .navbar-nav .nav-link[aria-current="page"] {
+    color: #1d4ed8 !important;
+    background-color: #dbeafe !important;
+}
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-content .navbar-nav .nav-link.active .nav-link-text,
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-content .navbar-nav .nav-link.active .nav-link-icon,
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-content .navbar-nav .nav-link[aria-current="page"] .nav-link-text,
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-content .navbar-nav .nav-link[aria-current="page"] .nav-link-icon {
+    color: #1d4ed8 !important;
+}
+html[data-bs-theme="light"] .navbar-vertical .navbar-vertical-content .navbar-nav .navbar-vertical-divider {
+    border-color: #cbd5e1 !important;
+    opacity: 1 !important;
 }

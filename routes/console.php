@@ -87,14 +87,7 @@ Schedule::call(fn () => $runCommand(
     'MikroTik Router Log Poll',
     'Every minute',
     'app:poll-router-logs'
-))->everyMinute()->timezone($timezone)->name('mikrotik-router-log-poll')->withoutOverlapping();
-
-Schedule::call(fn () => $runCommand(
-    'expire-realtime-hotspot-users',
-    'Realtime Hotspot Voucher Sync / Expiry',
-    'Every minute',
-    'app:expire-realtime-hotspot-users'
-))->name('expire-realtime-hotspot-users')->everyMinute()->timezone($timezone)->withoutOverlapping();
+))->everyFiveMinutes()->timezone($timezone)->name('mikrotik-router-log-poll')->withoutOverlapping();
 
 Schedule::call(fn () => $runCommand(
     'check-device-watchers',
@@ -138,7 +131,7 @@ Schedule::call(fn () => $runCommand(
     'OLT / ONU Mapping & Telemetry Sync',
     'Every minute',
     'olt:sync-onu-mappings'
-))->everyMinute()->timezone($timezone)->name('onu-mapping-sync')->withoutOverlapping()->onOneServer();
+))->everyFiveMinutes()->timezone($timezone)->name('onu-mapping-sync')->withoutOverlapping()->onOneServer();
 
 Schedule::call(fn () => $runCommand(
     'olt-bridge-fdb-sync',
@@ -146,6 +139,13 @@ Schedule::call(fn () => $runCommand(
     'Every 5 minutes',
     'olt:poll-bridge-fdb'
 ))->everyFiveMinutes()->timezone($timezone)->name('olt-bridge-fdb-sync')->withoutOverlapping(4);
+
+Schedule::call(fn () => $runCommand(
+    'mikrotik-bridge-host-poll',
+    'MikroTik L2 Bridge Host Read-only API Poll',
+    'Every 5 minutes',
+    'app:poll-mikrotik-bridge-hosts'
+))->everyFiveMinutes()->timezone($timezone)->name('mikrotik-bridge-host-poll')->withoutOverlapping(4);
 
 Schedule::call(fn () => $runCommand(
     'olt-live-metrics-sync',
@@ -192,3 +192,8 @@ Schedule::call(fn () => $track(
     'Every 15 minutes',
     fn () => app(DataIntegrityAuditor::class)->run()
 ))->everyFifteenMinutes()->timezone($timezone)->name('data-integrity-audit')->withoutOverlapping();
+
+Schedule::call(fn () => \App\Models\SupportChatTypingState::query()
+    ->where('expires_at', '<=', now())
+    ->delete()
+)->everyTenMinutes()->timezone($timezone)->name('clean-expired-support-chat-typing-states')->withoutOverlapping();

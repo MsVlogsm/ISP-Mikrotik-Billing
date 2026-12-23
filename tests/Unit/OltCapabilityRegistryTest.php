@@ -100,6 +100,20 @@ class OltCapabilityRegistryTest extends TestCase
         $this->assertSame('requires_model_mib', $this->capability($matrix, 'onu_identity')['status']);
     }
 
+    public function test_pyhome_standard_profile_does_not_claim_private_onu_identity_support(): void
+    {
+        $device = $this->device([
+            'vendor' => 'PYHOME',
+            'model' => 'Unknown PYHOME OLT',
+            'firmware' => 'Unknown',
+        ]);
+
+        $matrix = (new OltCapabilityRegistry)->forDevice($device);
+
+        $this->assertSame('profile_available', $matrix['profile_status']);
+        $this->assertSame('requires_model_mib', $this->capability($matrix, 'onu_identity')['status']);
+    }
+
     public function test_bdcom_family_name_alone_does_not_claim_private_onu_support(): void
     {
         $unknown = $this->device([

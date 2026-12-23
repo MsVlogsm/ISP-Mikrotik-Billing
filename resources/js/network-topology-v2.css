@@ -1,0 +1,54 @@
+@import '@xyflow/react/dist/style.css';
+
+.xlink-topology-v2-page{--xnt-ink:#172033;--xnt-muted:#66758a;--xnt-line:#e6ebf2;--xnt-bg:#f8fafc;color:var(--xnt-ink)}
+.xlink-topology-v2-page .xnt-panel,.xlink-topology-v2-page .xnt-stat-card{background:var(--bs-body-bg,#fff);border:1px solid var(--xnt-line);border-radius:16px;box-shadow:0 5px 20px rgba(31,41,55,.045);padding:20px}
+.xlink-topology-v2-page .xnt-stat-card{padding:17px}
+.xlink-topology-v2-page .xnt-stat-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:rgba(29,155,240,.1);color:#1d9bf0;font-size:1.2rem}
+.xlink-topology-v2-page .xnt-divider{border-top:1px solid var(--xnt-line);margin:18px 0}
+.xlink-topology-v2-page .xnt-diagram-card{display:block;border:1px solid var(--xnt-line);border-radius:14px;padding:13px;background:var(--bs-body-bg,#fff);color:inherit;transition:border-color .16s,box-shadow .16s,transform .16s}
+.xlink-topology-v2-page .xnt-diagram-card:hover{border-color:#1d9bf0;box-shadow:0 8px 24px rgba(29,155,240,.09);transform:translateY(-2px)}
+.xlink-topology-v2-page .xnt-diagram-card.is-selected{border:2px solid #1d9bf0;padding:12px;box-shadow:0 0 0 3px rgba(29,155,240,.1)}
+.xlink-topology-v2-page .xnt-diagram-thumb{height:114px;border:1px solid #e8eef6;border-radius:10px;position:relative;overflow:hidden;background-color:#f8fbff;background-image:radial-gradient(#d8e2ee 1px,transparent 1px);background-size:15px 15px}
+.xlink-topology-v2-page .xnt-thumb-node{position:absolute;width:24px;height:18px;border-radius:5px;background:#fff;border:2px solid #1d9bf0;box-shadow:0 2px 5px #64748b26;z-index:2}
+.xlink-topology-v2-page .xnt-thumb-node.node-a{left:11%;top:42%}.xlink-topology-v2-page .xnt-thumb-node.node-b{left:39%;top:19%;border-color:#16a36a}.xlink-topology-v2-page .xnt-thumb-node.node-c{left:65%;top:43%;border-color:#e39a24}.xlink-topology-v2-page .xnt-thumb-node.node-d{right:8%;top:69%;border-color:#8b5cf6}
+.xlink-topology-v2-page .xnt-thumb-link{position:absolute;height:2px;background:#9eb6cf;transform-origin:left center;z-index:1}
+.xlink-topology-v2-page .xnt-thumb-link.link-a{left:19%;top:47%;width:25%;transform:rotate(-24deg)}.xlink-topology-v2-page .xnt-thumb-link.link-b{left:48%;top:31%;width:24%;transform:rotate(22deg)}.xlink-topology-v2-page .xnt-thumb-link.link-c{left:71%;top:58%;width:20%;transform:rotate(29deg)}
+.xlink-topology-v2-page .xnt-thumb-grid{position:absolute;inset:0;background:linear-gradient(135deg,transparent 0 48%,rgba(29,155,240,.035) 48% 52%,transparent 52%)}
+.xlink-topology-v2-page .xnt-thumb-badge{position:absolute;right:8px;top:8px;background:#fff;border:1px solid #e0e7ef;border-radius:6px;padding:3px 6px;font-size:10px;color:#506176;z-index:3}
+.xlink-topology-v2-page .xnt-alert-card,.xlink-topology-v2-page .xnt-telemetry-chip{height:100%;border:1px solid var(--xnt-line);border-radius:11px;background:var(--bs-tertiary-bg,#f8fafc);padding:12px}
+.xlink-topology-v2-page .xnt-alert-card{border-left:3px solid #e9a23b}
+.xlink-topology-v2-page .xnt-toolbar{padding:12px 14px;border:1px solid var(--xnt-line);border-radius:12px;background:var(--bs-tertiary-bg,#f8fafc)}
+.xlink-topology-v2-page .xnt-flow-root{width:100%;height:740px;min-height:580px;border:1px solid var(--xnt-line);border-radius:13px;overflow:hidden;background-color:#f7f9fc;background-image:radial-gradient(#dce4ee 1px,transparent 1px);background-size:18px 18px}
+.xlink-topology-v2-page .xnt-flow-root:fullscreen{height:100vh;width:100vw;border:0;border-radius:0}
+.xlink-topology-v2-page .xnt-node-inspector{border:1px solid var(--xnt-line);border-radius:12px;background:var(--bs-body-bg,#fff);padding:15px}
+.xlink-topology-v2-page .xnt-device-node{min-width:214px;max-width:258px;border:1px solid #dbe4ee;border-radius:13px;background:#fff;color:#172033;box-shadow:0 5px 18px rgba(31,41,55,.09);overflow:hidden;font-size:12px}
+.xlink-topology-v2-page .xnt-device-node.is-online{border-top:3px solid #16a36a}.xlink-topology-v2-page .xnt-device-node.is-offline{border-top:3px solid #e5484d}.xlink-topology-v2-page .xnt-device-node.is-unknown{border-top:3px solid #8795a8}
+.xlink-topology-v2-page .xnt-device-node.is-critical{box-shadow:0 0 0 2px rgba(220,38,38,.18),0 5px 18px rgba(31,41,55,.09)}
+.xlink-topology-v2-page .xnt-device-node .xnt-device-head{display:flex;align-items:center;gap:9px;padding:10px 11px;border-bottom:1px solid #edf1f5}
+.xlink-topology-v2-page .xnt-device-node .xnt-device-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:#eff6ff;color:#1d6fb7;font-size:17px;flex-shrink:0}
+.xlink-topology-v2-page .xnt-device-node .xnt-device-name{font-size:12px;font-weight:700;line-height:1.3;color:#172033}
+.xlink-topology-v2-page .xnt-device-node .xnt-device-kind{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#718096}
+.xlink-topology-v2-page .xnt-device-node .xnt-device-body{padding:9px 11px}
+.xlink-topology-v2-page .xnt-device-node .xnt-device-meta{color:#66758a;font-size:10px;line-height:1.45;overflow-wrap:anywhere}
+.xlink-topology-v2-page .xnt-device-node .xnt-metric-row{display:flex;justify-content:space-between;gap:8px;margin-top:6px;padding-top:6px;border-top:1px solid #edf1f5;color:#475569;font-size:10px}
+.xlink-topology-v2-page .xnt-device-node .xnt-status-pill{display:inline-flex;align-items:center;gap:4px;border-radius:20px;padding:3px 6px;font-size:9px;font-weight:700;text-transform:uppercase}
+.xlink-topology-v2-page .xnt-status-pill.online{background:#e8f7ef;color:#087443}.xlink-topology-v2-page .xnt-status-pill.offline{background:#fff0f0;color:#c72d36}.xlink-topology-v2-page .xnt-status-pill.unknown{background:#edf1f5;color:#64748b}
+.xlink-topology-v2-page .xnt-device-node .xnt-pon-progress{height:5px;border-radius:5px;overflow:hidden;background:#e8eef5;margin-top:7px}
+.xlink-topology-v2-page .xnt-device-node .xnt-pon-progress span{display:block;height:100%;background:#18a66a}
+.xlink-topology-v2-page .xnt-flow-root .react-flow__controls{box-shadow:0 3px 10px #64748b2e;border:1px solid var(--xnt-line);border-radius:9px;overflow:hidden}
+.xlink-topology-v2-page .xnt-flow-root .react-flow__minimap{border:1px solid var(--xnt-line);border-radius:9px;overflow:hidden}
+.xlink-topology-v2-page .xnt-flow-root .react-flow__panel{margin:14px}
+.xlink-topology-v2-page .xnt-flow-root .react-flow__edge-text{font-size:10px}
+.xlink-topology-v2-page .xnt-flow-root .react-flow__attribution{opacity:.55}
+.xlink-topology-v2-page .xnt-node-inspector .inspector-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px}
+.xlink-topology-v2-page .xnt-node-inspector .inspector-cell{padding:9px;border:1px solid var(--xnt-line);border-radius:8px}
+[data-bs-theme="dark"] .xlink-topology-v2-page{--xnt-ink:#e7e9ea;--xnt-muted:#9aa4b2;--xnt-line:#353b43;--xnt-bg:#202327;color:var(--xnt-ink)}
+[data-bs-theme="dark"] .xlink-topology-v2-page .xnt-device-node{background:#202327;border-color:#3a424d;color:#e7e9ea;box-shadow:0 6px 20px #0006}
+[data-bs-theme="dark"] .xlink-topology-v2-page .xnt-device-node .xnt-device-head{border-color:#353b43}
+[data-bs-theme="dark"] .xlink-topology-v2-page .xnt-device-node .xnt-device-name{color:#e7e9ea}
+[data-bs-theme="dark"] .xlink-topology-v2-page .xnt-device-node .xnt-device-icon{background:#263849;color:#72bafa}
+[data-bs-theme="dark"] .xlink-topology-v2-page .xnt-device-node .xnt-metric-row{border-color:#353b43;color:#c3cbd4}
+[data-bs-theme="dark"] .xlink-topology-v2-page .xnt-device-node .xnt-device-meta{color:#a9b4c1}
+[data-bs-theme="dark"] .xlink-topology-v2-page .xnt-diagram-thumb{background-color:#202327;background-image:radial-gradient(#424b56 1px,transparent 1px);border-color:#3a424d}
+[data-bs-theme="dark"] .xlink-topology-v2-page .xnt-thumb-node,.dark .xlink-topology-v2-page .xnt-thumb-node{background:#2f3336}
+@media(max-width:767px){.xlink-topology-v2-page .xnt-flow-root{height:620px;min-height:500px}.xlink-topology-v2-page .xnt-panel{padding:14px}.xlink-topology-v2-page .xnt-device-node{min-width:188px;max-width:212px}}

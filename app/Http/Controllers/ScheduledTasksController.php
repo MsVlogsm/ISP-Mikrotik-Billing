@@ -12,6 +12,9 @@ use App\Models\RouterList;
 use App\Models\SmsTemplate;
 use App\Services\MikrotikSSHService;
 use App\Services\PrepaidBillingCycle;
+use App\Services\NetworkAutomationPolicy;
+use App\Services\CustomerAdvanceLedgerService;
+use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 use XLink\SmsBridge\Facades\SmsBridge;
 
@@ -57,11 +60,11 @@ class ScheduledTasksController extends Controller
 
     public function createMonthlyBill()
     {
-        BillingInfo::query()->cursor()->each(function ($billing) {
+        BillingInfo::query()->cursor()->each(function ($billingSnapshot) {
             // Billing rows can remain after a customer is soft-deleted. Treat those
             // records as intentionally retired instead of raising a false orphan alert.
             $customer = CustomersInfo::withTrashed()
-                ->where('customer_unique_id', $billing->customer_bill_unique_id)
+                ->where('customer_unique_id', $billingSnapshot->customer_bill_unique_id)
                 ->first();
 
             if ($customer && $customer->trashed()) {
@@ -71,7 +74,7 @@ class ScheduledTasksController extends Controller
             if (! $customer) {
                 NotificationLogs::create([
                     'title' => 'Monthly Bill Generation Error',
-                    'message' => "Billing info exists for customer ID '{$billing->customer_bill_unique_id}' but the customer record was not found.",
+                    'message' => "Billing info exists for customer ID '{$billingSnapshot->customer_bill_unique_id}' but the customer record was not found.",
                     'status' => 'Orphaned Billing Record Found',
                     'type' => 'System Alert',
                 ]);
@@ -87,38 +90,29 @@ class ScheduledTasksController extends Controller
                 }
             }
 
-            $nextMonthStart = Carbon::now()->addMonthNoOverflow()->startOfMonth();
-
-            // Check if PaymentSummary already exists for the next month
-            $existingPayment = PaymentSummary::where('customer_payment_unique_id', $billing->customer_bill_unique_id)
-                ->where('summary_date', $nextMonthStart)
-                ->exists();
-
-            $totalCollectionAmount = CollectionSummary::postedForAccounting()->where('customer_collection_unique_id', $billing->customer_bill_unique_id)
-                ->whereBetween('collection_date', [Carbon::now()->startOfMonth(), Carbon::now()->endOfMonth()])
-                ->sum('collection_amount');
-            // if ($totalCollectionAmount == $billing->paid_amount) {
-            $subtotal = $billing->monthly_rent + $billing->additional_charge + $billing->vat + $billing->previous_due;
-            $discountTotal = $subtotal - $billing->discount;
-            $grandTotal = $discountTotal - $billing->advance;
-            $calculateAmount = $grandTotal - $totalCollectionAmount;
-            $nextMonthBill = $calculateAmount + ($billing->monthly_rent + $billing->additional_charge + $billing->vat);
-
-            if ($calculateAmount > 0) {
-                $due_amount = $calculateAmount;
-                $advance = 0.00;
-            } elseif ($calculateAmount < 0) {
-                $due_amount = 0.00;
-                $advance = abs($calculateAmount);
-            } else {
-                $due_amount = 0.00;
-                $advance = 0.00;
-            }
             $customer->update([
                 'disable_count' => 0,
             ]);
-            if (! $existingPayment) {
-                if ($customer->status == 'free') {
+
+            DB::transaction(function () use ($customer, $billingSnapshot) {
+                $billing = BillingInfo::where('customer_bill_unique_id', $billingSnapshot->customer_bill_unique_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $billing) {
+                    return;
+                }
+
+                $nextMonthStart = Carbon::now()->addMonthNoOverflow()->startOfMonth();
+                $existingPayment = PaymentSummary::where('customer_payment_unique_id', $billing->customer_bill_unique_id)
+                    ->where('summary_date', $nextMonthStart)
+                    ->exists();
+
+                if ($existingPayment) {
+                    return;
+                }
+
+                if ($customer->status === 'free') {
                     PaymentSummary::create([
                         'customer_payment_unique_id' => $billing->customer_bill_unique_id,
                         'summary_date' => $nextMonthStart,
@@ -129,36 +123,74 @@ class ScheduledTasksController extends Controller
                         'previous_due' => 0.00,
                         'advance' => 0.00,
                     ]);
-                    // Update BillingInfo with new values
+
                     BillingInfo::where('customer_bill_unique_id', $billing->customer_bill_unique_id)
                         ->update([
                             'paid_amount' => 0.00,
                         ]);
-                } else {
-                    // Create new PaymentSummary for the next month
-                    PaymentSummary::create([
-                        'customer_payment_unique_id' => $billing->customer_bill_unique_id,
-                        'summary_date' => $nextMonthStart,
-                        'monthly_rent' => $billing->monthly_rent,
-                        'additional_charge' => $billing->additional_charge,
-                        'vat' => $billing->vat,
-                        'discount' => $billing->discount,
-                        'previous_due' => $due_amount,
-                        'advance' => $advance,
-                    ]);
-                    // Update BillingInfo with new values
-                    BillingInfo::where('customer_bill_unique_id', $billing->customer_bill_unique_id)
-                        ->update([
-                            'paid_amount' => 0.00,
-                            'advance' => $advance,
-                            'discount' => 0.00,
-                            'previous_due' => $due_amount,
-                            'total_amount' => $nextMonthBill,
-                            'due_amount' => $nextMonthBill,
-                        ]);
+
+                    return;
                 }
-            }
-            // }
+
+                $currentMonth = Carbon::now()->startOfMonth();
+                $totalCollectionAmount = CollectionSummary::postedForAccounting()
+                    ->where('customer_collection_unique_id', $billing->customer_bill_unique_id)
+                    ->whereBetween('collection_date', [$currentMonth->copy(), Carbon::now()->endOfMonth()])
+                    ->sum('collection_amount');
+
+                $advanceLedger = app(CustomerAdvanceLedgerService::class);
+                $monthOverpayment = $advanceLedger->overpaymentForMonth($billing->customer_bill_unique_id, $currentMonth);
+                $effectiveCollectionAmount = round((float) $totalCollectionAmount - $monthOverpayment, 2);
+
+                $subtotal = $billing->monthly_rent + $billing->additional_charge + $billing->vat + $billing->previous_due;
+                $discountTotal = $subtotal - $billing->discount;
+                $grandTotal = $discountTotal - $billing->advance;
+                $calculateAmount = round($grandTotal - $effectiveCollectionAmount, 2);
+
+                if ($calculateAmount < 0) {
+                    $advanceLedger->recordCycleOverpayment(
+                        $billing->customer_bill_unique_id,
+                        abs($calculateAmount),
+                        $currentMonth
+                    );
+                    $calculateAmount = 0.00;
+                }
+
+                $dueAmount = max(0, $calculateAmount);
+                $nextMonthBill = round($dueAmount + $billing->monthly_rent + $billing->additional_charge + $billing->vat, 2);
+                $advance = min($advanceLedger->balance($billing->customer_bill_unique_id), $nextMonthBill);
+                $nextMonthBill = round(max(0, $nextMonthBill - $advance), 2);
+
+                $paymentSummary = PaymentSummary::create([
+                    'customer_payment_unique_id' => $billing->customer_bill_unique_id,
+                    'summary_date' => $nextMonthStart,
+                    'monthly_rent' => $billing->monthly_rent,
+                    'additional_charge' => $billing->additional_charge,
+                    'vat' => $billing->vat,
+                    'discount' => $billing->discount,
+                    'previous_due' => $dueAmount,
+                    'advance' => $advance,
+                ]);
+
+                if ($advance > 0.009) {
+                    $advanceLedger->applyToBill(
+                        $billing->customer_bill_unique_id,
+                        $advance,
+                        $paymentSummary,
+                        $nextMonthStart
+                    );
+                }
+
+                BillingInfo::where('customer_bill_unique_id', $billing->customer_bill_unique_id)
+                    ->update([
+                        'paid_amount' => 0.00,
+                        'advance' => $advance,
+                        'discount' => 0.00,
+                        'previous_due' => $dueAmount,
+                        'total_amount' => $nextMonthBill,
+                        'due_amount' => $nextMonthBill,
+                    ]);
+            });
         });
     }
 
@@ -234,75 +266,7 @@ class ScheduledTasksController extends Controller
 
     public function createAlert()
     {
-        $expiredDate = Carbon::now()->addDays(2)->toDateString(); // Set as date only
-        $successfulIDs = [];
-        $errorIDs = [];
-
-        $template = SmsTemplate::where('template_name', 'reminder')->first();
-        if ($template && ! $template->is_active) {
-            return;
-        }
-
-        CustomersInfo::where('status', 'active')
-            ->where('ppp_user_id', '!=', null)
-            ->whereHas('billing', fn ($q) => $q->autoDisable()->unpaid())
-            ->with(['pppUser', 'billing'])
-            ->each(function ($customer) use (&$successfulIDs, &$errorIDs, &$expiredDate, $template) {
-                $disableDate = Carbon::parse($customer->billing->auto_disable_date)->format('Y-m-d');
-                $disableDate2 = Carbon::parse($customer->billing->auto_disable_date)->addMonths($customer->billing->auto_disable_month)->format('Y-m-d');
-                if ($disableDate === $expiredDate || $disableDate2 === $expiredDate) {
-                    $customer_bill = ($customer->billing->monthly_rent + $customer->billing->additional_charge + $customer->billing->vat);
-                    $due_amount = $customer->billing->due_amount;
-
-                    if ($customer_bill * ($customer->billing->auto_disable_month) < $due_amount) {
-                        if ($template) {
-                            $message = str_replace(
-                                ['{CUSTOMER_NAME}', '{AUTO_TEMPORARY_DAY}', '{ID}', '{DUE_AMOUNT}', '{COMPANY_NAME}', '{COMPANY_MOBILE}'],
-                                [
-                                    $customer->customer_name,
-                                    Carbon::parse($expiredDate)->format('d-M-Y'),
-                                    $customer->customer_unique_id.'('.($customer->pppUser->username ?? '').')',
-                                    $customer->billing->due_amount,
-                                    siteUrlSettings('site_name'),
-                                    siteUrlSettings('site_phone'),
-                                ],
-                                $template->template
-                            );
-                        } else {
-                            $message = 'Dear '.$customer->customer_name.', Your ID '.$customer->customer_unique_id.'('.($customer->pppUser->username ?? '').') is EXPIRED on: '.Carbon::parse($expiredDate)->format('d-M-Y').', Your Due amount: '.$customer->billing->due_amount.'TK, Please Pay it before '.Carbon::parse($expiredDate)->format('d-M-Y').' to avoid Disconnection. Regards, '.siteUrlSettings('site_name').', Mobile: '.siteUrlSettings('site_phone');
-                        }
-
-                        $response = SmsBridge::to($customer->mobile)
-                            ->message($message)
-                            ->send();
-
-                        if ($response && $response->isSuccessful()) {
-                            $successfulIDs[] = $customer->customer_unique_id.' ('.($customer->pppUser->username ?? '').')';
-                        } else {
-                            $errorMsg = $response ? $response->getMessage() : 'Unknown error';
-                            $errorIDs[] = $customer->customer_unique_id.' ('.($customer->pppUser->username ?? '').') - Error: '.$errorMsg;
-                        }
-                    }
-                }
-            });
-
-        // store logs for successful and error messages
-        if (! empty($successfulIDs)) {
-            NotificationLogs::create([
-                'title' => 'Disconnection Alert Success',
-                'message' => implode(', ', $successfulIDs),
-                'status' => 'Message was successfully delivered',
-                'type' => 'By SMS',
-            ]);
-        }
-        if (! empty($errorIDs)) {
-            NotificationLogs::create([
-                'title' => 'Disconnection Alert Error',
-                'message' => implode(', ', $errorIDs),
-                'status' => 'Message was not delivered',
-                'type' => 'By SMS',
-            ]);
-        }
+        return app(\App\Services\NetworkReminderService::class)->run();
     }
 
     /**
@@ -350,7 +314,12 @@ class ScheduledTasksController extends Controller
     public function userDisable()
     {
         $tz = config('app.timezone') ?: 'Asia/Dhaka';
-        $today = Carbon::now($tz)->startOfDay();
+        $policy = NetworkAutomationPolicy::current();
+        if (! $policy['enabled']) {
+            return;
+        }
+        $policyNow = Carbon::now($tz);
+        $today = $policyNow->copy()->startOfDay();
         $successfulIDs = [];
         $errorIDs = [];
         $fallbackIDs = [];
@@ -367,9 +336,13 @@ class ScheduledTasksController extends Controller
             })
             ->hasPPPUser()
             ->with(['pppUser', 'billing'])
-            ->each(function ($customer) use (&$successfulIDs, &$errorIDs, &$fallbackIDs, $today, $template, $tz) {
+            ->each(function ($customer) use (&$successfulIDs, &$errorIDs, &$fallbackIDs, $today, $template, $tz, $policy, $policyNow) {
                 $billing = $customer->billing;
                 $pppUser = $customer->pppUser;
+
+                if ($billing->extra_date && Carbon::parse($billing->extra_date, $tz)->gt(Carbon::now($tz))) {
+                    return;
+                }
 
                 $monthlyRent = $billing->monthly_rent;
                 $additionalCharge = $billing->additional_charge;
@@ -412,7 +385,7 @@ class ScheduledTasksController extends Controller
                         ]);
                     }
 
-                    $shouldDisable = (float) $monthlyRent > 0 && $today->gte($autoDisableDate->copy()->startOfDay());
+                    $shouldDisable = (float) $monthlyRent > 0 && NetworkAutomationPolicy::isSuspensionDue($autoDisableDate, $policy, $policyNow, $tz);
                     $disableFor = 'Prepaid connection-day expiry';
                 } else {
                     // Existing postpaid/grace-period logic remains unchanged.
@@ -438,13 +411,16 @@ class ScheduledTasksController extends Controller
                     $disableLimitDate = $autoDisableDate->copy()->addMonths($autoDisableMonth);
                     $totalBill = ($monthlyRent + $additionalCharge + $vat) * $autoDisableMonth;
 
-                    if ($billing->previous_due > 0 && $due > $totalBill && $today->isSameDay($previousDueDisableDate)) {
+                    $previousDueThreshold = NetworkAutomationPolicy::suspensionThreshold($previousDueDisableDate, $policy, $tz);
+                    if ($billing->previous_due > 0 && $due > $totalBill
+                        && $policyNow->greaterThanOrEqualTo($previousDueThreshold)
+                        && $policyNow->lessThan($previousDueThreshold->copy()->addDay())) {
                         $shouldDisable = true;
                         $disableFor = 'Auto Disable for Previous Due';
-                    } elseif ($due > $totalBill && $today->gte($autoDisableDate)) {
+                    } elseif ($due > $totalBill && NetworkAutomationPolicy::isSuspensionDue($autoDisableDate, $policy, $policyNow, $tz)) {
                         $shouldDisable = true;
                         $disableFor = 'Auto Disable for Due';
-                    } elseif ($due > 0 && $due <= $totalBill && $today->gte($disableLimitDate)) {
+                    } elseif ($due > 0 && $due <= $totalBill && NetworkAutomationPolicy::isSuspensionDue($disableLimitDate, $policy, $policyNow, $tz)) {
                         $shouldDisable = true;
                         $disableFor = 'Auto Disable Date reached';
                     }
@@ -457,6 +433,11 @@ class ScheduledTasksController extends Controller
                         ->whereKey($customer->getKey())
                         ->first();
                     if (! $latestCustomer || $latestCustomer->status !== 'active' || ! $latestCustomer->billing) {
+                        return;
+                    }
+
+                    if ($latestCustomer->billing->extra_date
+                        && Carbon::parse($latestCustomer->billing->extra_date, $tz)->gt(Carbon::now($tz))) {
                         return;
                     }
 
@@ -504,16 +485,46 @@ class ScheduledTasksController extends Controller
                                 true
                             );
 
-                            // A prepaid renewal may complete during the router call.
-                            // Restore Enable instead of committing a stale Disable locally.
-                            $latestAfterRouterWrite = CustomersInfo::with('billing')
-                                ->whereKey($customer->getKey())
-                                ->first();
-                            if ($latestAfterRouterWrite
-                                && $latestAfterRouterWrite->status === 'active'
-                                && $latestAfterRouterWrite->billing?->billing_type === 'prepaid'
-                                && $latestAfterRouterWrite->billing->auto_disable_date
-                                && Carbon::parse($latestAfterRouterWrite->billing->auto_disable_date, $tz)->startOfDay()->gt($today)) {
+                            // Grace or prepaid renewal may complete while the router write is in flight.
+                            $latestAfterRouterWrite = null;
+                            $restoreEnable = false;
+                            $disableCommitted = false;
+
+                            DB::transaction(function () use ($customer, $today, $tz, &$latestAfterRouterWrite, &$restoreEnable, &$disableCommitted) {
+                                $latestAfterRouterWrite = CustomersInfo::with('billing')
+                                    ->whereKey($customer->getKey())
+                                    ->lockForUpdate()
+                                    ->first();
+
+                                if (! $latestAfterRouterWrite
+                                    || $latestAfterRouterWrite->status !== 'active'
+                                    || ! $latestAfterRouterWrite->billing) {
+                                    return;
+                                }
+
+                                $graceStillActive = $latestAfterRouterWrite->billing->extra_date
+                                    && Carbon::parse($latestAfterRouterWrite->billing->extra_date, $tz)->gt(Carbon::now($tz));
+                                $prepaidRenewed = $latestAfterRouterWrite->billing->billing_type === 'prepaid'
+                                    && $latestAfterRouterWrite->billing->auto_disable_date
+                                    && Carbon::parse($latestAfterRouterWrite->billing->auto_disable_date, $tz)->startOfDay()->gt($today);
+
+                                if ($graceStillActive || $prepaidRenewed) {
+                                    $restoreEnable = true;
+                                    return;
+                                }
+
+                                $latestAfterRouterWrite->status = 'disable';
+                                $latestAfterRouterWrite->disable_count = (int) $latestAfterRouterWrite->disable_count + 1;
+                                $latestAfterRouterWrite->save();
+
+                                if ($latestAfterRouterWrite->ppp_user_id) {
+                                    PPPSecrets::where('id', $latestAfterRouterWrite->ppp_user_id)->update(['status' => 'disable']);
+                                }
+
+                                $disableCommitted = true;
+                            });
+
+                            if ($restoreEnable) {
                                 try {
                                     app(MikrotikController::class)->enablePPPSecret(
                                         $customer->customer_unique_id,
@@ -530,13 +541,20 @@ class ScheduledTasksController extends Controller
                                     }
                                     PPPSecrets::where('id', $customer->ppp_user_id)->update(['status' => 'active']);
                                 } catch (\Throwable $restoreError) {
-                                    app(\App\Services\MikrotikPendingActionQueue::class)->queue(
-                                        $customer->customer_unique_id,
-                                        $router->router_name,
-                                        $pppUser->username,
-                                        'enable'
-                                    );
-                                    \Log::warning('Renewed prepaid customer was re-enabled after a concurrent auto-disable.', [
+                                    try {
+                                        app(\App\Services\MikrotikPendingActionQueue::class)->queue(
+                                            $customer->customer_unique_id,
+                                            $router->router_name,
+                                            $pppUser->username,
+                                            'enable'
+                                        );
+                                    } catch (\Throwable $queueError) {
+                                        \Log::critical('Could not queue customer re-enable after concurrent grace or prepaid renewal.', [
+                                            'customer_unique_id' => $customer->customer_unique_id,
+                                            'error' => $queueError->getMessage(),
+                                        ]);
+                                    }
+                                    \Log::warning('Customer was re-enabled after a concurrent grace extension or prepaid renewal.', [
                                         'customer_unique_id' => $customer->customer_unique_id,
                                         'error' => $restoreError->getMessage(),
                                     ]);
@@ -544,23 +562,17 @@ class ScheduledTasksController extends Controller
                                 return;
                             }
 
+                            if (! $disableCommitted || ! $latestAfterRouterWrite) {
+                                return;
+                            }
+
+                            $customer = $latestAfterRouterWrite;
                             if ($disableStatus === 'fallback') {
                                 $fallbackIDs[] = $customer->customer_unique_id.' ('.$pppUser->username.')';
                             }
 
-                            // If we reached here, it's successful
+                            // If we reached here, the disable state was committed atomically.
                             $successfulID = $customer->customer_unique_id.' ('.$pppUser->username.')'.($disableStatus === 'hard' ? ' [hard disabled]' : '');
-                            $customer->update([
-                                'status' => 'disable',
-                                'disable_count' => $customer->disable_count + 1,
-                            ]);
-
-                            if ($customer->ppp_user_id) {
-                                PPPSecrets::where('id', $customer->ppp_user_id)->update([
-                                    'status' => 'disable',
-                                ]);
-                            }
-
                             if ($template) {
                                 if ($template->is_active) {
                                     $message = str_replace(

@@ -5,6 +5,20 @@
 <style>
 .broadband-customer-table th{white-space:nowrap;font-size:.78rem;text-transform:uppercase;letter-spacing:.03em}
 .broadband-customer-table td{vertical-align:middle}
+.broadband-customer-table.table-sm>:not(caption)>*>*{padding:.2rem .35rem!important;line-height:1.15}
+.broadband-customer-table.table-sm tbody td{white-space:nowrap}
+.broadband-customer-table.table-sm .customer-meta{font-size:.68rem;line-height:1.05}
+.broadband-customer-table.table-sm .customer-onu-optical .customer-meta{display:inline-block;margin-right:.35rem}
+.broadband-customer-table.table-sm .customer-diagnostic-result{min-height:0}
+.broadband-customer-table--due-compact{font-size:.76rem;line-height:1.22}
+.broadband-customer-table--due-compact thead th{padding:7px 7px!important;font-size:.67rem!important;letter-spacing:.025em!important}
+.broadband-customer-table--due-compact tbody td{padding:5px 7px!important;line-height:1.22!important;white-space:nowrap}
+.broadband-customer-table--due-compact tbody td>div{display:inline-block;vertical-align:middle;margin-right:.35rem;line-height:1.15}
+.broadband-customer-table--due-compact .customer-meta{font-size:.68rem;line-height:1.05;white-space:nowrap}
+.broadband-customer-table--due-compact .customer-onu-optical .customer-meta{display:inline-block;margin-right:.35rem}
+.broadband-customer-table--due-compact .customer-diagnostics{flex-wrap:nowrap;white-space:nowrap}
+.broadband-customer-table--due-compact .customer-actions{white-space:nowrap}
+.broadband-customer-table--due-compact .badge{padding:.25em .45em!important;font-size:.66rem!important;line-height:1.15!important}
 .customer-actions{min-width:145px;white-space:normal}.customer-actions form{display:inline}
 .customer-actions details.left-recovery-editor{display:block;position:relative;min-width:0;width:100%;max-width:190px}.customer-actions details.left-recovery-editor[open]{z-index:5}.customer-actions details.left-recovery-editor summary{white-space:nowrap;font-size:.75rem}.customer-actions details.left-recovery-editor form{display:block;width:min(280px,calc(100vw - 48px));max-width:280px;max-height:65vh;overflow-y:auto;position:absolute;right:0;top:calc(100% + 6px);z-index:1050;box-shadow:0 .5rem 1.25rem rgba(0,0,0,.18);background:var(--bs-body-bg)!important}
 .customer-actions .btn{margin:.12rem}.customer-onu-optical{min-width:155px}.customer-diagnostics{display:inline-flex;align-items:center;gap:.15rem;flex-wrap:wrap}.customer-diagnostic-result{font-size:.75rem;min-height:1.1rem}.traffic-metric{border:1px solid var(--bs-border-color);border-radius:.6rem;padding:.8rem 1rem}.traffic-metric small{display:block;color:var(--bs-secondary-color)}.traffic-metric strong{font-size:1.25rem}.traffic-live-dot{display:inline-block;width:.5rem;height:.5rem;border-radius:50%;background:currentColor;box-shadow:0 0 0 .25rem color-mix(in srgb,currentColor 12%,transparent)}.customer-live-pulse{display:inline-block;width:.55rem;height:.55rem;border-radius:50%;background:#16a34a;animation:customerPulse 1.5s infinite;vertical-align:middle;margin-right:.35rem}@keyframes customerPulse{0%{box-shadow:0 0 0 0 rgba(22,163,74,.55)}70%{box-shadow:0 0 0 .4rem rgba(22,163,74,0)}100%{box-shadow:0 0 0 0 rgba(22,163,74,0)}}@media(prefers-reduced-motion:reduce){.customer-live-pulse{animation:none}}
@@ -135,7 +149,7 @@
 
     <div class="card shadow-sm border-0">
         <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
-            <strong>{{ $mode === 'inactive' ? 'Left Customer Register' : ($mode === 'disabled' ? 'Disabled Customer List' : 'Customer List') }}</strong>
+            <strong>{{ $mode === 'inactive' ? 'Left Customer Register' : ($mode === 'disabled' ? 'Disabled Customer List' : ($mode === 'free' ? 'Free Customer List' : 'Customer List')) }}</strong>
             <div class="text-end">
                 @if($mode === 'paid' && !empty($paidMonth))
                     <div class="small text-muted">Fully settled bill · {{ \Carbon\Carbon::createFromFormat('!Y-m', $paidMonth)->format('F Y') }}</div>
@@ -144,14 +158,19 @@
             </div>
         </div>
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0 broadband-customer-table">
+            @php
+                $nextSlDirection = $slDirection === 'asc' ? 'desc' : 'asc';
+                $slSortUrl = request()->fullUrlWithQuery(['sl_direction' => $nextSlDirection, 'page' => null]);
+                $slSortTitle = $slDirection === 'asc' ? 'Sort serial high to low' : 'Sort serial low to high';
+            @endphp
+            <table class="table table-hover align-middle mb-0 broadband-customer-table {{ $mode === 'due' ? 'broadband-customer-table--due-compact' : 'table-sm' }}">
                 <thead>
                     <tr>
                         @if($mode === 'inactive')
-                            <th>SL</th><th>C-Code</th><th>Customer</th><th>Mobile</th><th>Zone</th><th>Address</th>
+                            <th aria-sort="{{ $slDirection === 'asc' ? 'ascending' : 'descending' }}"><a class="text-reset text-decoration-none" href="{{ $slSortUrl }}" title="{{ $slSortTitle }}">SL <i class="bi {{ $slDirection === 'asc' ? 'bi-sort-numeric-down' : 'bi-sort-numeric-up' }}" aria-hidden="true"></i></a></th><th>C-Code</th><th>Customer</th><th>Mobile</th><th>Zone</th><th>Address</th>
                             <th>Package</th><th>Server</th><th>Left Date</th><th>Products</th><th>Recovery</th><th>Status</th><th>Left Reason</th><th>Actions</th>
                         @else
-                            <th>CID</th><th>Customer</th><th>Connection</th><th>Mobile</th><th>Package</th>
+                            <th aria-sort="{{ $slDirection === 'asc' ? 'ascending' : 'descending' }}"><a class="text-reset text-decoration-none" href="{{ $slSortUrl }}" title="{{ $slSortTitle }}">SL <i class="bi {{ $slDirection === 'asc' ? 'bi-sort-numeric-down' : 'bi-sort-numeric-up' }}" aria-hidden="true"></i></a></th><th>CID</th><th>Customer</th><th>Connection</th><th>Mobile</th><th>Package</th>
                             <th>Router</th><th>IP Address</th><th>MAC Address</th><th>ONU Optical Power</th><th>Billing</th><th>Address / Area</th><th>Status</th><th>Actions</th>
                         @endif
                     </tr>
@@ -191,6 +210,7 @@
                             <td><span class="badge text-bg-{{ $statusClass }}">{{ ucfirst($status) }}</span></td>
                             <td>{{ $c->left_reason ?: '—' }}</td>
                         @else
+                            <td>{{ $customers->firstItem() + $loop->index }}</td>
                             <td><a class="fw-semibold text-decoration-none" href="{{ route('customers.show', $customerId) }}">{{ $c->customer_unique_id }}</a></td>
                             <td>
                                 <strong>{{ $c->customer_name ?: 'Unnamed' }}</strong>
@@ -306,7 +326,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="{{ $mode === 'inactive' ? 14 : 10 }}" class="text-center py-5 text-muted">{{ $mode === 'paid' ? 'No fully settled customers found for '.(\Carbon\Carbon::createFromFormat('!Y-m', $paidMonth ?? now()->format('Y-m'))->format('F Y')).'.' : 'No customers found.' }}</td></tr>
+                    <tr><td colspan="14" class="text-center py-5 text-muted">{{ $mode === 'paid' ? 'No fully settled customers found for '.(\Carbon\Carbon::createFromFormat('!Y-m', $paidMonth ?? now()->format('Y-m'))->format('F Y')).'.' : 'No customers found.' }}</td></tr>
                 @endforelse
                 </tbody>
             </table>

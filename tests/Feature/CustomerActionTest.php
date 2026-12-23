@@ -6,6 +6,7 @@ use App\Livewire\CustomerList;
 use App\Models\BillingInfo;
 use App\Models\CollectionSummary;
 use App\Models\CustomersInfo;
+use App\Models\OfficialInfo;
 use App\Models\PPPSecrets;
 use App\Models\RouterList;
 use App\Models\User;
@@ -57,6 +58,115 @@ class CustomerActionTest extends TestCase
         ]);
 
         return [$customer, $ppp];
+    }
+
+    public function test_extra_grace_blocks_same_duration_twice_on_the_same_day(): void
+    {
+        $this->travelTo(now()->startOfDay()->addHours(10));
+
+        $customer = CustomersInfo::create([
+            'customer_unique_id' => 'ACTION-GRACE-DUPLICATE',
+            'customer_name' => 'Extra Grace Duplicate Test',
+            'status' => 'active',
+        ]);
+
+        BillingInfo::create([
+            'customer_bill_unique_id' => $customer->customer_unique_id,
+            'billing_type' => 'postpaid',
+            'monthly_rent' => 500,
+            'total_amount' => 500,
+            'due_amount' => 500,
+            'paid_amount' => 0,
+        ]);
+
+        $route = route('customer.actions.handle', [
+            'id' => encrypt($customer->customer_unique_id),
+            'action' => 'grace',
+        ]);
+
+        $this->post($route, [
+            'days' => 2,
+            'hours' => 3,
+            'grace_request_token' => '11111111-1111-4111-8111-111111111111',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $firstExpiry = BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)
+            ->value('extra_date');
+        $this->assertNotNull($firstExpiry);
+
+        $this->travel(15)->minutes();
+
+        $this->post($route, [
+            'days' => 2,
+            'hours' => 3,
+            'grace_request_token' => '22222222-2222-4222-8222-222222222222',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame(
+            $firstExpiry,
+            BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)->value('extra_date')
+        );
+
+        $this->post($route, [
+            'days' => 2,
+            'hours' => 4,
+            'grace_request_token' => '33333333-3333-4333-8333-333333333333',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame(
+            2,
+            DB::table('activity_log')
+                ->where('description', 'Customer extra grace applied')
+                ->where('properties->customer_unique_id', $customer->customer_unique_id)
+                ->count()
+        );
+    }
+
+    public function test_extra_grace_blocks_same_day_legacy_activity_with_unknown_duration(): void
+    {
+        $this->travelTo(now()->startOfDay()->addHours(10));
+
+        $customer = CustomersInfo::create([
+            'customer_unique_id' => 'ACTION-GRACE-LEGACY',
+            'customer_name' => 'Extra Grace Legacy Activity Test',
+            'status' => 'active',
+        ]);
+
+        BillingInfo::create([
+            'customer_bill_unique_id' => $customer->customer_unique_id,
+            'billing_type' => 'postpaid',
+            'monthly_rent' => 500,
+            'total_amount' => 500,
+            'due_amount' => 500,
+            'paid_amount' => 0,
+        ]);
+
+        activity()->causedBy(auth()->user())->withProperties([
+            'customer_unique_id' => $customer->customer_unique_id,
+            'note' => 'Legacy activity without saved duration',
+        ])->log('Customer extra grace applied');
+
+        $this->post(route('customer.actions.handle', [
+            'id' => encrypt($customer->customer_unique_id),
+            'action' => 'grace',
+        ]), [
+            'days' => 2,
+            'hours' => 3,
+            'grace_request_token' => '44444444-4444-4444-8444-444444444444',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('billing_infos', [
+            'customer_bill_unique_id' => $customer->customer_unique_id,
+            'extra_date' => null,
+        ]);
+
+        $this->assertSame(
+            1,
+            DB::table('activity_log')
+                ->where('description', 'Customer extra grace applied')
+                ->where('properties->customer_unique_id', $customer->customer_unique_id)
+                ->count()
+        );
     }
 
     public function test_cash_credit_action_page_renders_for_an_authorized_customer(): void
@@ -262,6 +372,166 @@ class CustomerActionTest extends TestCase
         $this->assertDatabaseMissing('mikrotik_pending_actions', [
             'customer_unique_id' => 'ACTION-ROLLBACK',
             'action' => 'disable',
+        ]);
+    }
+    private function customerWithPrepaidBilling(string $id, string $expiry): CustomersInfo
+    {
+        $customer = CustomersInfo::create([
+            'customer_unique_id' => $id,
+            'customer_name' => 'Prepaid '.$id,
+            'status' => 'active',
+        ]);
+
+        BillingInfo::create([
+            'customer_bill_unique_id' => $id,
+            'billing_type' => 'prepaid',
+            'auto_disable' => true,
+            'auto_disable_date' => $expiry,
+            'monthly_rent' => 500,
+            'total_amount' => 500,
+            'due_amount' => 500,
+            'paid_amount' => 0,
+        ]);
+
+        return $customer;
+    }
+
+    public function test_owner_admin_tool_cannot_extend_prepaid_expiry_without_payment(): void
+    {
+        $oldExpiry = now()->addDays(10)->toDateString();
+        $newExpiry = now()->addDays(40)->toDateString();
+        $customer = $this->customerWithPrepaidBilling('ACTION-OWNER-UNPAID-EXPIRY', $oldExpiry);
+
+        $this->post(route('customer.actions.handle', [
+            'id' => encrypt($customer->customer_unique_id),
+            'action' => 'owner',
+        ]), [
+            'billing_date' => $newExpiry,
+        ])->assertRedirect()->assertSessionHasErrors(['auto_disable_date']);
+
+        $billing = BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)->firstOrFail();
+        $this->assertSame($oldExpiry, \Carbon\Carbon::parse($billing->auto_disable_date)->toDateString());
+        $this->assertDatabaseMissing('collection_summaries', [
+            'customer_collection_unique_id' => $customer->customer_unique_id,
+            'payment_status' => 'paid',
+        ]);
+    }
+
+    public function test_billing_date_admin_tool_cannot_extend_prepaid_expiry_with_zero_charge(): void
+    {
+        $oldExpiry = now()->addDays(10)->toDateString();
+        $newExpiry = now()->addDays(40)->toDateString();
+        $customer = $this->customerWithPrepaidBilling('ACTION-BILLING-DATE-UNPAID', $oldExpiry);
+
+        $this->post(route('customer.actions.handle', [
+            'id' => encrypt($customer->customer_unique_id),
+            'action' => 'billing-date',
+        ]), [
+            'expiry_date' => $newExpiry,
+            'charge' => 0,
+        ])->assertRedirect()->assertSessionHasErrors(['auto_disable_date']);
+
+        $billing = BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)->firstOrFail();
+        $this->assertSame($oldExpiry, \Carbon\Carbon::parse($billing->auto_disable_date)->toDateString());
+        $this->assertDatabaseMissing('collection_summaries', [
+            'customer_collection_unique_id' => $customer->customer_unique_id,
+            'payment_status' => 'paid',
+        ]);
+    }
+
+    public function test_prepaid_recharge_rejects_extend_only_without_payment(): void
+    {
+        $oldExpiry = now()->addDays(10)->toDateString();
+        $customer = $this->customerWithPrepaidBilling('ACTION-RECHARGE-EXTEND-ONLY', $oldExpiry);
+
+        $this->post(route('customer.actions.handle', [
+            'id' => encrypt($customer->customer_unique_id),
+            'action' => 'recharge',
+        ]), [
+            'months' => 1,
+            'payment_mode' => 'extend_only',
+        ])->assertRedirect()->assertSessionHasErrors(['payment_mode']);
+
+        $billing = BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)->firstOrFail();
+        $this->assertSame($oldExpiry, \Carbon\Carbon::parse($billing->auto_disable_date)->toDateString());
+        $this->assertDatabaseMissing('collection_summaries', [
+            'customer_collection_unique_id' => $customer->customer_unique_id,
+            'payment_status' => 'paid',
+        ]);
+    }
+
+
+    public function test_class_action_displays_free_and_sets_an_approved_customer_to_free(): void
+    {
+        $customer = CustomersInfo::create([
+            'customer_unique_id' => 'ACTION-CLASS-FREE',
+            'customer_name' => 'Class Free Test',
+            'status' => 'active',
+        ]);
+
+        OfficialInfo::create([
+            'customer_office_unique_id' => $customer->customer_unique_id,
+            'billing_type' => 'prepaid',
+            'connection_type' => 'fiber',
+            'connectivity_type' => 'shared',
+            'client_type' => 'home',
+            'connected_by' => auth()->id(),
+        ]);
+
+        $actionRoute = [
+            'id' => encrypt($customer->customer_unique_id),
+            'action' => 'class',
+        ];
+
+        $this->get(route('customer.actions', $actionRoute))
+            ->assertOk()
+            ->assertSee('value="free"', false);
+
+        $this->post(route('customer.actions.handle', $actionRoute), [
+            'client_type' => 'free',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('customers_infos', [
+            'id' => $customer->id,
+            'status' => 'free',
+        ]);
+        $this->assertDatabaseHas('official_infos', [
+            'customer_office_unique_id' => $customer->customer_unique_id,
+            'client_type' => 'free',
+        ]);
+    }
+
+    public function test_class_action_preserves_a_disabled_customer_status_when_free_is_selected(): void
+    {
+        $customer = CustomersInfo::create([
+            'customer_unique_id' => 'ACTION-CLASS-FREE-DISABLED',
+            'customer_name' => 'Disabled Class Free Test',
+            'status' => 'disable',
+        ]);
+
+        OfficialInfo::create([
+            'customer_office_unique_id' => $customer->customer_unique_id,
+            'billing_type' => 'prepaid',
+            'connection_type' => 'fiber',
+            'connectivity_type' => 'shared',
+            'client_type' => 'home',
+            'connected_by' => auth()->id(),
+        ]);
+
+        $this->post(route('customer.actions.handle', [
+            'id' => encrypt($customer->customer_unique_id),
+            'action' => 'class',
+        ]), [
+            'client_type' => 'free',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('customers_infos', [
+            'id' => $customer->id,
+            'status' => 'disable',
+        ]);
+        $this->assertDatabaseHas('official_infos', [
+            'customer_office_unique_id' => $customer->customer_unique_id,
+            'client_type' => 'free',
         ]);
     }
 }

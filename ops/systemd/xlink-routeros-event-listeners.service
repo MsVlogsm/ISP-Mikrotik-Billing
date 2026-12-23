@@ -1,0 +1,18 @@
+[Unit]
+Description=X-Link Billing persistent MikroTik RouterOS event listeners
+After=network-online.target mariadb.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/isp-billing-releases/current
+ExecStart=/usr/bin/env php8.5 /var/www/isp-billing-releases/current/artisan app:manage-routeros-event-listeners
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGTERM
+
+[Install]
+WantedBy=multi-user.target

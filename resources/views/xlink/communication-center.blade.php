@@ -11,6 +11,7 @@
     <div class="d-flex flex-wrap gap-2 mb-4">
         <a class="btn btn-sm {{($tab??'dashboard')==='dashboard'?'btn-primary':'btn-outline-primary'}}" href="{{route('xlink.communication-center')}}">Overview</a>
         <a class="btn btn-sm {{($tab??'')==='chat'?'btn-primary':'btn-outline-primary'}}" href="{{route('communication-center.chat')}}">Chat</a>
+        <a class="btn btn-sm {{($tab??'')==='automations'?'btn-primary':'btn-outline-primary'}}" href="{{route('communication-center.automations')}}">Automation Rules</a>
         <a class="btn btn-sm btn-outline-primary" href="{{route('communication-center.sms')}}">SMS Center</a>
         <a class="btn btn-sm btn-outline-primary" href="{{route('communication-center.notifications')}}">Notifications</a>
         <a class="btn btn-sm {{($tab??'')==='settings'?'btn-primary':'btn-outline-primary'}}" href="{{route('communication-center.settings')}}">Communication Settings</a>

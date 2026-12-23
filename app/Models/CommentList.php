@@ -15,5 +15,7 @@ class CommentList extends Model
         'email',
         'comment',
         'ip_address',
+        'status',
+        'admin_notes',
     ];
 }

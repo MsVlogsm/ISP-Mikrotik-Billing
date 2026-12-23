@@ -21,6 +21,7 @@
                                 <div class="col-md-6 col-12">
                                     <label class="form-label fw-semibold text-dark small">{!! __('Plan Label :info', ['info' => '<span class="text-muted small">' . __('(e.g. MINOR)') . '</span>']) !!}</label>
                                     <input type="text" class="form-control form-control-sm shadow-xs" wire:model.defer="plan_label" placeholder="{{ __('MINOR / JUNIOR / BASIC') }}" style="border-radius: 6px;">
+                                    <small class="text-muted d-block mt-1">Use Regular, SME, or Business to place this plan in the matching pricing tab. Existing custom labels remain available in All Packages.</small>
                                 </div>
                                 <div class="col-md-6 col-12">
                                     <label class="form-label fw-semibold text-dark small">{!! __('Package Name :info', ['info' => '<span class="text-danger">*</span>']) !!}</label>

@@ -9,7 +9,7 @@ use App\Models\PaymentSummary;
 use App\Models\PPPSecrets;
 use App\Models\Reseller;
 use App\Models\RouterList;
-use App\Services\Olt\CustomerOnuRealtimeSyncService;
+use App\Jobs\SyncCustomerOnu;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -74,7 +74,7 @@ class CustomerList extends Component
 
     public $bulkClientError = '';
 
-    /** Realtime ONU/OPM refresh for one selected customer row only. */
+    /** Queue a realtime ONU/OPM refresh for one selected customer row. */
     #[On('sync-customer-onu')]
     public function syncCustomerOnu($id): void
     {
@@ -103,45 +103,92 @@ class CustomerList extends Component
         try {
             $customerId = decrypt($encryptedId);
             $customer = CustomersInfo::query()
-                ->with('pppUser')
                 ->where('customer_unique_id', $customerId)
                 ->firstOrFail();
 
-            $lock = Cache::lock('customer-onu-realtime-sync:'.$customer->id, 90);
+            $lock = Cache::lock('customer-onu-realtime-sync:'.$customer->id, 600);
             if (! $lock->get()) {
                 flash()->addError('এই customer-এর ONU sync ইতিমধ্যে চলছে।');
                 $this->dispatch('customer-onu-sync-complete');
                 return;
             }
 
-            $result = app(CustomerOnuRealtimeSyncService::class)->sync($customer);
-            $signal = $result['rx_power'] !== null
-                ? 'RX '.number_format((float) $result['rx_power'], 2).' dBm'
-                : 'এই poll-এ নতুন RX reading পাওয়া যায়নি';
-            $session = $result['session_online'] ? 'Live PPPoE session' : 'Last-known PPPoE MAC';
-            $message = "{$customer->customer_unique_id}: {$result['olt_name']} · PON {$result['pon']} / ONU {$result['onu_id']} · {$signal} · {$session} যাচাই হয়েছে।";
-            if ($result['opm_fresh']) {
-                flash()->success($message);
-            } else {
-                $reason = ($result['opm_status'] ?? null) === 'olt_reports_offline'
-                    ? 'OLT ONU-টিকে Offline দেখাচ্ছে; optical reading অনুপস্থিত।'
-                    : 'OLT এই ONU-এর জন্য optical reading দেয়নি; আগের reading অপরিবর্তিত আছে।';
-                flash()->warning($message.' '.$reason);
-            }
+            Cache::put(
+                SyncCustomerOnu::statusKey((int) auth()->id(), (int) $customer->id),
+                ['status' => 'queued'],
+                now()->addMinutes(15)
+            );
+
+            SyncCustomerOnu::dispatch((int) $customer->id, (int) auth()->id(), $lock->owner());
+            $this->dispatch('customer-onu-sync-queued', encryptedCustomerId: $encryptedId);
         } catch (\Throwable $exception) {
-            \Log::warning('Single customer ONU sync failed', [
+            if ($lock) {
+                try { $lock->release(); } catch (\Throwable) {}
+            }
+            if (isset($customer)) {
+                Cache::forget(SyncCustomerOnu::statusKey((int) auth()->id(), (int) $customer->id));
+            }
+            \Log::warning('Single customer ONU sync dispatch failed', [
                 'user_id' => auth()->id(),
                 'encrypted_customer_id' => $encryptedId,
                 'error' => $exception->getMessage(),
             ]);
             flash()->addError($exception->getMessage());
-        } finally {
-            if ($lock) {
-                try { $lock->release(); } catch (\Throwable) {}
+            $this->dispatch('customer-onu-sync-complete');
+        }
+    }
+
+    /** Return the queued ONU sync result to the requesting user. */
+    public function checkCustomerOnuSync($id): bool
+    {
+        if (! hasAccess(['Super Admin'], ['network-inventory'])) {
+            abort(403, 'ONU sync করার permission নেই।');
+        }
+
+        if (! is_string($id) || $id === '') {
+            flash()->addError('Customer identity পাওয়া যায়নি।');
+            $this->dispatch('customer-onu-sync-complete');
+            return true;
+        }
+
+        try {
+            $customerId = decrypt($id);
+            $customer = CustomersInfo::query()
+                ->where('customer_unique_id', $customerId)
+                ->firstOrFail();
+        } catch (\Throwable) {
+            flash()->addError('Customer identity বা sync status পাওয়া যায়নি।');
+            $this->dispatch('customer-onu-sync-complete');
+            return true;
+        }
+
+        $statusKey = SyncCustomerOnu::statusKey((int) auth()->id(), (int) $customer->id);
+        $status = Cache::get($statusKey);
+
+        if (! is_array($status)) {
+            flash()->addError('ONU sync status পাওয়া যায়নি; আবার চেষ্টা করুন।');
+            $this->dispatch('customer-onu-sync-complete');
+            return true;
+        }
+
+        if (in_array($status['status'] ?? null, ['queued', 'running'], true)) {
+            return false;
+        }
+
+        Cache::forget($statusKey);
+
+        if (($status['status'] ?? null) === 'completed') {
+            if (($status['level'] ?? null) === 'success') {
+                flash()->success((string) ($status['message'] ?? 'ONU sync completed.'));
+            } else {
+                flash()->warning((string) ($status['message'] ?? 'ONU sync completed without a fresh optical reading.'));
             }
+        } else {
+            flash()->addError((string) ($status['message'] ?? 'ONU sync failed.'));
         }
 
         $this->dispatch('customer-onu-sync-complete');
+        return true;
     }
 
     /** Force the next Customer List draw to refresh the cached live PPP session snapshot. */
@@ -191,8 +238,15 @@ class CustomerList extends Component
         // fields and related PPP/router data. This keeps the search useful even
         // when the matching field is not displayed as a visible table column.
         $search = trim((string) $request->input('search.value', ''));
+        $billingDateDay = null;
+        if (preg_match('/^day\s+of\s+(\d{1,2})$/i', $search, $matches)) {
+            $billingDateDay = (int) $matches[1];
+            if ($billingDateDay < 1 || $billingDateDay > 31) {
+                $billingDateDay = null;
+            }
+        }
         if ($search !== '') {
-            $data->where(function ($q) use ($search) {
+            $data->where(function ($q) use ($search, $billingDateDay) {
                 $like = '%'.$search.'%';
 
                 $q->where('customers_infos.customer_unique_id', 'like', $like)
@@ -201,6 +255,7 @@ class CustomerList extends Component
                     ->orWhere('customers_infos.contact_email', 'like', $like)
                     ->orWhere('customers_infos.contact_person', 'like', $like)
                     ->orWhere('customers_infos.identification_no', 'like', $like)
+                    ->orWhere('customers_infos.connection_date', 'like', $like)
                     ->orWhereHas('customerAddress', function ($address) use ($like) {
                         $address->where('label_name', 'like', $like)
                             ->orWhere('input_type_text', 'like', $like)
@@ -217,6 +272,10 @@ class CustomerList extends Component
                     ->orWhereHas('package', function ($package) use ($like) {
                         $package->where('package', 'like', $like);
                     });
+
+                if ($billingDateDay !== null) {
+                    $q->orWhereDay('customers_infos.connection_date', $billingDateDay);
+                }
             });
         }
 
@@ -303,6 +362,17 @@ class CustomerList extends Component
         });
 
         return DataTables::eloquent($data)
+            ->filterColumn('connection_date', function ($query, $keyword) {
+                if (preg_match('/^day\s+of\s+(\d{1,2})$/i', trim($keyword), $matches)) {
+                    $day = (int) $matches[1];
+                    if ($day >= 1 && $day <= 31) {
+                        $query->whereDay('customers_infos.connection_date', $day);
+                        return;
+                    }
+                }
+
+                $query->where('customers_infos.connection_date', 'like', '%'.$keyword.'%');
+            })
             ->addIndexColumn()
             ->addColumn('customer_identity', function ($row) {
                 $resellerBadge = $row->reseller_id && $row->reseller
@@ -474,10 +544,10 @@ class CustomerList extends Component
                     .'</div>';
             })
             ->addColumn('billing_date_display', function ($row) {
-                if (! $row->billing?->auto_disable_date) {
+                if (! $row->connection_date) {
                     return '<span class="text-muted">—</span>';
                 }
-                $date = Carbon::parse($row->billing->auto_disable_date);
+                $date = Carbon::parse($row->connection_date);
                 return '<span class="text-nowrap">Day of '.$date->format('j').'</span>';
             })
             ->addColumn('balance_display', function ($row) {
@@ -678,6 +748,18 @@ class CustomerList extends Component
                 return;
             }
 
+            $prepaidExpiryReached = $bill->billing_type === 'prepaid'
+                && $bill->auto_disable_date
+                && Carbon::parse($bill->auto_disable_date)->startOfDay()->lte(today());
+            $extraGraceActive = $bill->extra_date
+                && Carbon::parse($bill->extra_date)->gt(now());
+
+            if ($prepaidExpiryReached && ! $extraGraceActive) {
+                flash()->addError('This prepaid customer has expired. Record a payment or apply Extra Grace before enabling.');
+                $this->dispatch('customer-action-done');
+                return;
+            }
+
             // Keep database activation atomic. Router/network operations are
             // intentionally performed only after the database commit.
             \DB::transaction(function () use ($unique_id, $bill, $customer) {
@@ -710,7 +792,7 @@ class CustomerList extends Component
                 $customer->status = 'active';
                 $customer->save();
 
-                if ($bill->auto_disable_date) {
+                if ($bill->billing_type !== 'prepaid' && $bill->auto_disable_date) {
                     $autoDisableDate = Carbon::parse($bill->auto_disable_date)->startOfDay();
                     $autoDisableMonth = $bill->auto_disable_month;
                     $disableDate = $autoDisableDate->copy()->addMonths($autoDisableMonth);
