@@ -16,7 +16,7 @@ class FilamentXlsxExportIntegrationTest extends TestCase
     {
         Storage::fake('local');
 
-        $export = new Export();
+        $export = new Export;
         $export->setAttribute('id', 73421);
         $export->setAttribute('file_disk', 'local');
         $export->setAttribute('file_name', 'subscriber-export');

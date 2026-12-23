@@ -26,7 +26,7 @@ class SimpleExcelReaderFormatRegressionTest extends TestCase
                         '"format-regression-user","FC-READER-01"'.PHP_EOL
                     );
                 } else {
-                    $spreadsheet = new Spreadsheet();
+                    $spreadsheet = new Spreadsheet;
                     $spreadsheet->getActiveSheet()->fromArray([
                         ['PPPoE Username', 'Customer Unique ID'],
                         ['format-regression-user', 'FC-READER-01'],

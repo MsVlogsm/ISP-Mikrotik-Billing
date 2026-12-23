@@ -120,7 +120,7 @@ class CustomerImportSpreadsheetFormatsTest extends TestCase
             return $content;
         }
 
-        $spreadsheet = new Spreadsheet();
+        $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();
 
         foreach ([$headers, $values] as $rowIndex => $row) {
