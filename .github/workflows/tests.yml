@@ -55,6 +55,24 @@ jobs:
           TELESCOPE_ENABLED: false
         run: php artisan migrate --force
 
+      - name: Verify Laravel Lang translation update
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ${{ github.workspace }}/database/database.sqlite
+          CACHE_STORE: array
+          QUEUE_CONNECTION: sync
+          SESSION_DRIVER: array
+          MAIL_MAILER: array
+          TELESCOPE_ENABLED: false
+        run: |
+          php artisan lang:update
+          echo "Translation files changed by lang:update (review only):"
+          git status --short --untracked-files=all -- lang
+          git diff --stat -- lang
+          git diff --check -- lang
+          git diff -- lang
+
       - name: Run tests
         env:
           APP_ENV: testing
@@ -104,3 +122,5 @@ jobs:
       - name: Lint Android app
         run: npm run lint
         working-directory: mobile/android-app
+
+[executed on device: aix.xlinkbd.net (66d0550c-2a35-4caa-a9f0-d943c4c5ab99)]
