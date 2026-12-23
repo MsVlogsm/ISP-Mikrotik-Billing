@@ -66,7 +66,7 @@ jobs:
           MAIL_MAILER: array
           TELESCOPE_ENABLED: false
         run: |
-          php artisan lang:update
+          php artisan lang:update --no-interaction
           echo "Translation files changed by lang:update (review only):"
           git status --short --untracked-files=all -- lang
           git diff --stat -- lang
