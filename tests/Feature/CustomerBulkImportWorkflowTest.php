@@ -151,4 +151,59 @@ class CustomerBulkImportWorkflowTest extends TestCase
         $this->assertSame(1, BillingInfo::where('customer_bill_unique_id', 'FC-MANUAL-02')->count());
         $this->assertSame(1, OfficialInfo::where('customer_office_unique_id', 'FC-MANUAL-02')->count());
     }
+
+    public function test_bulk_import_preview_reads_xlsx_uploads_with_openspout_five(): void
+    {
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $spreadsheet->getActiveSheet()->fromArray([
+            ['PPPoE Username', 'Customer Unique ID', 'Customer Name', 'Mobile', 'Alternative Mobile', 'Address'],
+            ['xlsx-preview-user', 'FC-XLSX-01', 'XLSX Preview Test', '01700000001', '01800000001', 'Dhaka'],
+        ], null, 'A1');
+
+        $temporaryBase = tempnam(sys_get_temp_dir(), 'customer-bulk-import-xlsx-');
+        $path = $temporaryBase.'.xlsx';
+        @unlink($temporaryBase);
+        (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet))->save($path);
+        $spreadsheet->disconnectWorksheets();
+
+        try {
+            $upload = UploadedFile::fake()->createWithContent('customers.xlsx', file_get_contents($path));
+            $this->post(route('customer-bulk-import.preview'), ['file' => $upload])
+                ->assertRedirect(route('customer-bulk-import'));
+
+            $this->assertSame('FC-XLSX-01', session('customer_bulk_import_preview_rows.0.Customer Unique ID'));
+            $this->assertSame('XLSX Preview Test', session('customer_bulk_import_preview_rows.0.Customer Name'));
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    public function test_bulk_import_preview_accepts_ods_uploads(): void
+    {
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $spreadsheet->getActiveSheet()->fromArray([
+            ['PPPoE Username', 'Customer Unique ID'],
+            ['ods-preview-user', 'FC-ODS-01'],
+        ], null, 'A1');
+
+        $temporaryBase = tempnam(sys_get_temp_dir(), 'customer-bulk-import-ods-');
+        $path = $temporaryBase.'.ods';
+        @unlink($temporaryBase);
+        (new \PhpOffice\PhpSpreadsheet\Writer\Ods($spreadsheet))->save($path);
+        $spreadsheet->disconnectWorksheets();
+
+        try {
+            $upload = UploadedFile::fake()->createWithContent('customers.ods', file_get_contents($path));
+            $this->from(route('customer-bulk-import'))
+                ->post(route('customer-bulk-import.preview'), ['file' => $upload])
+                ->assertRedirect(route('customer-bulk-import'))
+                ->assertSessionHasNoErrors();
+
+            $this->assertSame(['PPPoE Username', 'Customer Unique ID'], session('customer_bulk_import_headers'));
+            $this->assertSame('FC-ODS-01', session('customer_bulk_import_preview_rows.0.Customer Unique ID'));
+        } finally {
+            @unlink($path);
+        }
+    }
+
 }

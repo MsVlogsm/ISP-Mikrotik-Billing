@@ -109,7 +109,7 @@ class CustomerBulkImportController extends Controller
 
     public function preview(Request $request)
     {
-        $request->validate(['file' => 'required|file|mimes:csv,txt,xlsx,xls|max:10240']);
+        $request->validate(['file' => 'required|file|mimes:csv,txt,xlsx,xls,ods|max:10240']);
         $file = $request->file('file');
         $oldPath = session('customer_bulk_import_path');
         if ($oldPath) Storage::disk('local')->delete($oldPath);
@@ -260,9 +260,9 @@ class CustomerBulkImportController extends Controller
 
     private function readRows(string $path)
     {
-        // OpenSpout (used by SimpleExcelReader) does not support the legacy BIFF .xls format.
-        // Route only .xls files through PhpSpreadsheet; keep CSV and XLSX on the existing path.
-        if (strtolower(pathinfo($path, PATHINFO_EXTENSION)) === 'xls') {
+        // SimpleExcelReader cannot process legacy BIFF .xls and rewinds ODS iterators after consumption,
+        // which OpenSpout does not support. Route only these formats through PhpSpreadsheet.
+        if (in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), ['xls', 'ods'], true)) {
             $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
 
             try {
