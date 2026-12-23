@@ -55,7 +55,13 @@ jobs:
           '
 
       - name: Build frontend assets
+        env:
+          VITE_REVERB_APP_KEY: ${{ vars.VITE_REVERB_APP_KEY }}
+          VITE_REVERB_HOST: bill.xlinkbd.net
+          VITE_REVERB_PORT: "443"
+          VITE_REVERB_SCHEME: https
         run: |
+          test -n "${VITE_REVERB_APP_KEY}"
           npm ci --no-audit --no-fund
           npm run build
 

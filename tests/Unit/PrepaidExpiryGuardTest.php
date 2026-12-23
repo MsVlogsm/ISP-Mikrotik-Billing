@@ -44,6 +44,24 @@ class PrepaidExpiryGuardTest extends TestCase
         $billing->save();
     }
 
+    public function test_existing_prepaid_expiry_cannot_be_cleared(): void
+    {
+        $billing = $this->existingPrepaidBilling();
+        $billing->auto_disable_date = null;
+
+        $this->expectException(ValidationException::class);
+        app(PrepaidExpiryGuard::class)->assertCanSave($billing);
+    }
+
+    public function test_billing_info_saving_event_blocks_clearing_prepaid_expiry(): void
+    {
+        $billing = $this->existingPrepaidBilling();
+        $billing->auto_disable_date = null;
+
+        $this->expectException(ValidationException::class);
+        $billing->save();
+    }
+
     public function test_prepaid_expiry_can_be_shortened_or_left_unchanged(): void
     {
         $guard = app(PrepaidExpiryGuard::class);
@@ -65,6 +83,20 @@ class PrepaidExpiryGuardTest extends TestCase
 
         $this->expectException(ValidationException::class);
         $billing->save();
+    }
+
+    public function test_existing_prepaid_customer_cannot_change_to_postpaid_and_clear_expiry(): void
+    {
+        $billing = $this->existingPrepaidBilling();
+        $billing->billing_type = 'postpaid';
+        $billing->auto_disable_date = null;
+
+        try {
+            $billing->save();
+            $this->fail('Changing an existing prepaid customer to postpaid must not bypass expiry enforcement.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('billing_type', $exception->errors());
+        }
     }
 
     public function test_payment_service_rejects_extension_outside_a_transaction(): void

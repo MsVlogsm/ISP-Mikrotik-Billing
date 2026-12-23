@@ -321,6 +321,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let blogSwiper = null;
     let reviewsSwiper = null;
     let testimonialSwiper = null;
+    let featureShowcaseSwiper = null;
     let lastIsMobile = window.innerWidth < 992;
     
     const initSwipers = () => {
@@ -482,6 +483,32 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             testimonialSwiper = new Swiper('.testimonial-swiper', config);
         }
+        // 5. Advanced Feature Showcase
+        const featureShowcaseElement = document.querySelector('.feature-showcase-swiper');
+        if (featureShowcaseElement) {
+            if (featureShowcaseSwiper) featureShowcaseSwiper.destroy(true, true);
+
+            featureShowcaseSwiper = new Swiper(featureShowcaseElement, {
+                modules: [Navigation, Pagination, Autoplay],
+                slidesPerView: 1,
+                spaceBetween: 24,
+                speed: 650,
+                loop: featureShowcaseElement.querySelectorAll('.swiper-slide').length > 1,
+                autoplay: {
+                    delay: 5500,
+                    disableOnInteraction: false,
+                    pauseOnMouseEnter: true,
+                },
+                pagination: {
+                    el: '#gallery .feature-showcase-pagination',
+                    clickable: true,
+                },
+                navigation: {
+                    nextEl: '#gallery .feature-showcase-next',
+                    prevEl: '#gallery .feature-showcase-prev',
+                },
+            });
+        }
     };
     
     // Bootstrap Gallery Modal Image dynamic loader
@@ -502,6 +529,30 @@ document.addEventListener('DOMContentLoaded', () => {
     
     // Initial call
     initSwipers();
+
+    // Update the existing pricing slider when a plan category tab is selected.
+    document.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-pricing-filter]');
+        if (!button) return;
+
+        const category = button.dataset.pricingFilter;
+        document.querySelectorAll('[data-pricing-filter]').forEach((tab) => {
+            const active = tab === button;
+            tab.classList.toggle('btn-success', active);
+            tab.classList.toggle('active', active);
+            tab.classList.toggle('btn-outline-success', !active);
+            tab.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+
+        document.querySelectorAll('.pricing-swiper .swiper-slide[data-plan-category]').forEach((slide) => {
+            slide.hidden = category !== 'all' && slide.dataset.planCategory !== category;
+        });
+
+        if (pricingSwiper) {
+            pricingSwiper.update();
+            pricingSwiper.slideTo(0, 0);
+        }
+    });
     
     // Listen to resize and re-init ONLY when crossing the breakpoint threshold
     window.addEventListener('resize', () => {

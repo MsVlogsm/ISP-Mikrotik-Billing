@@ -1,5 +1,26 @@
 <x-app-layout>
-<div class="container-fluid px-1">
+@push('styles')
+<style>
+.network-device-inventory{--ndi-card:#fff;--ndi-bg:#f4f7fb;--ndi-line:#e4eaf1;--ndi-text:#172334;--ndi-muted:#718096;color:var(--ndi-text)}
+[data-bs-theme=dark] .network-device-inventory{--ndi-card:#181e25;--ndi-bg:#101419;--ndi-line:#2d3742;--ndi-text:#e7edf4;--ndi-muted:#9aa8b7}
+.network-device-inventory .card{border:1px solid var(--ndi-line)!important;border-radius:15px!important;background:var(--ndi-card);box-shadow:0 6px 20px rgba(15,23,42,.035)!important;overflow:hidden}
+.network-device-inventory .card-header{padding:14px 17px;border-bottom:1px solid var(--ndi-line);background:var(--ndi-card);color:var(--ndi-text)}
+.network-device-inventory .card-body{padding:17px}
+.network-device-inventory .text-muted{color:var(--ndi-muted)!important}
+.network-device-inventory .form-control,.network-device-inventory .form-select{min-height:39px;border:1px solid var(--ndi-line);border-radius:9px;background-color:var(--ndi-card);color:var(--ndi-text);font-size:.82rem;box-shadow:none}
+.network-device-inventory .form-control:focus,.network-device-inventory .form-select:focus{border-color:#1d9bf0;box-shadow:0 0 0 3px rgba(29,155,240,.12)}
+.network-device-inventory .form-label{font-size:.75rem;font-weight:700;color:var(--ndi-muted)}
+.network-device-inventory .btn{border-radius:9px;font-weight:700;font-size:.78rem}
+.network-device-inventory .table{color:var(--ndi-text);font-size:.8rem}
+.network-device-inventory .table thead th{padding:12px 13px;background:var(--ndi-bg);color:var(--ndi-muted);font-size:.69rem;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;border-bottom:1px solid var(--ndi-line)}
+.network-device-inventory .table tbody td{padding:12px 13px;border-color:var(--ndi-line);vertical-align:middle}
+.network-device-inventory .table tbody tr:hover{background:var(--ndi-bg)}
+.network-device-inventory .border,.network-device-inventory .border-bottom{border-color:var(--ndi-line)!important}
+.network-device-inventory .table-responsive{border-radius:0 0 15px 15px}
+@media(max-width:600px){.network-device-inventory .card-body{padding:13px}.network-device-inventory .table{min-width:760px}}
+</style>
+@endpush
+<div class="container-fluid px-1 network-device-inventory">
   <div class="d-flex justify-content-between align-items-center mb-4">
     <div><h3 class="mb-1"><i class="bi bi-hdd-network me-2"></i>{{ $label }} Inventory</h3><div class="text-muted">Database-backed device inventory</div></div>
     <a class="btn btn-outline-secondary" href="{{ route('network-inventory') }}">Back to Inventory</a>

@@ -1,0 +1,34 @@
+<?php
+
+namespace Tests\Unit;
+
+use App\Services\Olt\VsolSshOpmCollector;
+use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
+
+class VsolSshOpmCollectorTest extends TestCase
+{
+    public function test_it_parses_only_dynamic_mac_rows_for_exact_epon_pon_onu_interfaces(): void
+    {
+        $collector = new VsolSshOpmCollector;
+        $parser = new ReflectionMethod($collector, 'parseClientMacTable');
+        $rows = $parser->invoke($collector, implode("\n", [
+            '3361 6464.4ad8.7b13 Dynamic EPON0/1:43',
+            '3361 64:64:4a:d8:7b:14 Dynamic EPON0/1:44',
+            '3362 64-64-4a-d8-7b-15 Dynamic EPON0/2:9',
+            '3361 64:64:4a:d8:7b:16 Static EPON0/1:45',
+            '3361 64:64:4a:d8:7b:17 Dynamic GE0/1',
+            '3361 invalid-mac Dynamic EPON0/1:46',
+            'invalid row without a VLAN or interface',
+        ]));
+
+        $this->assertCount(3, $rows);
+        $this->assertSame(3361, $rows[0]['vlan']);
+        $this->assertSame('64:64:4a:d8:7b:13', $rows[0]['mac']);
+        $this->assertSame('1', $rows[0]['pon']);
+        $this->assertSame('43', $rows[0]['onu']);
+        $this->assertSame('1:43', $rows[0]['cli_key']);
+        $this->assertSame('64:64:4a:d8:7b:14', $rows[1]['mac']);
+        $this->assertSame('64:64:4a:d8:7b:15', $rows[2]['mac']);
+    }
+}

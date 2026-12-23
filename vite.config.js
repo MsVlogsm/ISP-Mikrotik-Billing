@@ -1,8 +1,10 @@
 import { defineConfig } from 'vite';
 import laravel from 'laravel-vite-plugin';
+import react from '@vitejs/plugin-react';
 
 export default defineConfig({
     plugins: [
+        react(),
         laravel({
             input: [
                 'resources/css/app.css',
@@ -12,6 +14,7 @@ export default defineConfig({
                 'resources/sass/guest.scss',
                 'resources/js/main-site.js',
                 'resources/js/network-map.js',
+                'resources/js/network-topology-v2.jsx',
             ],
             refresh: true,
         }),

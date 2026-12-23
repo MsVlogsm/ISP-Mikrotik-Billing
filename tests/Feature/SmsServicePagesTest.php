@@ -37,7 +37,7 @@ class SmsServicePagesTest extends TestCase
 
         $this->get(route('sms-service.reports'))
             ->assertOk()
-            ->assertSee('SMS Reports & Delivery History')
+            ->assertSee('SMS Reports & Delivery History', false)
             ->assertSee('No SMS delivery attempts match these filters.');
     }
 

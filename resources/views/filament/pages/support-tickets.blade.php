@@ -296,6 +296,38 @@
                         </div>
                     @endif
 
+                    @if($ticket->status === 'closed')
+                        <section class="cp-pt-5 cp-border-t cp-border-gray-100 dark:cp-border-white/5 cp-space-y-3" aria-labelledby="ticket-satisfaction-rating">
+                            <div>
+                                <h4 id="ticket-satisfaction-rating" class="cp-text-sm cp-font-bold cp-text-gray-900 dark:cp-text-white">Ticket Satisfaction Rating</h4>
+                                <p class="cp-text-xs cp-text-gray-500 dark:cp-text-slate-400 cp-mt-1">Rate the support experience after a ticket is closed to ensure high service standards.</p>
+                            </div>
+                            @if($ticket->satisfaction_rating !== null)
+                                <div class="cp-inline-flex cp-items-center cp-gap-3 cp-rounded-2xl cp-bg-emerald-500/10 cp-px-4 cp-py-3 cp-text-emerald-700 dark:cp-text-emerald-300">
+                                    <span class="cp-text-xl cp-font-black">{{ $ticket->satisfaction_rating }}/5</span>
+                                    <span class="cp-text-sm cp-font-semibold">Thank you for your feedback</span>
+                                </div>
+                            @else
+                                <form wire:submit.prevent="submitSatisfactionRating({{ $ticket->id }})" class="cp-flex cp-flex-col sm:cp-flex-row cp-items-start sm:cp-items-end cp-gap-3">
+                                    <div class="cp-w-full sm:cp-max-w-xs">
+                                        <label for="satisfaction-rating" class="cp-block cp-text-xs cp-font-semibold cp-text-gray-600 dark:cp-text-slate-300 cp-mb-2">Your rating</label>
+                                        <select id="satisfaction-rating" wire:model="satisfactionRating" class="cp-w-full cp-rounded-xl cp-border cp-border-gray-200 dark:cp-border-white/10 cp-bg-white dark:cp-bg-slate-950 cp-px-3 cp-py-2.5 cp-text-sm cp-text-gray-900 dark:cp-text-white">
+                                            <option value="5">5 - Excellent</option>
+                                            <option value="4">4 - Very good</option>
+                                            <option value="3">3 - Good</option>
+                                            <option value="2">2 - Fair</option>
+                                            <option value="1">1 - Poor</option>
+                                        </select>
+                                        @error('satisfactionRating') <p class="cp-text-xs cp-text-rose-500 cp-mt-1.5">{{ $message }}</p> @enderror
+                                    </div>
+                                    <button type="submit" wire:loading.attr="disabled" class="cp-inline-flex cp-items-center cp-justify-center cp-rounded-xl cp-bg-indigo-600 hover:cp-bg-indigo-500 cp-px-5 cp-py-2.5 cp-text-sm cp-font-bold cp-text-white cp-transition-colors disabled:cp-opacity-60">
+                                        Submit Rating
+                                    </button>
+                                </form>
+                            @endif
+                        </section>
+                    @endif
+
                 </div>
 
             </div>

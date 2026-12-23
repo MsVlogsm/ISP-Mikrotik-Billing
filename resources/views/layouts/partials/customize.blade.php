@@ -19,40 +19,6 @@
         </div>
     </div>
     <div class="offcanvas-body scrollbar-overlay px-x1 h-100" id="themeController">
-        <h5 class="fs-9">{{ __('Color Scheme') }}</h5>
-        <p class="fs-10">{{ __('Choose the perfect color mode for your app.') }}</p>
-        <div class="btn-group d-block w-100 btn-group-navbar-style">
-            <div x-data="themeToggle()" x-init="init()" class="row gx-2">
-                <div class="col-4">
-                    <input @click="setTheme('auto')" :checked="theme === 'auto'" class="btn-check" id="themeSwitcherAuto" name="theme-color" type="radio" value="auto" data-theme-control="theme" />
-                    <label class="btn d-inline-block btn-navbar-style fs-10" for="themeSwitcherAuto">
-                        <span class="hover-overlay mb-2 rounded d-block">
-                            <img class="img-fluid img-prototype mb-0" src="{{asset('images/mode-auto.png')}}" alt=""/>
-                        </span>
-                        <span class="label-text"> {{ __('Auto') }}</span>
-                    </label>
-                </div>
-                <div class="col-4">
-                    <input @click="setTheme('light')" :checked="theme === 'light'" class="btn-check" id="themeSwitcherLight" name="theme-color" type="radio" value="light" data-theme-control="theme" />
-                    <label class="btn d-inline-block btn-navbar-style fs-10" for="themeSwitcherLight">
-                        <span class="hover-overlay mb-2 rounded d-block">
-                            <img class="img-fluid img-prototype mb-0" src="{{asset('images/mode-light.png')}}" alt=""/>
-                        </span>
-                        <span class="label-text"> {{ __('Light') }}</span>
-                    </label>
-                </div>
-                <div class="col-4">
-                    <input @click="setTheme('dark')" :checked="theme === 'dark'" class="btn-check" id="themeSwitcherDark" name="theme-color" type="radio" value="dark" data-theme-control="theme" />
-                    <label class="btn d-inline-block btn-navbar-style fs-10" for="themeSwitcherDark">
-                        <span class="hover-overlay mb-2 rounded d-block">
-                            <img class="img-fluid img-prototype mb-0" src="{{asset('images/mode-dark.png')}}" alt=""/>
-                        </span>
-                        <span class="label-text"> {{ __('Dark') }}</span>
-                    </label>
-                </div>
-            </div>
-        </div>
-        <hr />
         <div class="d-flex justify-content-between">
             <div class="d-flex align-items-start">
                 <i class="bi bi-arrow-bar-left me-2 fs-5 fw-bold text-primary"></i>

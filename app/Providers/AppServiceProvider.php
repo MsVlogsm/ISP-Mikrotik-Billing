@@ -5,10 +5,15 @@ namespace App\Providers;
 use App\Services\Olt\Adapters\VsolSnmpReadOnlyAdapter;
 use App\Services\Olt\Adapters\MultiVendorSnmpReadOnlyAdapter;
 use App\Services\Olt\OltReadOnlyAdapterManager;
+use App\Services\UndoChangeRecorder;
+use App\Services\SystemAuditRecorder;
 
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -48,6 +53,14 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        RateLimiter::for('support-calls', function (Request $request) {
+            return Limit::perMinute(6)->by($request->user()?->getAuthIdentifier() ?: $request->ip());
+        });
+
+        RateLimiter::for('support-callbacks', function (Request $request) {
+            return Limit::perMinute(6)->by($request->user()?->getAuthIdentifier() ?: $request->ip());
+        });
+
         // Keep one public domain and generate URLs using the active public port.
         $requestHost = request()->getHost();
         $requestPort = (int) request()->getPort();
@@ -209,5 +222,17 @@ class AppServiceProvider extends ServiceProvider
                 ]);
             }
         });
+
+        $undoRecorder = $this->app->make(UndoChangeRecorder::class);
+        Event::listen('eloquent.saving: *', [$undoRecorder, 'captureBefore']);
+        Event::listen('eloquent.saved: *', [$undoRecorder, 'recordSaved']);
+        Event::listen('eloquent.deleting: *', [$undoRecorder, 'captureBeforeDelete']);
+        Event::listen('eloquent.deleted: *', [$undoRecorder, 'recordDeleted']);
+
+        $auditRecorder = $this->app->make(SystemAuditRecorder::class);
+        Event::listen('eloquent.saving: *', [$auditRecorder, 'captureBefore']);
+        Event::listen('eloquent.saved: *', [$auditRecorder, 'recordSaved']);
+        Event::listen('eloquent.deleting: *', [$auditRecorder, 'captureBeforeDelete']);
+        Event::listen('eloquent.deleted: *', [$auditRecorder, 'recordDeleted']);
     }
 }

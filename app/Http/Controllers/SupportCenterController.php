@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CommentList;
 use App\Models\CustomersInfo;
 use App\Models\KycRequest;
 use App\Models\MainSiteData;
@@ -10,8 +11,13 @@ use App\Models\PackageList;
 use App\Models\SalesQuery;
 use App\Models\SupportTicket;
 use App\Models\SupportTicketTemplate;
+use App\Models\SupportTicketMessage;
+use App\Events\SupportTicketMessageSent;
+use App\Services\SupportChatAutomationService;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class SupportCenterController extends Controller
 {
@@ -179,6 +185,8 @@ class SupportCenterController extends Controller
             "priority"=>["nullable","in:low,medium,high,urgent"],
             "topic"=>["nullable","string","max:120"], "assigned_to"=>["nullable","exists:users,id"],
             "subject"=>["nullable","string","max:190"], "description"=>["nullable","string","max:5000"],
+            "attachments"=>["nullable","array","max:10"],
+            "attachments.*"=>["file","mimes:jpg,jpeg,png,gif,webp,pdf,mp3,wav,m4a,ogg,mp4","max:5120"],
             "notify_staff_bell"=>["nullable","boolean"], "notify_staff_sms"=>["nullable","boolean"], "notify_customer_sms"=>["nullable","boolean"],
             "notify_customer_whatsapp"=>["nullable","boolean"], "notify_owner_telegram"=>["nullable","boolean"],
         ]);
@@ -221,8 +229,53 @@ class SupportCenterController extends Controller
             ]);
         }
 
-        SupportTicket::create($data);
-        NotificationLogs::create(["title"=>"Support Ticket Created","message"=>"Ticket #{$data["ticket_no"]} created for {$customer->customer_name}.","status"=>"new","type"=>"Support Ticket"]);
+        $attachments = $request->file("attachments", []);
+        unset($data["attachments"]);
+        $storedAttachments = [];
+
+        try {
+            $ticket = DB::transaction(function () use ($data, $customer, $attachments, &$storedAttachments): SupportTicket {
+                $ticket = SupportTicket::create($data);
+
+                foreach ($attachments as $file) {
+                    $path = $file->store("support-chat/".$ticket->id, "local");
+                    $storedAttachments[] = $path;
+
+                    SupportTicketMessage::create([
+                        "support_ticket_id" => $ticket->id,
+                        "sender_type" => "staff",
+                        "sender_id" => auth()->id(),
+                        "message" => "Initial attachment added while opening this ticket.",
+                        "attachment_path" => $path,
+                        "attachment_mime" => $file->getMimeType(),
+                        "attachment_size" => $file->getSize(),
+                    ]);
+                }
+
+                NotificationLogs::create([
+                    "title" => "Support Ticket Created",
+                    "message" => "Ticket #{$data["ticket_no"]} created for {$customer->customer_name}.",
+                    "status" => "new",
+                    "type" => "Support Ticket",
+                ]);
+
+                return $ticket;
+            });
+        } catch (\Throwable $exception) {
+            if ($storedAttachments) {
+                Storage::disk("local")->delete($storedAttachments);
+            }
+
+            throw $exception;
+        }
+
+        app(SupportChatAutomationService::class)->ticketCreated($ticket);
+        SupportTicketMessage::query()->where('support_ticket_id', $ticket->id)
+            ->where('sender_type', 'staff')
+            ->whereNotNull('attachment_path')
+            ->get()
+            ->each(fn (SupportTicketMessage $message) => event(new SupportTicketMessageSent($message)));
+
         return redirect()->route("support-center.tickets")->with("support_message","Support ticket {$data["ticket_no"]} created successfully.");
     }
 
@@ -267,6 +320,50 @@ class SupportCenterController extends Controller
         if($request->filled("q")) $query->where(fn($q)=>$q->where("prospect_name","like","%{$request->q}%")->orWhere("mobile1","like","%{$request->q}%")->orWhere("email","like","%{$request->q}%")->orWhere("referred_by","like","%{$request->q}%")->orWhere("remarks","like","%{$request->q}%"));
         $stats=["open"=>SalesQuery::whereIn("status",["new","contacted","follow_up","qualified"])->count(),"new"=>SalesQuery::where("status","new")->count(),"follow_up"=>SalesQuery::where("status","follow_up")->count(),"converted"=>SalesQuery::where("status","converted")->count()];
         return view("xlink.support-center-sales",["queries"=>$query->paginate(25)->withQueryString(),"stats"=>$stats]);
+    }
+
+    public function contactInquiries(Request $request)
+    {
+        $this->authorizeSupport();
+
+        $query = CommentList::query()->latest();
+        if ($request->filled('status') && in_array($request->input('status'), ['new', 'in_progress', 'resolved'], true)) {
+            $query->where('status', $request->input('status'));
+        }
+        if ($request->filled('q')) {
+            $term = $request->input('q');
+            $query->where(fn ($q) => $q
+                ->where('name', 'like', "%{$term}%")
+                ->orWhere('phone', 'like', "%{$term}%")
+                ->orWhere('email', 'like', "%{$term}%")
+                ->orWhere('comment', 'like', "%{$term}%"));
+        }
+
+        $stats = [
+            'total' => CommentList::count(),
+            'new' => CommentList::where('status', 'new')->count(),
+            'in_progress' => CommentList::where('status', 'in_progress')->count(),
+            'resolved' => CommentList::where('status', 'resolved')->count(),
+        ];
+
+        return view('xlink.support-center-contact-inquiries', [
+            'inquiries' => $query->paginate(18)->withQueryString(),
+            'stats' => $stats,
+        ]);
+    }
+
+    public function updateContactInquiry(Request $request, CommentList $inquiry)
+    {
+        $this->authorizeSupport();
+
+        $data = $request->validate([
+            'status' => ['required', 'in:new,in_progress,resolved'],
+            'admin_notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $inquiry->update($data);
+
+        return back()->with('support_message', 'Contact inquiry updated successfully.');
     }
 
     public function createSalesQuery()

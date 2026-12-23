@@ -53,8 +53,20 @@ class PrepaidExpiryGuard
             $this->reject($billing, 'Automatic expiry cannot be disabled for an existing prepaid customer.');
         }
 
+        if ($wasPrepaid && ! $isPrepaid && $billing->isDirty('billing_type')) {
+            $this->reject(
+                $billing,
+                'An existing prepaid customer cannot be changed to a non-prepaid billing type through an ordinary edit because that would bypass automatic expiry enforcement.',
+                'billing_type'
+            );
+        }
+
         if (! ($wasPrepaid || $isPrepaid) || ! $billing->isDirty('auto_disable_date')) {
             return;
+        }
+
+        if ($isPrepaid && ! $billing->auto_disable_date) {
+            $this->reject($billing, 'An existing prepaid customer must retain an expiry date. Use Payment Collection or Recharge to change prepaid validity.');
         }
 
         if ($this->isExpiryExtension($billing) && self::$paidRenewalDepth < 1) {
@@ -104,7 +116,7 @@ class PrepaidExpiryGuard
         return $query->exists();
     }
 
-    private function reject(BillingInfo $billing, string $message): never
+    private function reject(BillingInfo $billing, string $message, string $field = 'auto_disable_date'): never
     {
         Log::warning('Blocked prepaid expiry/auto-disable change without a paid renewal.', [
             'customer_unique_id' => $billing->customer_bill_unique_id,
@@ -117,7 +129,7 @@ class PrepaidExpiryGuard
         ]);
 
         throw ValidationException::withMessages([
-            'auto_disable_date' => $message,
+            $field => $message,
         ]);
     }
 }

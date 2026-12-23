@@ -3,46 +3,46 @@ html[data-bs-theme="dark"] {
     color-scheme: dark;
 
     /* Shared palette for every page using the main application layout. */
-    --xlink-app-bg: #0a1220;
-    --xlink-surface: #111d30;
-    --xlink-surface-raised: #17263b;
-    --xlink-surface-hover: #1d3049;
-    --xlink-input-bg: #0d192b;
-    --xlink-border: #334760;
-    --xlink-text: #eaf1fb;
-    --xlink-muted: #b2c0d3;
-    --xlink-subtle: #d0dbea;
-    --xlink-link: #91bbff;
-    --xlink-link-hover: #c1d8ff;
+    --xlink-app-bg: #000000;
+    --xlink-surface: #16181C;
+    --xlink-surface-raised: #202327;
+    --xlink-surface-hover: #292D32;
+    --xlink-input-bg: #16181C;
+    --xlink-border: #2F3336;
+    --xlink-text: #E7E9EA;
+    --xlink-muted: #A8B0B8;
+    --xlink-subtle: #C8CDD2;
+    --xlink-link: #1D9BF0;
+    --xlink-link-hover: #64B5F6;
 
     /* Legacy theme variables are used throughout the original Bootstrap skin. */
     --cp-body-color: var(--xlink-text);
-    --cp-body-color-rgb: 234, 241, 251;
+    --cp-body-color-rgb: 231, 233, 234;
     --cp-body-bg: var(--xlink-app-bg);
-    --cp-body-bg-rgb: 10, 18, 32;
-    --cp-emphasis-color: #f7faff;
-    --cp-emphasis-color-rgb: 247, 250, 255;
+    --cp-body-bg-rgb: 0, 0, 0;
+    --cp-emphasis-color: #F7F9FA;
+    --cp-emphasis-color-rgb: 247, 249, 250;
     --cp-secondary-color: var(--xlink-muted);
-    --cp-secondary-color-rgb: 178, 192, 211;
-    --cp-tertiary-color: #9aacc3;
+    --cp-secondary-color-rgb: 168, 176, 184;
+    --cp-tertiary-color: var(--xlink-muted);
     --cp-tertiary-bg: var(--xlink-surface-raised);
-    --cp-tertiary-bg-rgb: 23, 38, 59;
+    --cp-tertiary-bg-rgb: 32, 35, 39;
     --cp-secondary-bg: var(--xlink-surface);
-    --cp-secondary-bg-rgb: 17, 29, 48;
+    --cp-secondary-bg-rgb: 22, 24, 28;
     --cp-heading-color: var(--xlink-text);
     --cp-border-color: var(--xlink-border);
-    --cp-border-color-translucent: rgba(174, 194, 220, .18);
+    --cp-border-color-translucent: rgba(231, 233, 234, .14);
     --cp-link-color: var(--xlink-link);
     --cp-link-hover-color: var(--xlink-link-hover);
-    --cp-link-color-rgb: 145, 187, 255;
-    --cp-link-hover-color-rgb: 193, 216, 255;
+    --cp-link-color-rgb: 29, 155, 240;
+    --cp-link-hover-color-rgb: 100, 181, 246;
     --cp-prose-body: var(--xlink-text);
 
     /* Bootstrap variable aliases used by plug-ins and newer components. */
     --bs-body-color: var(--xlink-text);
     --bs-body-bg: var(--xlink-app-bg);
     --bs-secondary-color: var(--xlink-muted);
-    --bs-tertiary-color: #9aacc3;
+    --bs-tertiary-color: var(--xlink-muted);
     --bs-secondary-bg: var(--xlink-surface);
     --bs-tertiary-bg: var(--xlink-surface-raised);
     --bs-border-color: var(--xlink-border);

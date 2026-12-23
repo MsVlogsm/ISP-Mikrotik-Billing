@@ -8,12 +8,43 @@ use App\Models\OltLiveMetricSnapshot;
 use App\Models\OltOnuCustomerMapping;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
+use Throwable;
 
 class OltLiveMetricsService
 {
-    public function __construct(private readonly OltReadOnlyAdapterManager $manager) {}
+    public function __construct(
+        private readonly OltReadOnlyAdapterManager $manager,
+        private readonly ?OltLiveMetricsAlertService $alerts = null,
+    ) {}
 
     public function poll(NetworkInventoryDevice $device): OltLiveMetricSnapshot
+    {
+        abort_unless($device->type === 'olt', 404);
+        $alerts = $this->alerts ?? app(OltLiveMetricsAlertService::class);
+
+        try {
+            $snapshot = $this->collect($device);
+        } catch (Throwable $exception) {
+            try {
+                $alerts->pollFailed($device, $exception);
+            } catch (Throwable $alertException) {
+                report($alertException);
+            }
+
+            throw $exception;
+        }
+
+        try {
+            $alerts->sync($device, $snapshot);
+        } catch (Throwable $alertException) {
+            // A valid telemetry snapshot remains useful if alert persistence fails.
+            report($alertException);
+        }
+
+        return $snapshot;
+    }
+
+    private function collect(NetworkInventoryDevice $device): OltLiveMetricSnapshot
     {
         abort_unless($device->type === 'olt', 404);
         $started = microtime(true);

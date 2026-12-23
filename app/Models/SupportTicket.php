@@ -18,11 +18,13 @@ class SupportTicket extends Model
         'category',
         'admin_reply',
         'replied_at',
-        'replied_by', 'ticket_type', 'topic', 'assigned_to', 'notify_staff_bell', 'notify_staff_sms', 'notify_customer_sms', 'notify_customer_whatsapp', 'notify_owner_telegram',
+        'replied_by', 'satisfaction_rating', 'satisfaction_rated_at', 'ticket_type', 'topic', 'assigned_to', 'notify_staff_bell', 'notify_staff_sms', 'notify_customer_sms', 'notify_customer_whatsapp', 'notify_owner_telegram',
     ];
 
     protected $casts = [
         'replied_at' => 'datetime',
+        'satisfaction_rating' => 'integer',
+        'satisfaction_rated_at' => 'datetime',
     ];
 
     public function customer()

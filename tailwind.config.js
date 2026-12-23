@@ -21,7 +21,7 @@ export default {
     theme: {
         extend: {
             fontFamily: {
-                sans: ['Figtree', ...defaultTheme.fontFamily.sans],
+                sans: ['Inter', 'Noto Sans Bengali', ...defaultTheme.fontFamily.sans],
             },
         },
     },

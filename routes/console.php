@@ -192,3 +192,8 @@ Schedule::call(fn () => $track(
     'Every 15 minutes',
     fn () => app(DataIntegrityAuditor::class)->run()
 ))->everyFifteenMinutes()->timezone($timezone)->name('data-integrity-audit')->withoutOverlapping();
+
+Schedule::call(fn () => \App\Models\SupportChatTypingState::query()
+    ->where('expires_at', '<=', now())
+    ->delete()
+)->everyTenMinutes()->timezone($timezone)->name('clean-expired-support-chat-typing-states')->withoutOverlapping();

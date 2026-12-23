@@ -292,6 +292,7 @@
                                 placeholder="{{ __('Select Any One') }}"
                                 required="true"
                                 :options="$profileNames"
+                                :wire-key="'new-customer-profile-' . md5((string) $router_name . '|' . (string) $service)"
                                 :groupstyle="$service == 'pppoe' ? '' : 'display: none;'"
                             />
                             <x-mikrotik.form-group
