@@ -217,6 +217,7 @@ class PaymentCollection extends Component
                 'billing',
                 'official',
                 'pppUser',
+                'reseller',
                 // 'collectionSummary' => function ($query) {
                 //     $query->whereMonth('collection_date', Carbon::now()->month)
                 //         ->whereYear('collection_date', Carbon::now()->year);
@@ -259,14 +260,23 @@ class PaymentCollection extends Component
         }
 
         $isPrepaid = $this->info_data->billing->billing_type === 'prepaid';
+        $monthlyRent = (float) $this->info_data->billing->monthly_rent;
+        $resellerProrationEnabled = (bool) ($this->info_data->reseller?->getSetting('use_prorated_validity', true) ?? true);
+        $partialPrepaidWithoutProration = $isPrepaid
+            && ! $resellerProrationEnabled
+            && $monthlyRent > 0
+            && (float) $this->paid_amount > 0
+            && (float) $this->paid_amount < $monthlyRent
+            && ! $this->expire_date_manually_set;
+
         $this->validate([
             'paid_amount' => ['required', 'numeric', 'gt:0', 'max:99999999'],
             'payment_method' => ['required', Rule::in(['cash', 'bkash', 'nagad', 'rocket', 'bank', 'other'])],
             'transaction_id' => ['nullable', 'string', 'max:120', Rule::unique('collection_summaries', 'transaction_id')->where(fn ($q) => $q->whereNotNull('transaction_id'))],
             'payment_details' => ['nullable', 'string', 'max:2000'],
             'collection_date' => ['required', 'date', 'before_or_equal:now'],
-            'expire_date' => ['required', 'date', function ($attribute, $value, $fail) use ($isPrepaid) {
-                if ($isPrepaid && Carbon::parse($value)->startOfDay()->lte(Carbon::parse($this->collection_date)->startOfDay())) {
+            'expire_date' => ['required', 'date', function ($attribute, $value, $fail) use ($isPrepaid, $partialPrepaidWithoutProration) {
+                if ($isPrepaid && ! $partialPrepaidWithoutProration && Carbon::parse($value)->startOfDay()->lte(Carbon::parse($this->collection_date)->startOfDay())) {
                     $fail('The new expiry date must be after the collection date.');
                 }
             }],

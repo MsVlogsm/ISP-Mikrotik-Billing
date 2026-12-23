@@ -30,8 +30,15 @@ final class ManualPaymentCollectionService
         $currentDue = (float) $billing->due_amount;
         $dueAmount = max(0, round($currentDue - $amount, 2));
         $advancePaid = max(0, round($amount - max(0, $currentDue), 2));
+        $proratedExpiry = filled($manualExpiry)
+            ? null
+            : $this->calculateProratedPrepaidExpiry($customer, $billing, $amount, $collectionDate);
 
-        if (filled($manualExpiry)) {
+        if ($proratedExpiry) {
+            $dueAmount = 0.0;
+            $advancePaid = 0.0;
+            $expiry = $proratedExpiry;
+        } elseif (filled($manualExpiry)) {
             $expiry = Carbon::parse($manualExpiry)->startOfDay();
         } elseif ($billing->billing_type === 'prepaid') {
             $expiry = $this->calculatePrepaidExpiry(
@@ -89,7 +96,7 @@ final class ManualPaymentCollectionService
         ])->validate();
 
         $customer = CustomersInfo::query()
-            ->with(['billing', 'pppUser'])
+            ->with(['billing', 'pppUser', 'reseller'])
             ->where('customer_unique_id', trim($validated['customer_id']))
             ->firstOrFail();
 
@@ -253,6 +260,40 @@ final class ManualPaymentCollectionService
             (float) $amount,
             (bool) ($validated['send_sms'] ?? true)
         );
+    }
+
+    private function calculateProratedPrepaidExpiry(
+        CustomersInfo $customer,
+        BillingInfo $billing,
+        float $amount,
+        Carbon $collectionDate
+    ): ?Carbon {
+        $monthlyRent = (float) $billing->monthly_rent;
+        $reseller = $customer->reseller;
+        $prorationEnabled = $reseller
+            ? (bool) $reseller->getSetting('use_prorated_validity', true)
+            : true;
+
+        if (
+            $billing->billing_type !== 'prepaid'
+            || ! $prorationEnabled
+            || $monthlyRent <= 0
+            || $amount <= 0
+            || $amount >= $monthlyRent
+        ) {
+            return null;
+        }
+
+        $timezone = config('app.timezone') ?: 'Asia/Dhaka';
+        $days = max(1, (int) round(($amount / $monthlyRent) * 30));
+        $currentExpiry = $billing->auto_disable_date;
+        $hasFutureExpiry = $currentExpiry
+            && Carbon::parse($currentExpiry, $timezone)->startOfDay()->gt($collectionDate->copy()->startOfDay());
+        $baseDate = $hasFutureExpiry
+            ? Carbon::parse($currentExpiry, $timezone)
+            : $collectionDate->copy();
+
+        return $baseDate->startOfDay()->addDays($days);
     }
 
     private function calculatePrepaidExpiry(
