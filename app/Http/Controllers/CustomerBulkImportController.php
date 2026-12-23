@@ -14,11 +14,20 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Spatie\SimpleExcel\SimpleExcelReader;
 use Throwable;
 
 class CustomerBulkImportController extends Controller
 {
+    private const MAX_SPREADSHEET_IMPORT_ROWS = 10001;
+
+    private const MAX_SPREADSHEET_IMPORT_COLUMNS = 100;
+
+    private const MAX_SPREADSHEET_IMPORT_CELLS = 100000;
+
+    private const SPREADSHEET_IMPORT_SIZE_LIMIT_MESSAGE = 'This workbook exceeds the customer import size limit: 10,000 data rows, 100 columns, and 100,000 worksheet cells maximum.';
+
     private const FIELDS = [
         'username' => 'PPPoE Username',
         'customer_unique_id' => 'Customer Unique ID',
@@ -145,6 +154,9 @@ class CustomerBulkImportController extends Controller
             ]);
 
             return redirect()->route('customer-bulk-import')->with('bulk_import_message', 'File uploaded. Confirm column mapping, then run pre-flight validation before importing.');
+        } catch (ValidationException $e) {
+            Storage::disk('local')->delete($storedPath);
+            throw $e;
         } catch (Throwable $e) {
             Storage::disk('local')->delete($storedPath);
             report($e);
@@ -263,9 +275,73 @@ class CustomerBulkImportController extends Controller
         // SimpleExcelReader cannot process legacy BIFF .xls and rewinds ODS iterators after consumption,
         // which OpenSpout does not support. Route only these formats through PhpSpreadsheet.
         if (in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), ['xls', 'ods'], true)) {
-            $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
+            $reader = \PhpOffice\PhpSpreadsheet\IOFactory::createReaderForFile($path);
+            $worksheetInfo = $reader->listWorksheetInfo($path);
+            $totalCells = 0;
+
+            foreach ($worksheetInfo as $worksheet) {
+                $totalRows = (int) ($worksheet['totalRows'] ?? 0);
+                $totalColumns = (int) ($worksheet['totalColumns'] ?? 0);
+
+                if ($totalRows > self::MAX_SPREADSHEET_IMPORT_ROWS || $totalColumns > self::MAX_SPREADSHEET_IMPORT_COLUMNS) {
+                    throw ValidationException::withMessages([
+                        'file' => self::SPREADSHEET_IMPORT_SIZE_LIMIT_MESSAGE,
+                    ]);
+                }
+
+                $totalCells += $totalRows * $totalColumns;
+
+                if ($totalCells > self::MAX_SPREADSHEET_IMPORT_CELLS) {
+                    throw ValidationException::withMessages([
+                        'file' => self::SPREADSHEET_IMPORT_SIZE_LIMIT_MESSAGE,
+                    ]);
+                }
+            }
+
+            $readFilter = new class(self::MAX_SPREADSHEET_IMPORT_ROWS, self::MAX_SPREADSHEET_IMPORT_COLUMNS, self::MAX_SPREADSHEET_IMPORT_CELLS) implements \PhpOffice\PhpSpreadsheet\Reader\IReadFilter {
+                private bool $exceededLimits = false;
+
+                private int $readCells = 0;
+
+                public function __construct(private int $maximumRows, private int $maximumColumns, private int $maximumCells) {}
+
+                public function readCell(string $columnAddress, int $row, string $worksheetName = ''): bool
+                {
+                    $column = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString($columnAddress);
+
+                    if ($row > $this->maximumRows || $column > $this->maximumColumns) {
+                        $this->exceededLimits = true;
+
+                        return false;
+                    }
+
+                    $this->readCells++;
+
+                    if ($this->readCells > $this->maximumCells) {
+                        $this->exceededLimits = true;
+
+                        return false;
+                    }
+
+                    return true;
+                }
+
+                public function hasExceededLimits(): bool
+                {
+                    return $this->exceededLimits;
+                }
+            };
+
+            $reader->setReadFilter($readFilter);
+            $spreadsheet = $reader->load($path);
 
             try {
+                if ($readFilter->hasExceededLimits()) {
+                    throw ValidationException::withMessages([
+                        'file' => self::SPREADSHEET_IMPORT_SIZE_LIMIT_MESSAGE,
+                    ]);
+                }
+
                 $rawRows = $spreadsheet->getActiveSheet()->toArray(null, true, true, false);
                 if ($rawRows === []) {
                     return collect();

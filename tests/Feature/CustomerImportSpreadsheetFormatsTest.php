@@ -12,6 +12,7 @@ use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Ods;
+use PhpOffice\PhpSpreadsheet\Writer\Xls;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -30,7 +31,7 @@ class CustomerImportSpreadsheetFormatsTest extends TestCase
         Storage::fake('local');
     }
 
-    public function test_customer_bulk_import_preview_validate_and_commit_supports_csv_xlsx_and_ods(): void
+    public function test_customer_bulk_import_preview_validate_and_commit_supports_csv_xlsx_xls_and_ods(): void
     {
         $router = RouterList::create([
             'router_name' => 'Spreadsheet Format Regression Router',
@@ -49,7 +50,7 @@ class CustomerImportSpreadsheetFormatsTest extends TestCase
             'Address',
         ];
 
-        foreach (['csv', 'xlsx', 'ods'] as $format) {
+        foreach (['csv', 'xlsx', 'xls', 'ods'] as $format) {
             $username = 'format-regression-'.$format;
             $customerId = 'FORMAT-REGRESSION-'.strtoupper($format);
             $values = [
@@ -107,6 +108,55 @@ class CustomerImportSpreadsheetFormatsTest extends TestCase
         }
     }
 
+    public function test_customer_bulk_import_rejects_xls_and_ods_workbooks_that_exceed_memory_limits(): void
+    {
+        foreach ([
+            ['xls', 10002, 2],
+            ['ods', 10002, 2],
+            ['ods', 1, 101],
+            ['ods', 10002, 10],
+        ] as [$format, $rows, $columns]) {
+            $file = UploadedFile::fake()->createWithContent(
+                'oversized.'.$format,
+                $this->makeOversizedSpreadsheetFixture($format, $rows, $columns),
+            );
+
+            $this->from(route('customer-bulk-import'))
+                ->post(route('customer-bulk-import.preview'), ['file' => $file])
+                ->assertRedirect(route('customer-bulk-import'))
+                ->assertSessionHasErrors('file');
+
+            $error = session('errors')->getBag('default')->first('file');
+            $this->assertStringContainsString('import size limit', $error);
+        }
+    }
+
+    private function makeOversizedSpreadsheetFixture(string $format, int $rows, int $columns): string
+    {
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setCellValueExplicit('A1', 'PPPoE Username', DataType::TYPE_STRING);
+        $sheet->setCellValueExplicit('B1', 'Customer Unique ID', DataType::TYPE_STRING);
+        $sheet->setCellValueExplicit('A2', 'oversized-user', DataType::TYPE_STRING);
+        $sheet->setCellValueExplicit('B2', 'OVERSIZED-CUSTOMER', DataType::TYPE_STRING);
+        $lastColumn = Coordinate::stringFromColumnIndex($columns);
+        $sheet->setCellValueExplicit($lastColumn.$rows, 'oversized-boundary', DataType::TYPE_STRING);
+        $temporaryPath = tempnam(sys_get_temp_dir(), 'customer-import-oversized-');
+
+        try {
+            $writer = $format === 'xls'
+                ? new Xls($spreadsheet)
+                : new Ods($spreadsheet);
+
+            $writer->save($temporaryPath);
+
+            return file_get_contents($temporaryPath);
+        } finally {
+            @unlink($temporaryPath);
+            $spreadsheet->disconnectWorksheets();
+        }
+    }
+
     private function makeSpreadsheetFixture(string $format, array $headers, array $values): string
     {
         if ($format === 'csv') {
@@ -133,9 +183,11 @@ class CustomerImportSpreadsheetFormatsTest extends TestCase
         $temporaryPath = tempnam(sys_get_temp_dir(), 'customer-import-format-');
 
         try {
-            $writer = $format === 'xlsx'
-                ? new Xlsx($spreadsheet)
-                : new Ods($spreadsheet);
+            $writer = match ($format) {
+                'xlsx' => new Xlsx($spreadsheet),
+                'xls' => new Xls($spreadsheet),
+                default => new Ods($spreadsheet),
+            };
 
             $writer->save($temporaryPath);
 
