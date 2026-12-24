@@ -10,6 +10,7 @@ class VsolCliProvisioningService
 {
     private SSH2 $ssh;
     private array $config;
+    private string $enablePassword = '';
 
     public function connect(NetworkInventoryDevice $device): void
     {
@@ -29,6 +30,7 @@ class VsolCliProvisioningService
         if (!$device->ssh_enabled) throw new RuntimeException('OLT SSH access is disabled.');
         $username = $this->secret($device, 'username');
         $password = $this->secret($device, 'password');
+        $this->enablePassword = $password;
         if ($username === '' || $password === '') throw new RuntimeException('OLT SSH credentials are not configured.');
         $port = (int)($device->ssh_port ?: 22);
         $this->ssh = new SSH2($host, $port, max(3, (int)($device->cli_timeout ?: 10)));
@@ -37,7 +39,31 @@ class VsolCliProvisioningService
 
     public function discoverVersion(): string
     {
+        $this->ssh->write("enable\n");
+        $enable = trim((string) $this->ssh->read('/(?:Password:|#|>)\s*$/i'));
+        $this->assertCliAccepted($enable, 'enable');
+        if (preg_match('/Password:\s*$/i', $enable)) {
+            $this->ssh->write($this->enablePassword."\n");
+            $enable = trim((string) $this->ssh->read('/(?:#|>)\s*$/m'));
+            $this->assertCliAccepted($enable, 'enable authentication');
+        }
+        $this->ssh->write("configure terminal\n");
+        $mode = trim((string) $this->ssh->read('/(?:#|>)\s*$/m'));
+        $this->assertCliAccepted($mode, 'configure terminal');
+        if (!preg_match('/\(config[^)]*\)#\s*$/i', $mode)) {
+            throw new RuntimeException('VSOL OLT did not enter configuration mode; show version was not executed.');
+        }
         return $this->runReadOnly('show version');
+    }
+
+    private function assertCliAccepted(string $output, string $command): void
+    {
+        if (trim($output) === '') {
+            throw new RuntimeException('VSOL CLI returned no response for '.$command.'.');
+        }
+        if (preg_match('/(?:unknown command|incomplete command|ambiguous command|command failed|invalid command|%\s*(?:error|unknown|invalid)|error:)/i', $output)) {
+            throw new RuntimeException('VSOL CLI rejected '.$command.': '.mb_substr($output, 0, 500));
+        }
     }
 
     private function runReadOnly(string $command): string
@@ -46,7 +72,9 @@ class VsolCliProvisioningService
             throw new RuntimeException('Unsafe read-only discovery command rejected.');
         }
         $this->ssh->write($command."\n");
-        return trim((string)$this->ssh->read('/(?:#|>)\s*$/m'));
+        $output = trim((string) $this->ssh->read('/(?:#|>)\s*$/m'));
+        $this->assertCliAccepted($output, $command);
+        return $output;
     }
 
     public function authorizeByMac(string $pon, string $mac): string
