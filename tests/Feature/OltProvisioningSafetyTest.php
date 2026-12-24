@@ -207,7 +207,7 @@ class OltProvisioningSafetyTest extends TestCase
             'last_seen_at' => now()->subMinute(),
         ]);
 
-        OltProvisioningAudit::create([
+        $healthCheck = OltProvisioningAudit::create([
             'olt_device_id' => $olt->id,
             'user_id' => auth()->id(),
             'action' => 'cli_health_check',
@@ -216,9 +216,8 @@ class OltProvisioningSafetyTest extends TestCase
             'transport' => 'ssh',
             'request_payload' => ['command' => 'show version', 'read_only' => true],
             'status' => 'success',
-            'created_at' => now()->subMinutes(16),
-            'updated_at' => now()->subMinutes(16),
         ]);
+        $healthCheck->forceFill(['created_at' => now()->subMinutes(16)])->save();
 
         $this->post(route('network-inventory.olt.onu.reboot', [$olt, $mapping]), [
             'confirmation' => 'REBOOT',
