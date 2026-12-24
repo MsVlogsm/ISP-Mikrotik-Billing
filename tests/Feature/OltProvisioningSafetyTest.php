@@ -168,10 +168,10 @@ class OltProvisioningSafetyTest extends TestCase
         $service = new VsolCliProvisioningService();
         $method = (new ReflectionClass($service))->getMethod('assertCliAccepted');
 
-        $this->expectException(\\RuntimeException::class);
+        $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('VSOL CLI rejected show version');
 
-        $method->invoke($service, "BT-EPON-OLT> show version\\n% Unknown command.", 'show version');
+        $method->invoke($service, "BT-EPON-OLT> show version\n% Unknown command.", 'show version');
     }
 
     public function test_vsol_read_only_cli_accepts_version_output_with_config_prompt(): void
@@ -179,7 +179,7 @@ class OltProvisioningSafetyTest extends TestCase
         $service = new VsolCliProvisioningService();
         $method = (new ReflectionClass($service))->getMethod('assertCliAccepted');
 
-        $method->invoke($service, "V-SOL EPON OLT Software Version V1.0.2R\\nBT-EPON-OLT(config)#", 'show version');
+        $method->invoke($service, "V-SOL EPON OLT Software Version V1.0.2R\nBT-EPON-OLT(config)#", 'show version');
         $this->assertTrue(true);
     }
 
