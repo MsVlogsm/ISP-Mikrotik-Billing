@@ -183,4 +183,54 @@ class OltProvisioningSafetyTest extends TestCase
         $this->assertTrue(true);
     }
 
+
+    public function test_onu_reboot_is_blocked_when_cli_health_check_is_stale(): void
+    {
+        $olt = NetworkInventoryDevice::create([
+            'type' => 'olt',
+            'name' => 'Stale CLI Check OLT',
+            'vendor' => 'VSOL',
+            'ip_address' => '192.0.2.249',
+            'model' => 'V1601E04-DP',
+            'firmware' => 'V1.0.2R',
+            'status' => 'online',
+            'health_status' => 'healthy',
+            'ssh_enabled' => true,
+            'provisioning_enabled' => true,
+        ]);
+
+        $mapping = \App\Models\OltOnuCustomerMapping::create([
+            'olt_device_id' => $olt->id,
+            'onu_id' => '7',
+            'pon_port' => 'EPON0/1',
+            'status' => 'online',
+            'last_seen_at' => now()->subMinute(),
+        ]);
+
+        OltProvisioningAudit::create([
+            'olt_device_id' => $olt->id,
+            'user_id' => auth()->id(),
+            'action' => 'cli_health_check',
+            'target' => 'read-only show version',
+            'model_profile' => 'V1601E04-DP',
+            'transport' => 'ssh',
+            'request_payload' => ['command' => 'show version', 'read_only' => true],
+            'status' => 'success',
+            'created_at' => now()->subMinutes(16),
+            'updated_at' => now()->subMinutes(16),
+        ]);
+
+        $this->post(route('network-inventory.olt.onu.reboot', [$olt, $mapping]), [
+            'confirmation' => 'REBOOT',
+        ])
+            ->assertRedirect()
+            ->assertSessionHas('onu_reboot_success', false)
+            ->assertSessionHas('onu_reboot_message', fn ($message) => str_contains($message, 'last 15 minutes'));
+
+        $this->assertDatabaseMissing('olt_provisioning_audits', [
+            'olt_device_id' => $olt->id,
+            'action' => 'reboot_onu',
+        ]);
+    }
+
 }
