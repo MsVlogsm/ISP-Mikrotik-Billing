@@ -163,4 +163,24 @@ class OltProvisioningSafetyTest extends TestCase
         $this->assertStringContainsString('onu mac-auth add 00:11:22:33:44:55', $command);
         $this->assertStringEndsWith("exit\nexit", $command);
     }
+    public function test_vsol_read_only_cli_rejection_is_not_accepted_as_successful_output(): void
+    {
+        $service = new VsolCliProvisioningService();
+        $method = (new ReflectionClass($service))->getMethod('assertCliAccepted');
+
+        $this->expectException(\\RuntimeException::class);
+        $this->expectExceptionMessage('VSOL CLI rejected show version');
+
+        $method->invoke($service, "BT-EPON-OLT> show version\\n% Unknown command.", 'show version');
+    }
+
+    public function test_vsol_read_only_cli_accepts_version_output_with_config_prompt(): void
+    {
+        $service = new VsolCliProvisioningService();
+        $method = (new ReflectionClass($service))->getMethod('assertCliAccepted');
+
+        $method->invoke($service, "V-SOL EPON OLT Software Version V1.0.2R\\nBT-EPON-OLT(config)#", 'show version');
+        $this->assertTrue(true);
+    }
+
 }
