@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\PollOltLiveMetricsJob;
 use App\Models\NetworkBridgeFdbSnapshot;
 use App\Models\NetworkInventoryDevice;
 use App\Models\NetworkInventoryHealthCheck;
@@ -16,6 +17,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Throwable;
@@ -265,28 +267,23 @@ class OltDashboardController extends Controller
             ->with('olt_sync_message', $output !== '' ? $output : 'ONU synchronization finished without additional output.');
     }
 
-    public function pollMetrics(Request $request, NetworkInventoryDevice $device, OltLiveMetricsService $service): RedirectResponse
+    public function pollMetrics(NetworkInventoryDevice $device): RedirectResponse
     {
         abort_unless($device->type === 'olt', 404);
-        try {
-            $snapshot = $service->poll($device);
-            $focusIfIndex = (int) $request->input('focus_if_index', 0);
-            $focusMessage = $focusIfIndex > 0 ? ' Selected ifIndex '.$focusIfIndex.' was included in the full-device poll.' : '';
-            $message = 'Live metrics saved at '.$snapshot->sampled_at->format('d M Y H:i:s')
-                .'. Interfaces: '.$snapshot->interface_count
-                .'; PON up: '.$snapshot->pon_up.'/'.($snapshot->pon_up + $snapshot->pon_down)
-                .'; ONU: '.$snapshot->onu_online.'/'.$snapshot->onu_total.' online'
-                .'; poll duration: '.$snapshot->poll_duration_ms.' ms.';
 
+        $statusKey = PollOltLiveMetricsJob::statusKey((int) $device->id);
+        $status = Cache::get($statusKey);
+        if (($status['status'] ?? null) === 'running') {
             return redirect()->route('network-inventory.olt.dashboard', $device)
-                ->with('olt_metrics_success', true)->with('olt_metrics_message', $message);
-        } catch (Throwable $exception) {
-            report($exception);
-
-            return redirect()->route('network-inventory.olt.dashboard', $device)
-                ->with('olt_metrics_success', false)
-                ->with('olt_metrics_message', 'Live metrics poll failed ('.class_basename($exception).'). Check protected server logs and the OLT read-only profile.');
+                ->with('olt_metrics_success', true)
+                ->with('olt_metrics_message', 'A background live-metrics poll is already running. The last successful snapshot remains visible until the new poll completes.');
         }
+
+        PollOltLiveMetricsJob::dispatch((int) $device->id)->onQueue('default');
+
+        return redirect()->route('network-inventory.olt.dashboard', $device)
+            ->with('olt_metrics_success', true)
+            ->with('olt_metrics_message', 'Live metrics poll queued in the background. The last successful snapshot remains visible while the worker collects fresh read-only telemetry. Refresh this dashboard after a short wait to see the updated snapshot.');
     }
 
     public function pollDiagnosticsMetrics(NetworkInventoryDevice $device, OltLiveMetricsService $service): RedirectResponse
