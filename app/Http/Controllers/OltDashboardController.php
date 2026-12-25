@@ -183,6 +183,17 @@ class OltDashboardController extends Controller
         }
 
         $rawCommunity = $device->getRawOriginal('snmp_community');
+        $snmpVersion = strtoupper(trim((string) ($device->snmp_version ?: '2C')));
+        $snmpV3Level = (string) ($device->snmp_v3_security_level ?? '');
+        $snmpV3AuthConfigured = in_array($device->snmp_v3_auth_protocol, ['MD5', 'SHA', 'SHA256', 'SHA512'], true)
+            && filled($device->snmp_v3_auth_passphrase);
+        $snmpV3PrivacyConfigured = in_array($device->snmp_v3_privacy_protocol, ['DES', 'AES', 'AES192', 'AES256'], true)
+            && filled($device->snmp_v3_privacy_passphrase);
+        $snmpConfigured = $snmpVersion === '3'
+            ? filled($device->snmp_v3_security_name)
+                && in_array($snmpV3Level, ['noAuthNoPriv', 'authNoPriv', 'authPriv'], true)
+                && ($snmpV3Level === 'noAuthNoPriv' || ($snmpV3AuthConfigured && ($snmpV3Level === 'authNoPriv' || $snmpV3PrivacyConfigured)))
+            : filled($rawCommunity);
         $ddmReadings = $liveMetricSnapshot
             ? OltLiveMetricPort::query()
                 ->where('snapshot_id', $liveMetricSnapshot->id)
@@ -208,7 +219,7 @@ class OltDashboardController extends Controller
             'olt_type' => $device->olt_type_id,
             'snmp_port' => $device->snmp_port ?: 161,
             'snmp_version' => $device->snmp_version ?: '2C',
-            'snmp_configured' => filled($rawCommunity),
+            'snmp_configured' => $snmpConfigured,
             'last_checked_at' => $device->last_checked_at,
             'last_latency_ms' => $device->last_latency_ms,
             'location' => $device->location,

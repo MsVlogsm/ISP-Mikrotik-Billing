@@ -326,7 +326,7 @@
                 <div><dt>PON Type</dt><dd>{{ $deviceInfo['olt_type'] ?: 'Not configured' }}</dd></div>
                 <div><dt>PON Capacity</dt><dd>{{ $deviceInfo['pon_ports'] !== null ? $deviceInfo['pon_ports'].' ports' : 'Not recorded' }}</dd></div>
                 <div><dt>SNMP Port / Version</dt><dd>{{ $deviceInfo['snmp_port'] }} / {{ strtoupper($deviceInfo['snmp_version']) }}</dd></div>
-                <div><dt>SNMP Community</dt><dd><span class="olt-dash-configured {{ $deviceInfo['snmp_configured'] ? 'yes' : 'no' }}">{{ $deviceInfo['snmp_configured'] ? 'Configured · protected' : 'Not configured' }}</span></dd></div>
+                <div><dt>SNMP Access</dt><dd><span class="olt-dash-configured {{ $deviceInfo['snmp_configured'] ? 'yes' : 'no' }}">{{ $deviceInfo['snmp_configured'] ? 'Configured · protected' : 'Not configured' }}</span></dd></div>
                 <div><dt>Last Health Check</dt><dd>{{ $deviceInfo['last_checked_at']?->format('d M Y H:i:s') ?: 'Never' }}</dd></div>
                 <div><dt>Latency</dt><dd>{{ $deviceInfo['last_latency_ms'] !== null ? $deviceInfo['last_latency_ms'].' ms' : 'No sample' }}</dd></div>
             </dl>

@@ -721,31 +721,123 @@ Route::middleware([
             ->name('network-inventory.olt.dashboard.metrics');
 
         Route::get('/olts', fn () => redirect()->route('network-inventory.olt'))->name('olts');
-        Route::get('/network-inventory/olt/add', fn () => view('xlink.olt-form',['device'=>new \App\Models\NetworkInventoryDevice(['type'=>'olt','status'=>'unknown','is_active'=>true]),'edit'=>false]))->name('network-inventory.olt.add');
-        Route::post('/network-inventory/olt', function(\Illuminate\Http\Request $request){
-            $data=$request->validate([
-                'name'=>['required','string','max:120'],'olt_type_id'=>['nullable','string','max:120'],'host'=>['nullable','string','max:255'],
-                'ip_address'=>['nullable','ip'],'port'=>['nullable','integer','min:1','max:65535'],'username'=>['nullable','string','max:120'],'password'=>['nullable','string','max:128'],
-                'ssh_port'=>['nullable','integer','min:1','max:65535'],'snmp_port'=>['nullable','integer','min:1','max:65535'],'snmp_version'=>['nullable','in:1,2C,3'],'snmp_community'=>['nullable','string','max:255'],'ssh_enabled'=>['nullable','boolean'],'provisioning_enabled'=>['nullable','boolean'],
-                'model'=>['nullable','string','max:120'],'firmware'=>['nullable','string','max:120'],'serial_no'=>['nullable','string','max:160'],'vendor'=>['nullable','string','max:80'],
-                'pon_ports'=>['nullable','integer','min:0'],'ge_ports'=>['nullable','integer','min:0'],'sfp_ports'=>['nullable','integer','min:0'],'sfp_plus_ports'=>['nullable','integer','min:0'],
-                'web_protocol'=>['nullable','in:http,https'],'web_port'=>['nullable','integer','min:1','max:65535'],'connect_timeout'=>['nullable','integer','min:1'],'cli_timeout'=>['nullable','integer','min:1'],'read_delay_ms'=>['nullable','integer','min:0'],
-                'diagnostic_command'=>['nullable','string','max:1000'],'adapter_config'=>['nullable','string','max:2000'],'latitude'=>['nullable','numeric','between:-90,90'],'longitude'=>['nullable','numeric','between:-180,180'],'location'=>['nullable','string','max:255'],
-                'onu_total'=>['nullable','integer','min:0'],'onu_online'=>['nullable','integer','min:0'],'rx_power'=>['nullable','numeric'],'customer_count'=>['nullable','integer','min:0'],'status'=>['required','in:online,offline,unknown'],'health_port'=>['nullable','integer','min:1','max:65535'],'notes'=>['nullable','string','max:2000'],'is_active'=>['nullable','boolean'],'snmp_version'=>['nullable','in:1,2C,3'],'snmp_community'=>['nullable','string','max:255'],'api_token'=>['nullable','string','max:2000'],'api_endpoint'=>['nullable','string','max:1000'],'ssh_port'=>['nullable','integer','min:1','max:65535'],'telnet_port'=>['nullable','integer','min:1','max:65535'],'api_port'=>['nullable','integer','min:1','max:65535'],'ssh_enabled'=>['nullable','boolean'],'telnet_enabled'=>['nullable','boolean'],'api_enabled'=>['nullable','boolean'],'provisioning_enabled'=>['nullable','boolean'],
+        $mergeOltAdapterConfig = static function (array &$data, ?\App\Models\NetworkInventoryDevice $device = null): void {
+            $rawConfig = filled($data['adapter_config'] ?? null)
+                ? $data['adapter_config']
+                : ($device?->adapter_config ?? null);
+            $adapterConfig = is_array($rawConfig) ? $rawConfig : (is_string($rawConfig) && trim($rawConfig) !== '' ? json_decode($rawConfig, true) : []);
+            if (filled($rawConfig) && ! is_array($adapterConfig)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'adapter_config' => 'Adapter Config must contain a valid JSON object.',
+                ]);
+            }
+
+            $onuOids = is_array($data['onu_oids'] ?? null) ? $data['onu_oids'] : [];
+            foreach (['onu_id', 'pon_port', 'status', 'onu_mac', 'onu_serial', 'onu_model', 'rx_power', 'tx_power', 'distance_m'] as $field) {
+                if (filled($onuOids[$field] ?? null)) {
+                    $adapterConfig['onu_oids'][$field] = trim((string) $onuOids[$field]);
+                }
+            }
+
+            $powerDivisors = is_array($data['onu_power_divisors'] ?? null) ? $data['onu_power_divisors'] : [];
+            foreach (['rx_power', 'tx_power'] as $field) {
+                if (filled($powerDivisors[$field] ?? null)) {
+                    $adapterConfig['onu_power_divisors'][$field] = (float) $powerDivisors[$field];
+                }
+            }
+
+            unset($data['onu_oids'], $data['onu_power_divisors']);
+            $data['adapter_config'] = $adapterConfig !== [] ? json_encode($adapterConfig, JSON_THROW_ON_ERROR) : null;
+        };
+
+        Route::get('/network-inventory/olt/add', fn () => view('xlink.olt-form', ['device' => new \App\Models\NetworkInventoryDevice(['type' => 'olt', 'status' => 'unknown', 'is_active' => true]), 'edit' => false]))->name('network-inventory.olt.add');
+        Route::post('/network-inventory/olt', function (\Illuminate\Http\Request $request) use ($mergeOltAdapterConfig) {
+            $data = $request->validate([
+                'name' => ['required', 'string', 'max:120'], 'olt_type_id' => ['nullable', 'string', 'max:120'], 'host' => ['nullable', 'string', 'max:255'],
+                'ip_address' => ['nullable', 'ip'], 'port' => ['nullable', 'integer', 'min:1', 'max:65535'], 'username' => ['nullable', 'string', 'max:120'], 'password' => ['nullable', 'string', 'max:128'],
+                'ssh_port' => ['nullable', 'integer', 'min:1', 'max:65535'], 'snmp_port' => ['nullable', 'integer', 'min:1', 'max:65535'], 'snmp_version' => ['nullable', 'in:1,2C,3'], 'snmp_community' => ['nullable', 'string', 'max:255'], 'ssh_enabled' => ['nullable', 'boolean'], 'provisioning_enabled' => ['nullable', 'boolean'],
+                'snmp_v3_security_name' => ['nullable', 'string', 'max:120', 'required_if:snmp_version,3'],
+                'snmp_v3_security_level' => ['nullable', 'in:noAuthNoPriv,authNoPriv,authPriv', 'required_if:snmp_version,3'],
+                'snmp_v3_auth_protocol' => ['nullable', 'in:MD5,SHA,SHA256,SHA512', 'required_if:snmp_v3_security_level,authNoPriv,authPriv'],
+                'snmp_v3_auth_passphrase' => ['nullable', 'string', 'min:8', 'max:255', \Illuminate\Validation\Rule::requiredIf(fn () => $request->input('snmp_version') === '3' && in_array($request->input('snmp_v3_security_level'), ['authNoPriv', 'authPriv'], true) && blank($request->input('snmp_v3_auth_passphrase')))],
+                'snmp_v3_privacy_protocol' => ['nullable', 'in:DES,AES,AES192,AES256', 'required_if:snmp_v3_security_level,authPriv'],
+                'snmp_v3_privacy_passphrase' => ['nullable', 'string', 'min:8', 'max:255', \Illuminate\Validation\Rule::requiredIf(fn () => $request->input('snmp_version') === '3' && $request->input('snmp_v3_security_level') === 'authPriv' && blank($request->input('snmp_v3_privacy_passphrase')))],
+                'snmp_v3_context_name' => ['nullable', 'string', 'max:255'],
+                'onu_oids' => ['nullable', 'array:onu_id,pon_port,status,onu_mac,onu_serial,onu_model,rx_power,tx_power,distance_m'],
+                'onu_oids.*' => ['nullable', 'string', 'regex:/^\\.?\\d+(?:\\.\\d+)*$/'],
+                'onu_power_divisors' => ['nullable', 'array:rx_power,tx_power'],
+                'onu_power_divisors.*' => ['nullable', 'numeric', 'gt:0', 'max:1000000000'],
+                'model' => ['nullable', 'string', 'max:120'], 'firmware' => ['nullable', 'string', 'max:120'], 'serial_no' => ['nullable', 'string', 'max:160'], 'vendor' => ['nullable', 'string', 'max:80'],
+                'pon_ports' => ['nullable', 'integer', 'min:0'], 'ge_ports' => ['nullable', 'integer', 'min:0'], 'sfp_ports' => ['nullable', 'integer', 'min:0'], 'sfp_plus_ports' => ['nullable', 'integer', 'min:0'],
+                'web_protocol' => ['nullable', 'in:http,https'], 'web_port' => ['nullable', 'integer', 'min:1', 'max:65535'], 'connect_timeout' => ['nullable', 'integer', 'min:1'], 'cli_timeout' => ['nullable', 'integer', 'min:1'], 'read_delay_ms' => ['nullable', 'integer', 'min:0'],
+                'diagnostic_command' => ['nullable', 'string', 'max:1000'], 'adapter_config' => ['nullable', 'string', 'max:10000'], 'latitude' => ['nullable', 'numeric', 'between:-90,90'], 'longitude' => ['nullable', 'numeric', 'between:-180,180'], 'location' => ['nullable', 'string', 'max:255'],
+                'onu_total' => ['nullable', 'integer', 'min:0'], 'onu_online' => ['nullable', 'integer', 'min:0'], 'rx_power' => ['nullable', 'numeric'], 'customer_count' => ['nullable', 'integer', 'min:0'], 'status' => ['required', 'in:online,offline,unknown'], 'health_port' => ['nullable', 'integer', 'min:1', 'max:65535'], 'notes' => ['nullable', 'string', 'max:2000'], 'is_active' => ['nullable', 'boolean'], 'api_token' => ['nullable', 'string', 'max:2000'], 'api_endpoint' => ['nullable', 'string', 'max:1000'], 'telnet_port' => ['nullable', 'integer', 'min:1', 'max:65535'], 'api_port' => ['nullable', 'integer', 'min:1', 'max:65535'], 'telnet_enabled' => ['nullable', 'boolean'], 'api_enabled' => ['nullable', 'boolean'],
             ]);
-            $data['type']='olt'; $data['ip_address']=$data['ip_address']??($data['host']??null); $data['is_active']=(bool)($data['is_active']??false);
-            $data['ssh_enabled']=(bool)($data['ssh_enabled']??false); $data['provisioning_enabled']=(bool)($data['provisioning_enabled']??false);
-            $data['ssh_port']=(int)($data['ssh_port']??22); $data['snmp_port']=(int)($data['snmp_port']??161); $data['snmp_version']=$data['snmp_version']??'2C';
-            foreach (['username','password','snmp_community'] as $secretField) { if (!empty($data[$secretField])) $data[$secretField]=\Illuminate\Support\Facades\Crypt::encryptString((string)$data[$secretField]); else unset($data[$secretField]); }
-            \App\Models\NetworkInventoryDevice::create($data); return redirect()->route('network-inventory.olt')->with('inventory_message','OLT created successfully.');
+            $mergeOltAdapterConfig($data);
+            $data['type'] = 'olt';
+            $data['ip_address'] = $data['ip_address'] ?? ($data['host'] ?? null);
+            $data['is_active'] = (bool) ($data['is_active'] ?? false);
+            $data['ssh_enabled'] = (bool) ($data['ssh_enabled'] ?? false);
+            $data['provisioning_enabled'] = (bool) ($data['provisioning_enabled'] ?? false);
+            $data['ssh_port'] = (int) ($data['ssh_port'] ?? 22);
+            $data['snmp_port'] = (int) ($data['snmp_port'] ?? 161);
+            $data['snmp_version'] = $data['snmp_version'] ?? '2C';
+            foreach (['username', 'password', 'snmp_community'] as $secretField) {
+                if (! empty($data[$secretField])) {
+                    $data[$secretField] = \Illuminate\Support\Facades\Crypt::encryptString((string) $data[$secretField]);
+                } else {
+                    unset($data[$secretField]);
+                }
+            }
+            \App\Models\NetworkInventoryDevice::create($data);
+
+            return redirect()->route('network-inventory.olt')->with('inventory_message', 'OLT created successfully.');
         })->name('network-inventory.olt.store');
-        Route::get('/network-inventory/olt/{device}/edit', function(\App\Models\NetworkInventoryDevice $device){ abort_unless($device->type==='olt',404); return view('xlink.olt-form',['device'=>$device,'edit'=>true]); })->name('network-inventory.olt.edit');
-        Route::put('/network-inventory/olt/{device}', function(\Illuminate\Http\Request $request, \App\Models\NetworkInventoryDevice $device){
-            abort_unless($device->type==='olt',404); $data=$request->validate(['name'=>['required','string','max:120'],'olt_type_id'=>['nullable','string','max:120'],'host'=>['nullable','string','max:255'],'ip_address'=>['nullable','ip'],'port'=>['nullable','integer','min:1','max:65535'],'username'=>['nullable','string','max:120'],'password'=>['nullable','string','max:128'],'ssh_port'=>['nullable','integer','min:1','max:65535'],'snmp_port'=>['nullable','integer','min:1','max:65535'],'snmp_version'=>['nullable','in:1,2C,3'],'snmp_community'=>['nullable','string','max:255'],'ssh_enabled'=>['nullable','boolean'],'provisioning_enabled'=>['nullable','boolean'],'model'=>['nullable','string','max:120'],'firmware'=>['nullable','string','max:120'],'serial_no'=>['nullable','string','max:160'],'vendor'=>['nullable','string','max:80'],'pon_ports'=>['nullable','integer','min:0'],'ge_ports'=>['nullable','integer','min:0'],'sfp_ports'=>['nullable','integer','min:0'],'sfp_plus_ports'=>['nullable','integer','min:0'],'web_protocol'=>['nullable','in:http,https'],'web_port'=>['nullable','integer','min:1','max:65535'],'connect_timeout'=>['nullable','integer','min:1'],'cli_timeout'=>['nullable','integer','min:1'],'read_delay_ms'=>['nullable','integer','min:0'],'diagnostic_command'=>['nullable','string','max:1000'],'adapter_config'=>['nullable','string','max:2000'],'latitude'=>['nullable','numeric','between:-90,90'],'longitude'=>['nullable','numeric','between:-180,180'],'location'=>['nullable','string','max:255'],'onu_total'=>['nullable','integer','min:0'],'onu_online'=>['nullable','integer','min:0'],'rx_power'=>['nullable','numeric'],'customer_count'=>['nullable','integer','min:0'],'status'=>['required','in:online,offline,unknown'],'health_port'=>['nullable','integer','min:1','max:65535'],'notes'=>['nullable','string','max:2000'],'is_active'=>['nullable','boolean']]);
-            foreach (['username','password','snmp_community'] as $secretField) { if (empty($data[$secretField])) unset($data[$secretField]); else $data[$secretField]=\Illuminate\Support\Facades\Crypt::encryptString((string)$data[$secretField]); }
-            $data['ssh_enabled']=(bool)($data['ssh_enabled']??false); $data['provisioning_enabled']=(bool)($data['provisioning_enabled']??false);
-            $data['ssh_port']=(int)($data['ssh_port']??22); $data['snmp_port']=(int)($data['snmp_port']??$device->snmp_port??161); $data['snmp_version']=$data['snmp_version']??'2C';
-            $data['ip_address']=$data['ip_address']??($data['host']??$device->ip_address); $data['is_active']=(bool)($data['is_active']??false); $device->update($data); return redirect()->route('network-inventory.olt')->with('inventory_message','OLT updated successfully.');
+        Route::get('/network-inventory/olt/{device}/edit', function (\App\Models\NetworkInventoryDevice $device) {
+            abort_unless($device->type === 'olt', 404);
+
+            return view('xlink.olt-form', ['device' => $device, 'edit' => true]);
+        })->name('network-inventory.olt.edit');
+        Route::put('/network-inventory/olt/{device}', function (\Illuminate\Http\Request $request, \App\Models\NetworkInventoryDevice $device) use ($mergeOltAdapterConfig) {
+            abort_unless($device->type === 'olt', 404);
+            $data = $request->validate([
+                'name' => ['required', 'string', 'max:120'], 'olt_type_id' => ['nullable', 'string', 'max:120'], 'host' => ['nullable', 'string', 'max:255'], 'ip_address' => ['nullable', 'ip'], 'port' => ['nullable', 'integer', 'min:1', 'max:65535'], 'username' => ['nullable', 'string', 'max:120'], 'password' => ['nullable', 'string', 'max:128'], 'ssh_port' => ['nullable', 'integer', 'min:1', 'max:65535'], 'snmp_port' => ['nullable', 'integer', 'min:1', 'max:65535'], 'snmp_version' => ['nullable', 'in:1,2C,3'], 'snmp_community' => ['nullable', 'string', 'max:255'], 'ssh_enabled' => ['nullable', 'boolean'], 'provisioning_enabled' => ['nullable', 'boolean'],
+                'snmp_v3_security_name' => ['nullable', 'string', 'max:120', 'required_if:snmp_version,3'],
+                'snmp_v3_security_level' => ['nullable', 'in:noAuthNoPriv,authNoPriv,authPriv', 'required_if:snmp_version,3'],
+                'snmp_v3_auth_protocol' => ['nullable', 'in:MD5,SHA,SHA256,SHA512', 'required_if:snmp_v3_security_level,authNoPriv,authPriv'],
+                'snmp_v3_auth_passphrase' => ['nullable', 'string', 'min:8', 'max:255', \Illuminate\Validation\Rule::requiredIf(fn () => $request->input('snmp_version') === '3' && in_array($request->input('snmp_v3_security_level'), ['authNoPriv', 'authPriv'], true) && blank($request->input('snmp_v3_auth_passphrase')) && blank($device->snmp_v3_auth_passphrase))],
+                'snmp_v3_privacy_protocol' => ['nullable', 'in:DES,AES,AES192,AES256', 'required_if:snmp_v3_security_level,authPriv'],
+                'snmp_v3_privacy_passphrase' => ['nullable', 'string', 'min:8', 'max:255', \Illuminate\Validation\Rule::requiredIf(fn () => $request->input('snmp_version') === '3' && $request->input('snmp_v3_security_level') === 'authPriv' && blank($request->input('snmp_v3_privacy_passphrase')) && blank($device->snmp_v3_privacy_passphrase))],
+                'snmp_v3_context_name' => ['nullable', 'string', 'max:255'],
+                'onu_oids' => ['nullable', 'array:onu_id,pon_port,status,onu_mac,onu_serial,onu_model,rx_power,tx_power,distance_m'],
+                'onu_oids.*' => ['nullable', 'string', 'regex:/^\\.?\\d+(?:\\.\\d+)*$/'],
+                'onu_power_divisors' => ['nullable', 'array:rx_power,tx_power'],
+                'onu_power_divisors.*' => ['nullable', 'numeric', 'gt:0', 'max:1000000000'],
+                'model' => ['nullable', 'string', 'max:120'], 'firmware' => ['nullable', 'string', 'max:120'], 'serial_no' => ['nullable', 'string', 'max:160'], 'vendor' => ['nullable', 'string', 'max:80'], 'pon_ports' => ['nullable', 'integer', 'min:0'], 'ge_ports' => ['nullable', 'integer', 'min:0'], 'sfp_ports' => ['nullable', 'integer', 'min:0'], 'sfp_plus_ports' => ['nullable', 'integer', 'min:0'], 'web_protocol' => ['nullable', 'in:http,https'], 'web_port' => ['nullable', 'integer', 'min:1', 'max:65535'], 'connect_timeout' => ['nullable', 'integer', 'min:1'], 'cli_timeout' => ['nullable', 'integer', 'min:1'], 'read_delay_ms' => ['nullable', 'integer', 'min:0'], 'diagnostic_command' => ['nullable', 'string', 'max:1000'], 'adapter_config' => ['nullable', 'string', 'max:10000'], 'latitude' => ['nullable', 'numeric', 'between:-90,90'], 'longitude' => ['nullable', 'numeric', 'between:-180,180'], 'location' => ['nullable', 'string', 'max:255'], 'onu_total' => ['nullable', 'integer', 'min:0'], 'onu_online' => ['nullable', 'integer', 'min:0'], 'rx_power' => ['nullable', 'numeric'], 'customer_count' => ['nullable', 'integer', 'min:0'], 'status' => ['required', 'in:online,offline,unknown'], 'health_port' => ['nullable', 'integer', 'min:1', 'max:65535'], 'notes' => ['nullable', 'string', 'max:2000'], 'is_active' => ['nullable', 'boolean'],
+            ]);
+            $mergeOltAdapterConfig($data, $device);
+            foreach (['username', 'password', 'snmp_community'] as $secretField) {
+                if (empty($data[$secretField])) {
+                    unset($data[$secretField]);
+                } else {
+                    $data[$secretField] = \Illuminate\Support\Facades\Crypt::encryptString((string) $data[$secretField]);
+                }
+            }
+            foreach (['snmp_v3_auth_passphrase', 'snmp_v3_privacy_passphrase'] as $secretField) {
+                if (empty($data[$secretField])) {
+                    unset($data[$secretField]);
+                }
+            }
+            $data['ssh_enabled'] = (bool) ($data['ssh_enabled'] ?? false);
+            $data['provisioning_enabled'] = (bool) ($data['provisioning_enabled'] ?? false);
+            $data['ssh_port'] = (int) ($data['ssh_port'] ?? 22);
+            $data['snmp_port'] = (int) ($data['snmp_port'] ?? $device->snmp_port ?? 161);
+            $data['snmp_version'] = $data['snmp_version'] ?? '2C';
+            $data['ip_address'] = $data['ip_address'] ?? ($data['host'] ?? $device->ip_address);
+            $data['is_active'] = (bool) ($data['is_active'] ?? false);
+            $device->update($data);
+
+            return redirect()->route('network-inventory.olt')->with('inventory_message', 'OLT updated successfully.');
         })->name('network-inventory.olt.update');
         Route::get('/network-inventory/olt/{device}/customers', function(\App\Models\NetworkInventoryDevice $device){
             abort_unless($device->type==='olt',404);

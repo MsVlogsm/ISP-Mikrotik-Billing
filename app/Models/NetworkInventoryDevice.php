@@ -18,9 +18,13 @@ class NetworkInventoryDevice extends Model
         'web_port', 'port', 'snmp_port', 'pon_ports', 'ge_ports', 'sfp_ports', 'sfp_plus_ports', 'connect_timeout', 'cli_timeout',
         'read_delay_ms', 'diagnostic_command', 'adapter_config', 'is_active', 'latitude', 'longitude',
         'username', 'password', 'snmp_community', 'api_token', 'api_endpoint', 'snmp_version',
+        'snmp_v3_security_name', 'snmp_v3_security_level', 'snmp_v3_auth_protocol', 'snmp_v3_auth_passphrase',
+        'snmp_v3_privacy_protocol', 'snmp_v3_privacy_passphrase', 'snmp_v3_context_name',
         'ssh_port', 'telnet_port', 'api_port', 'ssh_enabled', 'telnet_enabled', 'api_enabled',
         'provisioning_enabled',
     ];
+
+    protected $hidden = ['snmp_v3_auth_passphrase', 'snmp_v3_privacy_passphrase'];
 
     protected $casts = [
         'monitor_enabled' => 'boolean', 'is_active' => 'boolean',
@@ -65,6 +69,10 @@ class NetworkInventoryDevice extends Model
     public function getSnmpCommunityAttribute($value): ?string { return $this->decryptCredentialValue($value); }
     public function setApiTokenAttribute($value): void { $this->attributes['api_token'] = $this->encryptCredentialValue($value); }
     public function getApiTokenAttribute($value): ?string { return $this->decryptCredentialValue($value); }
+    public function setSnmpV3AuthPassphraseAttribute($value): void { $this->attributes['snmp_v3_auth_passphrase'] = $this->encryptCredentialValue($value); }
+    public function getSnmpV3AuthPassphraseAttribute($value): ?string { return $this->decryptCredentialValue($value); }
+    public function setSnmpV3PrivacyPassphraseAttribute($value): void { $this->attributes['snmp_v3_privacy_passphrase'] = $this->encryptCredentialValue($value); }
+    public function getSnmpV3PrivacyPassphraseAttribute($value): ?string { return $this->decryptCredentialValue($value); }
 
     public function scopeType($query, string $type)
     {

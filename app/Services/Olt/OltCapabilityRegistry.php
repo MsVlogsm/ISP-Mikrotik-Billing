@@ -48,11 +48,30 @@ class OltCapabilityRegistry
             && $firmware === 'V1.0.2R';
 
         $customOnuOids = is_array($config['onu_oids'] ?? null) && $config['onu_oids'] !== [];
+        $genericIdentityOids = is_array($config['onu_oids'] ?? null) ? $config['onu_oids'] : [];
+        $genericIdentityConfigured = $vendor === 'GENERIC'
+            && is_string($genericIdentityOids['onu_id'] ?? null)
+            && preg_match('/^\.?\d+(?:\.\d+)*$/', trim($genericIdentityOids['onu_id']))
+            && is_string($genericIdentityOids['pon_port'] ?? null)
+            && preg_match('/^\.?\d+(?:\.\d+)*$/', trim($genericIdentityOids['pon_port']));
+        $onuOidsConfigured = $vendor === 'GENERIC' ? $genericIdentityConfigured : $customOnuOids;
         $exactBdcomP3616 = $vendor === 'BDCOM' && str_contains($model, 'P3616-2TE');
         $profileOnuConfigured = $exactBdcomP3616;
         $onuStatus = $exactVsolV102
             ? 'verified'
-            : ($customOnuOids ? 'configured' : ($profileOnuConfigured ? 'profile_available' : 'requires_model_mib'));
+            : ($onuOidsConfigured ? 'configured' : ($profileOnuConfigured ? 'profile_available' : 'requires_model_mib'));
+
+        $snmpVersion = strtoupper(trim((string) ($device->snmp_version ?: '2C')));
+        $v3SecurityLevel = (string) ($device->snmp_v3_security_level ?? '');
+        $v3AuthConfigured = in_array($device->snmp_v3_auth_protocol, ['MD5', 'SHA', 'SHA256', 'SHA512'], true)
+            && filled($device->snmp_v3_auth_passphrase);
+        $v3PrivacyConfigured = in_array($device->snmp_v3_privacy_protocol, ['DES', 'AES', 'AES192', 'AES256'], true)
+            && filled($device->snmp_v3_privacy_passphrase);
+        $v3Configured = $snmpVersion === '3'
+            && filled($device->snmp_v3_security_name)
+            && in_array($v3SecurityLevel, ['noAuthNoPriv', 'authNoPriv', 'authPriv'], true)
+            && ($v3SecurityLevel === 'noAuthNoPriv' || ($v3AuthConfigured && ($v3SecurityLevel === 'authNoPriv' || $v3PrivacyConfigured)));
+        $standardSnmpConfigured = $snmpVersion === '3' ? $v3Configured : filled($device->snmp_community);
 
         $fdbVerified = $latestFdb
             && $latestFdb->status === 'ok'
@@ -104,10 +123,14 @@ class OltCapabilityRegistry
             $this->item(
                 'standard_snmp',
                 'Standard SNMP / IF-MIB',
-                filled($device->snmp_community) ? ($interfaceCount > 0 ? 'verified' : 'configured') : 'not_configured',
+                $standardSnmpConfigured ? ($interfaceCount > 0 ? 'verified' : 'configured') : 'not_configured',
                 $interfaceCount > 0
                     ? $interfaceCount.' interfaces returned by the latest live read-only poll.'
-                    : (filled($device->snmp_community) ? 'Read-only community is configured; no interface sample is stored in the latest live-metrics snapshot.' : 'No SNMP community is configured.'),
+                    : ($standardSnmpConfigured
+                        ? ($snmpVersion === '3'
+                            ? 'SNMPv3 read-only security profile is configured; no interface sample is stored in the latest live-metrics snapshot.'
+                            : 'Read-only community is configured; no interface sample is stored in the latest live-metrics snapshot.')
+                        : 'No valid read-only SNMP credentials are configured.'),
                 'standard-rfc-mib',
             ),
             $this->item(
@@ -242,7 +265,8 @@ class OltCapabilityRegistry
 
     private function normalizeVendor(string $vendor): string
     {
-        $vendor = strtoupper(preg_replace('/[^A-Z0-9]+/', '', trim($vendor)) ?? '');
+        $vendor = strtoupper(trim($vendor));
+        $vendor = preg_replace('/[^A-Z0-9]+/', '', $vendor) ?? '';
 
         return match ($vendor) {
             'VSOLUTION', 'VSOL' => 'VSOL',
