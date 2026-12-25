@@ -60,6 +60,19 @@ final class ManualPaymentCollectionService
         ];
     }
 
+    public function requiredPaymentAmount(BillingInfo $billing): float
+    {
+        $currentDue = round((float) $billing->due_amount, 2);
+
+        if ($currentDue > 0.009) {
+            return $currentDue;
+        }
+
+        return $billing->billing_type === 'prepaid'
+            ? round((float) $billing->monthly_rent, 2)
+            : 0.0;
+    }
+
     public function collect(User $collector, array $input): array
     {
         $attemptKey = filled($input['payment_attempt_key'] ?? null)
@@ -86,6 +99,7 @@ final class ManualPaymentCollectionService
             'expiry_date' => ['nullable', 'date'],
             'payment_attempt_key' => ['required', 'uuid'],
             'send_sms' => ['sometimes', 'boolean'],
+            'enforce_exact_amount' => ['sometimes', 'boolean'],
         ])->validate();
 
         $customer = CustomersInfo::query()
@@ -163,6 +177,16 @@ final class ManualPaymentCollectionService
                     ->where('customer_bill_unique_id', $customer->customer_unique_id)
                     ->lockForUpdate()
                     ->firstOrFail();
+
+                if (($validated['enforce_exact_amount'] ?? false) === true) {
+                    $requiredAmount = $this->requiredPaymentAmount($billing);
+
+                    if ($requiredAmount <= 0.009 || abs($amount - $requiredAmount) > 0.009) {
+                        throw ValidationException::withMessages([
+                            'amount' => 'The payment amount no longer matches the current payable bill. Refresh the customer quote and try again.',
+                        ]);
+                    }
+                }
 
                 if (! $transactionId && ! $notes) {
                     $duplicateReceipt = CollectionSummary::query()
