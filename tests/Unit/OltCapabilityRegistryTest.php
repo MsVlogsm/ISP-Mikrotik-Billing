@@ -147,6 +147,58 @@ class OltCapabilityRegistryTest extends TestCase
         $this->assertSame('configured', $this->capability($matrix, 'chassis_metrics')['status']);
     }
 
+    public function test_snmp_v3_credentials_count_as_configured_standard_snmp_without_exposing_passphrases(): void
+    {
+        $device = $this->device([
+            'vendor' => 'Generic',
+            'model' => 'Generic SNMP OLT',
+            'snmp_version' => '3',
+            'snmp_community' => null,
+            'snmp_v3_security_name' => 'olt-private-user',
+            'snmp_v3_security_level' => 'authPriv',
+            'snmp_v3_auth_protocol' => 'SHA256',
+            'snmp_v3_auth_passphrase' => 'private-auth-passphrase',
+            'snmp_v3_privacy_protocol' => 'AES',
+            'snmp_v3_privacy_passphrase' => 'private-privacy-passphrase',
+        ]);
+
+        $item = $this->capability((new OltCapabilityRegistry)->forDevice($device), 'standard_snmp');
+
+        $this->assertSame('configured', $item['status']);
+        $this->assertStringContainsString('SNMPv3', $item['detail']);
+        $this->assertStringNotContainsString('olt-private-user', $item['detail']);
+        $this->assertStringNotContainsString('private-auth-passphrase', $item['detail']);
+        $this->assertStringNotContainsString('private-privacy-passphrase', $item['detail']);
+    }
+
+    public function test_generic_onu_identity_requires_both_numeric_onu_id_and_pon_port_oids(): void
+    {
+        $registry = new OltCapabilityRegistry;
+        $partial = $this->device([
+            'vendor' => 'Generic',
+            'model' => 'Generic SNMP OLT',
+            'adapter_config' => json_encode([
+                'onu_oids' => ['onu_id' => '1.3.6.1.4.1.99999.1.1', 'status' => '1.3.6.1.4.1.99999.1.3'],
+            ], JSON_THROW_ON_ERROR),
+        ]);
+        $this->assertSame('Generic', $partial->vendor);
+        $this->assertSame(['onu_id' => '1.3.6.1.4.1.99999.1.1', 'status' => '1.3.6.1.4.1.99999.1.3'], json_decode($partial->adapter_config, true)['onu_oids']);
+
+        $complete = $this->device([
+            'vendor' => 'Generic',
+            'model' => 'Generic SNMP OLT',
+            'adapter_config' => json_encode([
+                'onu_oids' => [
+                    'onu_id' => '1.3.6.1.4.1.99999.1.1',
+                    'pon_port' => '1.3.6.1.4.1.99999.1.2',
+                ],
+            ], JSON_THROW_ON_ERROR),
+        ]);
+
+        $this->assertSame('requires_model_mib', $this->capability($registry->forDevice($partial), 'onu_identity')['status']);
+        $this->assertSame('configured', $this->capability($registry->forDevice($complete), 'onu_identity')['status']);
+    }
+
     private function device(array $attributes): NetworkInventoryDevice
     {
         $device = new NetworkInventoryDevice;

@@ -4,6 +4,7 @@ namespace App\Services\Olt\Adapters;
 
 use App\Contracts\OltReadOnlyAdapter;
 use App\Models\NetworkInventoryDevice;
+use App\Services\Olt\SnmpReadOnlyClient;
 use Illuminate\Support\Facades\Crypt;
 
 /**
@@ -12,6 +13,13 @@ use Illuminate\Support\Facades\Crypt;
  */
 class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
 {
+    private SnmpReadOnlyClient $snmp;
+
+    public function __construct(?SnmpReadOnlyClient $snmp = null)
+    {
+        $this->snmp = $snmp ?? new SnmpReadOnlyClient;
+    }
+
     public function key(): string
     {
         return 'multivendor_snmp_readonly';
@@ -24,18 +32,19 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
 
     public function read(NetworkInventoryDevice $device): array
     {
-        if (! function_exists('snmp2_get')) {
-            return $this->fail($device, 'PHP SNMP extension is not installed.');
-        }
-
         $config = $this->config($device);
         $host = trim((string) ($device->ip_address ?: $device->host));
+        $version = strtoupper(trim((string) ($config['version'] ?? $device->snmp_version ?? '2C')));
         $community = (string) ($config['community'] ?? $this->storedCommunity($device));
+        $securityName = trim((string) ($device->snmp_v3_security_name ?? ''));
         if ($host === '') {
             return $this->fail($device, 'OLT management host/IP is not configured.');
         }
-        if ($community === '') {
+        if ($version !== '3' && $community === '') {
             return $this->fail($device, 'SNMP community is not configured for the adapter.');
+        }
+        if ($version === '3' && $securityName === '') {
+            return $this->fail($device, 'SNMPv3 security name is not configured.');
         }
 
         $address = $host;
@@ -44,111 +53,132 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
         // for the CLI snmpget utility and can be misparsed as a DNS hostname here.
         $host = $address.':'.$snmpPort;
 
-        $reportedModel = (string) $device->model;
-        if (strtoupper(trim((string) $device->vendor)) === 'VSOL') {
-            $liveDescription = @snmp2_get($host, $community, '1.3.6.1.2.1.1.1.0', 300000, 0);
-            if ($liveDescription !== false) {
-                $reportedModel = (string) $this->clean($liveDescription);
-            }
-        }
-        $profile = $this->profile($device, $reportedModel);
-        if ($profile === null) {
-            return $this->fail($device, 'No verified SNMP profile for this OLT model.');
-        }
-
         $timeout = max(100000, (int) ($config['timeout_us'] ?? 1000000));
         $retries = max(0, (int) ($config['retries'] ?? 1));
-        // Keep ONU table discovery strictly bounded; failed SNMP walks must not
-        // stall the sync command for every ONU column.
-        $onuDefaultTimeout = strtoupper(trim((string) $device->vendor)) === 'VSOL' ? 700000 : min($timeout, 250000);
-        $onuTimeout = max(100000, (int) ($config['onu_walk_timeout_us'] ?? $onuDefaultTimeout));
-        $onuRetries = max(0, (int) ($config['onu_walk_retries'] ?? 0));
-        if (function_exists('snmp_set_oid_output_format') && defined('SNMP_OID_OUTPUT_NUMERIC')) {
-            snmp_set_oid_output_format(SNMP_OID_OUTPUT_NUMERIC);
-        }
-        $oids = $this->mergedOids($profile, $config);
-        $result = [
-            'ok' => false, 'status' => 'reachable',
-            'message' => 'Read-only multi-vendor SNMP probe completed.',
-            'device' => ['id' => $device->id, 'host' => $address, 'vendor' => $device->vendor, 'model' => $device->model, 'transport' => 'snmp', 'snmp_port' => $snmpPort, 'version' => strtoupper((string) ($config['version'] ?? $device->snmp_version ?? '2C'))],
-            'onus' => [],
-            'interfaces' => [],
-            'meta' => ['read_only' => true, 'writes_performed' => false, 'profile' => $profile['key'], 'enterprise_oid' => $profile['enterprise_oid'], 'oid_count' => 0, 'onu_count' => 0, 'failed_oids' => [], 'oid_source' => $profile['source']],
+        $security = [
+            'security_level' => $device->snmp_v3_security_level ?? null,
+            'auth_protocol' => $device->snmp_v3_auth_protocol ?? null,
+            'auth_passphrase' => $device->snmp_v3_auth_passphrase ?? null,
+            'privacy_protocol' => $device->snmp_v3_privacy_protocol ?? null,
+            'privacy_passphrase' => $device->snmp_v3_privacy_passphrase ?? null,
+            'context_name' => $device->snmp_v3_context_name ?? '',
         ];
-
-        foreach ($oids as $name => $oid) {
-            if (! is_string($oid) || ! preg_match('/^(?:\\.?(?:\\d+\\.)*\\d+)$/', trim($oid))) {
-                continue;
-            }
-            $value = @snmp2_get($host, $community, trim($oid), $timeout, $retries);
-            $result['meta']['oid_count']++;
-            if ($value === false) {
-                $result['meta']['failed_oids'][] = $name;
-
-                continue;
-            }
-            $result['device'][$name] = $this->clean($value);
+        $credential = $version === '3' ? $securityName : $community;
+        if (! $this->snmp->open($host, $version, $credential, $security, $timeout, $retries)) {
+            return $this->fail($device, $this->snmp->error() ?: 'Unable to open a read-only SNMP session.');
         }
 
-        $result['interfaces'] = $this->discoverInterfaces($host, $community, $onuTimeout, $onuRetries);
-        $result['meta']['interface_count'] = count($result['interfaces']);
-        $result['meta']['pon_interface_count'] = count(array_filter($result['interfaces'], static fn ($i) => ($i['role'] ?? '') === 'pon'));
-        $result['meta']['uplink_interface_count'] = count(array_filter($result['interfaces'], static fn ($i) => str_starts_with((string) ($i['role'] ?? ''), 'uplink_')));
-
-        // SFP DDM is model/transceiver/firmware-specific. Only query OIDs
-        // explicitly provided in this device's adapter_config; never infer
-        // vendor-private OIDs from the manufacturer string.
-        $sfpDdm = $this->discoverSfpDdm($host, $community, $config, $onuTimeout, $onuRetries);
-        foreach ($result['interfaces'] as &$interface) {
-            $ifIndex = (int) ($interface['if_index'] ?? 0);
-            if ($ifIndex > 0 && isset($sfpDdm['ports'][$ifIndex])) {
-                $interface = array_merge($interface, $sfpDdm['ports'][$ifIndex]);
+        try {
+            $reportedModel = (string) $device->model;
+            if (strtoupper(trim((string) $device->vendor)) === 'VSOL') {
+                $liveDescription = $this->snmp->get('1.3.6.1.2.1.1.1.0');
+                if ($liveDescription !== false) {
+                    $reportedModel = (string) $this->clean($liveDescription);
+                }
             }
-        }
-        unset($interface);
-        $result['meta']['sfp_ddm'] = [
-            'configured' => $sfpDdm['configured'],
-            'ports_with_readings' => count($sfpDdm['ports']),
-            'source' => $sfpDdm['configured'] ? 'snmp-configured-ddm' : null,
-            'note' => $sfpDdm['configured']
-                ? 'Only explicitly configured per-device DDM OIDs were queried.'
-                : 'No SFP DDM OIDs are configured for this model/firmware/transceiver.',
-        ];
-
-        // Vendor/model-specific hardware OIDs must be explicitly configured;
-        // no guessed enterprise OIDs are used for chassis metrics.
-        $hardwareOids = is_array($config['hardware_oids'] ?? null) ? $config['hardware_oids'] : [];
-        $hardwareAvailability = [];
-        foreach (['cpu_percent', 'memory_percent', 'chassis_temp_c'] as $metric) {
-            $oid = $hardwareOids[$metric] ?? null;
-            $raw = is_string($oid) && preg_match('/^\.?\d+(?:\.\d+)*$/', trim($oid))
-                ? @snmp2_get($host, $community, trim($oid), $timeout, $retries)
-                : false;
-            $value = $raw === false ? null : $this->numeric($this->clean($raw));
-            if (in_array($metric, ['cpu_percent', 'memory_percent'], true) && ($value === null || $value < 0 || $value > 100)) {
-                $value = null;
+            $profile = $this->profile($device, $reportedModel);
+            if ($profile === null) {
+                return $this->fail($device, 'No verified SNMP profile for this OLT model.');
             }
-            if ($metric === 'chassis_temp_c' && ($value === null || $value < -20 || $value > 150)) {
-                $value = null;
+
+            // Keep ONU table discovery strictly bounded; failed SNMP walks must not
+            // stall the sync command for every ONU column.
+            $onuDefaultTimeout = strtoupper(trim((string) $device->vendor)) === 'VSOL' ? 700000 : min($timeout, 250000);
+            $onuTimeout = max(100000, (int) ($config['onu_walk_timeout_us'] ?? $onuDefaultTimeout));
+            $onuRetries = max(0, (int) ($config['onu_walk_retries'] ?? 0));
+            $oids = $this->mergedOids($profile, $config);
+            $result = [
+                'ok' => false, 'status' => 'reachable',
+                'message' => 'Read-only multi-vendor SNMP probe completed.',
+                'device' => ['id' => $device->id, 'host' => $address, 'vendor' => $device->vendor, 'model' => $device->model, 'transport' => 'snmp', 'snmp_port' => $snmpPort, 'version' => $version],
+                'onus' => [],
+                'interfaces' => [],
+                'meta' => ['read_only' => true, 'writes_performed' => false, 'profile' => $profile['key'], 'enterprise_oid' => $profile['enterprise_oid'], 'oid_count' => 0, 'onu_count' => 0, 'failed_oids' => [], 'oid_source' => $profile['source']],
+            ];
+
+            foreach ($oids as $name => $oid) {
+                if (! is_string($oid) || ! preg_match('/^(?:\.?(?:\d+\.)*\d+)$/', trim($oid))) {
+                    continue;
+                }
+                $value = $this->snmp->get(trim($oid));
+                $result['meta']['oid_count']++;
+                if ($value === false) {
+                    $result['meta']['failed_oids'][] = $name;
+
+                    continue;
+                }
+                $result['device'][$name] = $this->clean($value);
             }
-            $result['device'][$metric] = $value;
-            $hardwareAvailability[$metric] = $value !== null;
+
+            $result['interfaces'] = $this->discoverInterfaces($onuTimeout, $onuRetries);
+            $result['meta']['interface_count'] = count($result['interfaces']);
+            $result['meta']['pon_interface_count'] = count(array_filter($result['interfaces'], static fn ($i) => ($i['role'] ?? '') === 'pon'));
+            $result['meta']['uplink_interface_count'] = count(array_filter($result['interfaces'], static fn ($i) => str_starts_with((string) ($i['role'] ?? ''), 'uplink_')));
+
+            // SFP DDM is model/transceiver/firmware-specific. Only query OIDs
+            // explicitly provided in this device's adapter_config; never infer
+            // vendor-private OIDs from the manufacturer string.
+            $sfpDdm = $this->discoverSfpDdm($config, $onuTimeout, $onuRetries);
+            foreach ($result['interfaces'] as &$interface) {
+                $ifIndex = (int) ($interface['if_index'] ?? 0);
+                if ($ifIndex > 0 && isset($sfpDdm['ports'][$ifIndex])) {
+                    $interface = array_merge($interface, $sfpDdm['ports'][$ifIndex]);
+                }
+            }
+            unset($interface);
+            $result['meta']['sfp_ddm'] = [
+                'configured' => $sfpDdm['configured'],
+                'ports_with_readings' => count($sfpDdm['ports']),
+                'source' => $sfpDdm['configured'] ? 'snmp-configured-ddm' : null,
+                'note' => $sfpDdm['configured']
+                    ? 'Only explicitly configured per-device DDM OIDs were queried.'
+                    : 'No SFP DDM OIDs are configured for this model/firmware/transceiver.',
+            ];
+
+            // Vendor/model-specific hardware OIDs must be explicitly configured;
+            // no guessed enterprise OIDs are used for chassis metrics.
+            $hardwareOids = is_array($config['hardware_oids'] ?? null) ? $config['hardware_oids'] : [];
+            $hardwareAvailability = [];
+            foreach (['cpu_percent', 'memory_percent', 'chassis_temp_c'] as $metric) {
+                $oid = $hardwareOids[$metric] ?? null;
+                $raw = is_string($oid) && preg_match('/^\.?\d+(?:\.\d+)*$/', trim($oid))
+                    ? $this->snmp->get(trim($oid))
+                    : false;
+                $value = $raw === false ? null : $this->numeric($this->clean($raw));
+                if (in_array($metric, ['cpu_percent', 'memory_percent'], true) && ($value === null || $value < 0 || $value > 100)) {
+                    $value = null;
+                }
+                if ($metric === 'chassis_temp_c' && ($value === null || $value < -20 || $value > 150)) {
+                    $value = null;
+                }
+                $result['device'][$metric] = $value;
+                $hardwareAvailability[$metric] = $value !== null;
+            }
+            $result['meta']['hardware_metric_availability'] = $hardwareAvailability;
+
+            $onuConfig = $config['onu_oids'] ?? ($profile['onu_oids'] ?? []);
+            if (is_array($onuConfig) && $onuConfig) {
+                $requireExplicitIdentity = strtoupper(trim((string) $device->vendor)) === 'GENERIC';
+                $result['onus'] = $this->discoverOnus(
+                    $onuConfig,
+                    $onuTimeout,
+                    $onuRetries,
+                    $requireExplicitIdentity,
+                    is_array($config['onu_power_divisors'] ?? null) ? $config['onu_power_divisors'] : []
+                );
+                $result['meta']['onu_count'] = count($result['onus']);
+            }
+
+            $result['ok'] = $result['meta']['oid_count'] > 0 && count($result['meta']['failed_oids']) < $result['meta']['oid_count'];
+            $result['status'] = $result['ok'] ? (empty($result['meta']['failed_oids']) ? 'ok' : 'partial') : 'unreachable';
+            $result['message'] = $result['ok']
+                ? 'Configured vendor OIDs returned read-only data.'
+                : 'SNMP read failed or returned no configured vendor OID data. No OLT changes were made.';
+
+            return $result;
+        } finally {
+            $this->snmp->close();
         }
-        $result['meta']['hardware_metric_availability'] = $hardwareAvailability;
-
-        $onuConfig = $config['onu_oids'] ?? ($profile['onu_oids'] ?? []);
-        if (is_array($onuConfig) && $onuConfig) {
-            $result['onus'] = $this->discoverOnus($host, $community, $onuConfig, $onuTimeout, $onuRetries);
-            $result['meta']['onu_count'] = count($result['onus']);
-        }
-
-        $result['ok'] = $result['meta']['oid_count'] > 0 && count($result['meta']['failed_oids']) < $result['meta']['oid_count'];
-        $result['status'] = $result['ok'] ? (empty($result['meta']['failed_oids']) ? 'ok' : 'partial') : 'unreachable';
-        $result['message'] = $result['ok']
-            ? 'Configured vendor OIDs returned read-only data.'
-            : 'SNMP read failed or returned no configured vendor OID data. No OLT changes were made.';
-
-        return $result;
     }
 
     private function profile(NetworkInventoryDevice $device, ?string $reportedModel = null): ?array
@@ -223,11 +253,8 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
     }
 
     /** Generic interface inventory from standard IF-MIB. */
-    private function discoverInterfaces(string $host, string $community, int $timeout, int $retries): array
+    private function discoverInterfaces(int $timeout, int $retries): array
     {
-        if (! function_exists('snmp2_real_walk')) {
-            return [];
-        }
         $bases = [
             'description' => '1.3.6.1.2.1.2.2.1.2', 'oper_status' => '1.3.6.1.2.1.2.2.1.8',
             'in_octets' => '1.3.6.1.2.1.2.2.1.10', 'out_octets' => '1.3.6.1.2.1.2.2.1.16',
@@ -239,7 +266,7 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
         ];
         $rows = [];
         foreach ($bases as $field => $oid) {
-            $walk = @snmp2_real_walk($host, $community, $oid, $timeout, $retries);
+            $walk = $this->snmp->walk($oid);
             if (! is_array($walk)) {
                 continue;
             }
@@ -293,10 +320,10 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
      * adapter_config supports sfp_ddm_oids metric definitions with OID and
      * divisor, and an optional sfp_ddm_ifindex_map for composite table indexes.
      */
-    private function discoverSfpDdm(string $host, string $community, array $config, int $timeout, int $retries): array
+    private function discoverSfpDdm(array $config, int $timeout, int $retries): array
     {
         $configured = is_array($config['sfp_ddm_oids'] ?? null) ? $config['sfp_ddm_oids'] : [];
-        if ($configured === [] || ! function_exists('snmp2_real_walk')) {
+        if ($configured === []) {
             return ['configured' => $configured !== [], 'ports' => []];
         }
 
@@ -328,7 +355,7 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
                 continue;
             }
 
-            $walk = @snmp2_real_walk($host, $community, $oid, $timeout, $retries);
+            $walk = $this->snmp->walk($oid);
             if (! is_array($walk)) {
                 continue;
             }
@@ -379,6 +406,32 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
         return null;
     }
 
+    private function normalizeOpticalPower(mixed $value, float $divisor = 1): ?float
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if (preg_match('/(-?\d+(?:\.\d+)?)\s*dBm/i', (string) $value, $matches)) {
+            $power = (float) $matches[1];
+        } else {
+            $number = $this->numeric($value);
+            if ($number === null || ! is_finite($number)) {
+                return null;
+            }
+            $power = $number / $divisor;
+        }
+
+        return is_finite($power) && $power >= -60 && $power <= 30 ? round($power, 2) : null;
+    }
+
+    private function powerDivisor(mixed $value): float
+    {
+        $divisor = is_numeric($value) ? (float) $value : 1.0;
+
+        return is_finite($divisor) && $divisor > 0 && $divisor <= 1000000000 ? $divisor : 1.0;
+    }
+
     private function numeric(mixed $value): ?float
     {
         if ($value === null || $value === '') {
@@ -394,8 +447,17 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
         return null;
     }
 
-    private function discoverOnus(string $host, string $community, array $onuConfig, int $timeout, int $retries): array
+    private function discoverOnus(array $onuConfig, int $timeout, int $retries, bool $requireExplicitIdentity = false, array $powerDivisors = []): array
     {
+        if ($requireExplicitIdentity) {
+            foreach (['onu_id', 'pon_port'] as $identityField) {
+                $identityOid = $onuConfig[$identityField] ?? null;
+                if (! is_string($identityOid) || ! preg_match('/^\.?\d+(?:\.\d+)*$/', trim($identityOid))) {
+                    return [];
+                }
+            }
+        }
+
         $tables = [];
         $tableRootLoaded = false;
         $columnMap = $onuConfig['__column_map'] ?? [];
@@ -404,7 +466,7 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
             $root = trim((string) $onuConfig['__entry_root']);
             foreach ($columnMap as $column => $field) {
                 $columnOid = $root.'.'.(int) $column;
-                $walk = @snmp2_real_walk($host, $community, $columnOid, $timeout, $retries);
+                $walk = $this->snmp->walk($columnOid);
                 if (! is_array($walk)) {
                     continue;
                 }
@@ -421,7 +483,7 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
         }
         if (isset($onuConfig['__table_root']) && is_array($columnMap) && $columnMap) {
             $root = trim((string) $onuConfig['__table_root']);
-            $walk = @snmp2_real_walk($host, $community, $root, $timeout, $retries);
+            $walk = $this->snmp->walk($root);
             if (! is_array($walk)) {
                 // Fall back to a small set of useful ONU columns instead of
                 // abandoning discovery when the aggregate table root is unsupported.
@@ -458,9 +520,9 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
             if (! is_string($field) || ! is_string($baseOid) || ! preg_match('/^(?:\\.?(?:\\d+\\.)*\\d+)$/', trim($baseOid))) {
                 continue;
             }
-            $walk = @snmp2_real_walk($host, $community, trim($baseOid), $timeout, $retries);
+            $walk = $this->snmp->walk(trim($baseOid));
             if (! is_array($walk)) {
-                $plain = @snmp2_walk($host, $community, trim($baseOid), $timeout, $retries);
+                $plain = $this->snmp->walk(trim($baseOid));
                 if (is_array($plain)) {
                     $walk = [];
                     foreach ($plain as $i => $value) {
@@ -480,16 +542,19 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
         }
         $out = [];
         foreach ($tables as $index => $row) {
+            if ($requireExplicitIdentity && (! isset($row['onu_id']) || trim((string) $row['onu_id']) === '' || ! isset($row['pon_port']) || trim((string) $row['pon_port']) === '')) {
+                continue;
+            }
             $parts = explode('.', (string) $index);
             $row['snmp_index'] = $index;
-            $row['onu_id'] = $row['onu_id'] ?? $row['id'] ?? end($parts);
+            $row['onu_id'] = $requireExplicitIdentity ? $row['onu_id'] : ($row['onu_id'] ?? $row['id'] ?? end($parts));
             $row['onu_serial'] = $row['onu_serial'] ?? $row['serial'] ?? null;
             $row['onu_mac'] = $this->normalizeMac($row['onu_mac'] ?? $row['mac'] ?? null);
-            $row['pon_port'] = $row['pon_port'] ?? $row['pon'] ?? (count($parts) > 1 ? $parts[0] : null);
+            $row['pon_port'] = $requireExplicitIdentity ? $row['pon_port'] : ($row['pon_port'] ?? $row['pon'] ?? (count($parts) > 1 ? $parts[0] : null));
             $row['status'] = $this->normalizeEponStatus($row['status'] ?? ($row['online'] ?? null));
             $row['onu_type'] = $row['onu_model'] ?? $row['onu_type'] ?? null;
-            $row['rx_power'] = $this->normalizeOpticalPower($row['rx_power'] ?? $row['optical_rx'] ?? null);
-            $row['tx_power'] = $this->normalizeOpticalPower($row['tx_power'] ?? $row['optical_tx'] ?? null);
+            $row['rx_power'] = $this->normalizeOpticalPower($row['rx_power'] ?? $row['optical_rx'] ?? null, $this->powerDivisor($powerDivisors['rx_power'] ?? 1));
+            $row['tx_power'] = $this->normalizeOpticalPower($row['tx_power'] ?? $row['optical_tx'] ?? null, $this->powerDivisor($powerDivisors['tx_power'] ?? 1));
             $row['distance_m'] = $row['distance'] ?? $row['distance_m'] ?? null;
             $out[] = $row;
         }

@@ -79,6 +79,35 @@ class OltDashboardTest extends TestCase
         $this->assertStringContainsString('Model MIB required', $html);
     }
 
+    public function test_olt_dashboard_marks_valid_snmp_v3_access_as_configured(): void
+    {
+        $olt = NetworkInventoryDevice::create([
+            'type' => 'olt',
+            'name' => 'Generic SNMPv3 Dashboard OLT',
+            'vendor' => 'Generic',
+            'model' => 'Generic SNMP OLT',
+            'ip_address' => '192.0.2.11',
+            'snmp_version' => '3',
+            'snmp_v3_security_name' => 'olt-reader',
+            'snmp_v3_security_level' => 'authPriv',
+            'snmp_v3_auth_protocol' => 'SHA256',
+            'snmp_v3_auth_passphrase' => 'dashboard-auth-secret',
+            'snmp_v3_privacy_protocol' => 'AES',
+            'snmp_v3_privacy_passphrase' => 'dashboard-privacy-secret',
+            'status' => 'unknown',
+            'health_status' => 'unknown',
+        ]);
+
+        $this->actingAs(User::factory()->create());
+        $response = app(OltDashboardController::class)->show(request(), $olt);
+        $html = $response->render();
+
+        $this->assertStringContainsString('Configured · protected', $html);
+        $this->assertStringContainsString('SNMP Access', $html);
+        $this->assertStringNotContainsString('dashboard-auth-secret', $html);
+        $this->assertStringNotContainsString('dashboard-privacy-secret', $html);
+    }
+
     public function test_olt_dashboard_renders_offline_onu_alert_without_missing_stats_key(): void
     {
         $olt = NetworkInventoryDevice::create([
