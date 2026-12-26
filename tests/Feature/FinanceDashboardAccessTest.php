@@ -173,6 +173,7 @@ class FinanceDashboardAccessTest extends TestCase
             ->get(route('dashboard'))
             ->assertOk()
             ->assertSee('Yesterday Collection')
+            ->assertSee('data-card-key="reseller_due" href="'.route('admin.resellers.index').'"', false)
             ->assertSee('Monthly Collection Analysis')
             ->assertSee('aixReportsMenu')
             ->assertSee('aixPaymentsMenu')
