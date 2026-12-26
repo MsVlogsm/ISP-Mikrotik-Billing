@@ -6119,7 +6119,7 @@
             ],
             "time": "2026-08-11T10:17:44+00:00"
         },
-        {
+                {
             "name": "nesbot/carbon",
             "version": "3.17.0",
             "source": {
@@ -6216,9 +6216,10 @@
                 },
                 {
                     "url": "https://opencollective.com/Carbon#sponsor",
-                    "type": "open_collective"
+                    "type": "opencollective"
                 }
-            ],            "time": "2026-12-26T11:48:04+00:00",
+            ],
+            "time": "2026-12-26T11:48:04+00:00",
             "published-time": "2026-12-26T11:58:22+00:00"
         },
         {
