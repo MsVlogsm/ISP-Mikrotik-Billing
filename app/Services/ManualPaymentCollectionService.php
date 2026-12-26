@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 final class ManualPaymentCollectionService
 {
@@ -84,7 +85,7 @@ final class ManualPaymentCollectionService
             ->first();
 
         if ($existingAttempt) {
-            return ['duplicate' => true, 'collection' => $existingAttempt];
+            return $this->existingAttemptResult($existingAttempt, $input);
         }
 
         $validated = Validator::make(array_merge($input, [
@@ -170,7 +171,21 @@ final class ManualPaymentCollectionService
                     ->first();
 
                 if ($existing) {
-                    return ['duplicate' => true, 'collection' => $existing];
+                    return $this->existingAttemptResult($existing, $validated);
+                }
+
+                if (($validated['enforce_exact_amount'] ?? false) === true) {
+                    $customer = CustomersInfo::query()
+                        ->where('customer_unique_id', $customer->customer_unique_id)
+                        ->lockForUpdate()
+                        ->firstOrFail();
+
+                    $customerStatus = strtolower(trim((string) $customer->status));
+                    if (! in_array($customerStatus, ['active', 'disable', 'pending'], true)) {
+                        throw ValidationException::withMessages([
+                            'customer_id' => 'This customer account is not eligible for online payment.',
+                        ]);
+                    }
                 }
 
                 $billing = BillingInfo::query()
@@ -261,7 +276,7 @@ final class ManualPaymentCollectionService
                 ->first();
 
             if ($existing) {
-                return ['duplicate' => true, 'collection' => $existing];
+                return $this->existingAttemptResult($existing, $validated);
             }
 
             throw $exception;
@@ -277,6 +292,29 @@ final class ManualPaymentCollectionService
             (float) $amount,
             (bool) ($validated['send_sms'] ?? true)
         );
+    }
+
+    private function existingAttemptResult(CollectionSummary $existing, array $input): array
+    {
+        if (($input['enforce_exact_amount'] ?? false) === true) {
+            $existingTransactionId = filled($existing->transaction_id)
+                ? trim((string) $existing->transaction_id)
+                : null;
+            $requestedTransactionId = filled($input['transaction_id'] ?? null)
+                ? trim((string) $input['transaction_id'])
+                : null;
+
+            $matches = $existing->customer_collection_unique_id === trim((string) ($input['customer_id'] ?? ''))
+                && abs(round((float) $existing->collection_amount, 2) - round((float) ($input['amount'] ?? 0), 2)) <= 0.009
+                && strtolower((string) $existing->payment_method) === strtolower(trim((string) ($input['payment_method'] ?? '')))
+                && $existingTransactionId === $requestedTransactionId;
+
+            if (! $matches) {
+                throw new ConflictHttpException('This payment attempt key has already been used with different payment details.');
+            }
+        }
+
+        return ['duplicate' => true, 'collection' => $existing];
     }
 
     private function calculatePrepaidExpiry(
