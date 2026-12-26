@@ -132,6 +132,80 @@ class ApiV2PaymentApiTest extends TestCase
         $this->assertDatabaseCount('collection_summaries', 0);
     }
 
+    public function test_payment_collection_rechecks_customer_status_after_quote(): void
+    {
+        $customer = $this->createCustomer('XL-PAY-STATUS-001', 'active', 'postpaid', 500, 500, '2026-12-03');
+        $token = $this->integrationToken(['payments:quote', 'payments:collect']);
+
+        $this->withToken($token)
+            ->getJson('/api/v2/payment/customers/'.$customer->customer_unique_id.'/quote')
+            ->assertOk();
+
+        $customer->update(['status' => 'left']);
+
+        $this->withToken($token)
+            ->postJson('/api/v2/payments/collections', [
+                'customer_id' => $customer->customer_unique_id,
+                'amount' => 500,
+                'payment_method' => 'bkash',
+                'transaction_id' => 'BKASH-XL-PAY-STATUS-001',
+                'payment_attempt_key' => (string) Str::uuid(),
+                'send_sms' => false,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('customer_id');
+
+        $this->assertDatabaseCount('collection_summaries', 0);
+        $this->assertDatabaseHas('billing_infos', [
+            'customer_bill_unique_id' => $customer->customer_unique_id,
+            'due_amount' => 500,
+        ]);
+    }
+
+    public function test_payment_attempt_key_rejects_reuse_with_different_payment_details(): void
+    {
+        $customer = $this->createCustomer('XL-PAY-IDEMPOTENCY-001', 'active', 'postpaid', 500, 500, '2026-12-03');
+        $otherCustomer = $this->createCustomer('XL-PAY-IDEMPOTENCY-002', 'active', 'postpaid', 500, 500, '2026-12-03');
+        $token = $this->integrationToken(['payments:quote', 'payments:collect']);
+        $attemptKey = (string) Str::uuid();
+
+        $payload = [
+            'customer_id' => $customer->customer_unique_id,
+            'amount' => 500,
+            'payment_method' => 'bkash',
+            'transaction_id' => 'BKASH-XL-PAY-IDEMPOTENCY-001',
+            'payment_attempt_key' => $attemptKey,
+            'send_sms' => false,
+        ];
+
+        $this->withToken($token)
+            ->postJson('/api/v2/payments/collections', $payload)
+            ->assertCreated();
+
+        $differentPayloads = [
+            array_replace($payload, ['customer_id' => $otherCustomer->customer_unique_id]),
+            array_replace($payload, ['amount' => 450]),
+            array_replace($payload, ['payment_method' => 'nagad']),
+            array_replace($payload, ['transaction_id' => 'BKASH-XL-PAY-IDEMPOTENCY-DIFFERENT']),
+        ];
+
+        foreach ($differentPayloads as $differentPayload) {
+            $this->withToken($token)
+                ->postJson('/api/v2/payments/collections', $differentPayload)
+                ->assertStatus(409)
+                ->assertJsonPath('success', false);
+        }
+
+        $this->assertDatabaseCount('collection_summaries', 1);
+        $this->assertDatabaseHas('collection_summaries', [
+            'customer_collection_unique_id' => $customer->customer_unique_id,
+            'collection_amount' => 500,
+            'payment_method' => 'bkash',
+            'transaction_id' => 'BKASH-XL-PAY-IDEMPOTENCY-001',
+            'payment_attempt_key' => $attemptKey,
+        ]);
+    }
+
     private function createCustomer(
         string $customerId,
         string $status,
