@@ -605,12 +605,12 @@ class MainSiteSetup extends Component implements HasActions, HasForms
                     $mysqlDumpCmd = app(MainSiteSetup::class)->autoDetectMysqlPath('mysqldump');
                 }
 
-                if (! is_dir(base_path('backups'))) {
-                    mkdir(base_path('backups'), 0755, true);
+                if (! is_dir(storage_path('app/backups'))) {
+                    mkdir(storage_path('app/backups'), 0755, true);
                 }
 
                 $fileName = 'backup_'.date('Y_m_d_H_i_s').'_'.Str::random(5).'.sql';
-                $path = base_path('backups/'.$fileName);
+                $path = storage_path('app/backups/'.$fileName);
 
                 $args = [
                     $mysqlDumpCmd,
@@ -660,7 +660,7 @@ class MainSiteSetup extends Component implements HasActions, HasForms
 
     public function getBackupFiles()
     {
-        $backupDir = base_path('backups');
+        $backupDir = storage_path('app/backups');
         if (! is_dir($backupDir)) {
             return [];
         }
@@ -688,7 +688,7 @@ class MainSiteSetup extends Component implements HasActions, HasForms
 
     public function downloadBackupFile(string $name)
     {
-        $path = base_path('backups/'.$name);
+        $path = storage_path('app/backups/'.$name);
         if (file_exists($path)) {
             return response()->download($path);
         }
@@ -698,7 +698,7 @@ class MainSiteSetup extends Component implements HasActions, HasForms
 
     public function deleteBackupFile($fileName)
     {
-        $path = base_path('backups/'.$fileName);
+        $path = storage_path('app/backups/'.$fileName);
         if (file_exists($path)) {
             unlink($path);
             flash()->success("Backup {$fileName} deleted successfully!");
@@ -707,7 +707,7 @@ class MainSiteSetup extends Component implements HasActions, HasForms
 
     public function restoreFromBackup($fileName)
     {
-        $path = base_path('backups/'.$fileName);
+        $path = storage_path('app/backups/'.$fileName);
 
         if (! file_exists($path)) {
             flash()->error('Backup file not found on disk.');
