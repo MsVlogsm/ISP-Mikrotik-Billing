@@ -47,6 +47,8 @@ class PaymentCollection extends Component
 
     public $expire_date = '';
 
+    public $expiry_mode = 'date_to_date';
+
     public $expire_date_manually_set = false;
 
     public $advance_paid = 0;
@@ -162,6 +164,10 @@ class PaymentCollection extends Component
 
     public function updatedCollectionDate(): void
     {
+        if ($this->info_data?->billing?->billing_type === 'prepaid' && $this->expiry_mode === 'manual') {
+            return;
+        }
+
         $this->expire_date_manually_set = false;
 
         if ($this->info_data?->billing) {
@@ -174,6 +180,27 @@ class PaymentCollection extends Component
         $this->expire_date_manually_set = true;
     }
 
+    public function updatedExpiryMode(): void
+    {
+        if ($this->info_data?->billing?->billing_type !== 'prepaid') {
+            return;
+        }
+
+        $this->expire_date_manually_set = false;
+
+        if ($this->expiry_mode === 'manual') {
+            $timezone = config('app.timezone') ?: 'Asia/Dhaka';
+            $expiry = $this->info_data->billing->auto_disable_date;
+            $this->expire_date = $expiry
+                ? Carbon::parse($expiry, $timezone)->toDateString()
+                : '';
+
+            return;
+        }
+
+        $this->calculatePayment();
+    }
+
     public function calculatePayment()
     {
         if (! $this->info_data?->billing) {
@@ -184,12 +211,14 @@ class PaymentCollection extends Component
         $collectionDate = filled($this->collection_date)
             ? Carbon::parse($this->collection_date, $timezone)
             : now($timezone);
+        $manualExpirySelected = $this->expiry_mode === 'manual' || $this->expire_date_manually_set;
         $preview = app(\App\Services\ManualPaymentCollectionService::class)->preview(
             $this->info_data,
             $this->info_data->billing,
             max(0, (float) ($this->paid_amount ?? 0)),
             $collectionDate,
-            $this->expire_date_manually_set ? $this->expire_date : null
+            $manualExpirySelected ? $this->expire_date : null,
+            $this->expiry_mode
         );
 
         $this->due_amount = $preview['due_amount'];
@@ -206,6 +235,7 @@ class PaymentCollection extends Component
         // $this->paid_amount;
         $this->expire_date = '';
         $this->expire_date_manually_set = false;
+        $this->expiry_mode = 'date_to_date';
         $customer_id = decrypt($value);
         $this->customer_list = '';
         $this->customers = [];
@@ -259,19 +289,27 @@ class PaymentCollection extends Component
         }
 
         $isPrepaid = $this->info_data->billing->billing_type === 'prepaid';
+        $manualExpirySelected = $this->expiry_mode === 'manual' || $this->expire_date_manually_set;
         $this->validate([
             'paid_amount' => ['required', 'numeric', 'gt:0', 'max:99999999'],
             'payment_method' => ['required', Rule::in(['cash', 'bkash', 'nagad', 'rocket', 'bank', 'other'])],
             'transaction_id' => ['nullable', 'string', 'max:120', Rule::unique('collection_summaries', 'transaction_id')->where(fn ($q) => $q->whereNotNull('transaction_id'))],
             'payment_details' => ['nullable', 'string', 'max:2000'],
             'collection_date' => ['required', 'date', 'before_or_equal:now'],
-            'expire_date' => ['required', 'date', function ($attribute, $value, $fail) use ($isPrepaid) {
-                if ($isPrepaid && Carbon::parse($value)->startOfDay()->lte(Carbon::parse($this->collection_date)->startOfDay())) {
-                    $fail('The new expiry date must be after the collection date.');
-                }
-            }],
+            'expiry_mode' => [$isPrepaid ? 'required' : 'nullable', Rule::in(['date_to_date', 'fixed_30_days', 'manual'])],
+            'expire_date' => [$isPrepaid && ! $manualExpirySelected ? 'nullable' : 'required', 'date_format:Y-m-d'],
             'send_sms' => ['boolean'],
         ]);
+
+        $timezone = config('app.timezone') ?: 'Asia/Dhaka';
+        $collectionDate = Carbon::parse($this->collection_date, $timezone);
+        if ($isPrepaid && $manualExpirySelected) {
+            $manualExpiry = Carbon::createFromFormat('!Y-m-d', (string) $this->expire_date, $timezone)->startOfDay();
+            if ($manualExpiry->lte($collectionDate->copy()->startOfDay())) {
+                $this->addError('expire_date', 'Expiry date must be later than the collection date.');
+                return false;
+            }
+        }
 
         try {
             $result = app(\App\Services\ManualPaymentCollectionService::class)->collect(auth()->user(), [
@@ -281,7 +319,8 @@ class PaymentCollection extends Component
                 'transaction_id' => $this->transaction_id,
                 'notes' => $this->payment_details,
                 'collection_date' => $this->collection_date,
-                'expiry_date' => $this->expire_date_manually_set ? $this->expire_date : null,
+                'expiry_date' => $manualExpirySelected ? $this->expire_date : null,
+                'expiry_mode' => $this->expiry_mode,
                 'payment_attempt_key' => $this->payment_attempt_key,
                 'send_sms' => $this->send_sms,
             ]);

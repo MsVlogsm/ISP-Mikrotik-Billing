@@ -26,7 +26,8 @@ final class ManualPaymentCollectionService
         BillingInfo $billing,
         float $amount,
         Carbon $collectionDate,
-        ?string $manualExpiry = null
+        ?string $manualExpiry = null,
+        string $expiryMode = 'date_to_date'
     ): array {
         $currentDue = (float) $billing->due_amount;
         $dueAmount = max(0, round($currentDue - $amount, 2));
@@ -40,7 +41,8 @@ final class ManualPaymentCollectionService
                 $billing,
                 $currentDue,
                 $amount,
-                $collectionDate
+                $collectionDate,
+                $expiryMode
             );
         } else {
             $expiry = $this->calculatePostpaidExpiry(
@@ -97,7 +99,8 @@ final class ManualPaymentCollectionService
             'transaction_id' => ['nullable', 'string', 'max:120', Rule::unique('collection_summaries', 'transaction_id')->where(fn ($query) => $query->whereNotNull('transaction_id'))],
             'notes' => ['nullable', 'string', 'max:2000'],
             'collection_date' => ['required', 'date', 'before_or_equal:now'],
-            'expiry_date' => ['nullable', 'date'],
+            'expiry_date' => [($input['expiry_mode'] ?? 'date_to_date') === 'manual' ? 'required' : 'nullable', 'date'],
+            'expiry_mode' => ['sometimes', Rule::in(['date_to_date', 'fixed_30_days', 'manual'])],
             'payment_attempt_key' => ['required', 'uuid'],
             'send_sms' => ['sometimes', 'boolean'],
             'enforce_exact_amount' => ['sometimes', 'boolean'],
@@ -119,6 +122,7 @@ final class ManualPaymentCollectionService
         $manualExpiry = filled($validated['expiry_date'] ?? null)
             ? (string) $validated['expiry_date']
             : null;
+        $expiryMode = (string) ($validated['expiry_mode'] ?? 'date_to_date');
 
         if (
             $customer->billing->billing_type === 'prepaid'
@@ -163,6 +167,7 @@ final class ManualPaymentCollectionService
                 $amount,
                 $collectionDate,
                 $manualExpiry,
+                $expiryMode,
                 $transactionId,
                 $notes
             ): array {
@@ -221,7 +226,7 @@ final class ManualPaymentCollectionService
                 }
 
                 $currentDue = (float) $billing->due_amount;
-                $preview = $this->preview($customer, $billing, $amount, $collectionDate, $manualExpiry);
+                $preview = $this->preview($customer, $billing, $amount, $collectionDate, $manualExpiry, $expiryMode);
 
                 if ($billing->billing_type === 'prepaid') {
                     if ($preview['expiry_to_save']) {
@@ -322,37 +327,16 @@ final class ManualPaymentCollectionService
         BillingInfo $billing,
         float $currentDue,
         float $amount,
-        Carbon $collectionDate
+        Carbon $collectionDate,
+        string $expiryMode = 'date_to_date'
     ): ?Carbon {
-        $connectionDate = $customer->connection_date ?: $collectionDate;
-        $currentExpiry = $billing->auto_disable_date;
-        $hasFutureExpiry = $currentExpiry
-            && Carbon::parse($currentExpiry)->startOfDay()->gt($collectionDate->copy()->startOfDay());
-
-        if ($hasFutureExpiry) {
-            $advanceAmount = max(0, round($amount - max(0, $currentDue), 2));
-
-            if ($advanceAmount <= 0.009) {
-                return PrepaidBillingCycle::alignToConnectionDay($connectionDate, $currentExpiry);
-            }
-
-            return PrepaidBillingCycle::expiryAfterPayment(
-                $connectionDate,
-                $currentExpiry,
-                0,
-                $advanceAmount,
-                (float) $billing->monthly_rent,
-                $collectionDate
-            );
-        }
-
-        return PrepaidBillingCycle::expiryAfterPayment(
-            $connectionDate,
-            null,
+        return PrepaidBillingCycle::expiryAfterPaymentDate(
+            $collectionDate,
+            $billing->auto_disable_date,
             $currentDue,
             $amount,
             (float) $billing->monthly_rent,
-            $collectionDate
+            $expiryMode
         );
     }
 
@@ -400,6 +384,9 @@ final class ManualPaymentCollectionService
             ->where('customer_unique_id', $customer->customer_unique_id)
             ->first();
 
+        $prepaidDueRemains = $freshCustomer?->billing?->billing_type === 'prepaid'
+            && (float) $freshCustomer->billing->due_amount > 0.009;
+
         if ($freshCustomer && in_array($freshCustomer->status, ['pending', 'disable'], true)) {
             $canEnable = true;
             if ($freshCustomer->billing?->billing_type === 'prepaid') {
@@ -425,6 +412,13 @@ final class ManualPaymentCollectionService
             } elseif ($freshCustomer->billing?->billing_type === 'prepaid') {
                 $warnings[] = 'Payment recorded, but the prepaid due is not fully covered. Customer was not enabled.';
             }
+        }
+
+        if (
+            $prepaidDueRemains
+            && ! in_array('Payment recorded, but the prepaid due is not fully covered. Customer was not enabled.', $warnings, true)
+        ) {
+            $warnings[] = 'Payment recorded, but the prepaid due remains. Expiry was not extended; clear the remaining due before renewal.';
         }
 
         try {
