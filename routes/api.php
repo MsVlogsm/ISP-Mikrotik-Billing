@@ -130,5 +130,9 @@ Route::prefix('v2')->name('api.v2.')->group(function () {
         Route::get('/network/olts', [\App\Http\Controllers\ApiV2Controller::class, 'olts'])->name('network.olts');
         Route::get('/network/onus', [\App\Http\Controllers\ApiV2Controller::class, 'onus'])->name('network.onus');
         Route::get('/reports/summary', [\App\Http\Controllers\ApiV2Controller::class, 'summary'])->name('reports.summary');
+        Route::get('/payment/customers/{customerId}/quote', [\App\Http\Controllers\ApiV2PaymentController::class, 'quote'])
+            ->middleware('throttle:30,1')->name('payments.customer-quote');
+        Route::post('/payments/collections', [\App\Http\Controllers\ApiV2PaymentController::class, 'store'])
+            ->middleware('throttle:30,1')->name('payments.collections.store');
     });
 });
