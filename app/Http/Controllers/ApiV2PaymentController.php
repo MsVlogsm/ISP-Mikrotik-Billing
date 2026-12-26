@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\PersonalAccessToken;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class ApiV2PaymentController extends Controller
 {
@@ -143,6 +144,12 @@ class ApiV2PaymentController extends Controller
                 'send_sms' => $validated['send_sms'] ?? true,
                 'enforce_exact_amount' => true,
             ]);
+        } catch (ConflictHttpException $exception) {
+            return response()->json([
+                'success' => false,
+                'status' => 'idempotency_conflict',
+                'message' => $exception->getMessage(),
+            ], 409);
         } catch (ValidationException $exception) {
             throw $exception;
         } catch (\Throwable $exception) {
