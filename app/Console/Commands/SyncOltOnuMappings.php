@@ -55,7 +55,8 @@ class SyncOltOnuMappings extends Command
                 $existingMappings = OltOnuCustomerMapping::where('olt_device_id', $olt->id)->get();
             }
             $seenMappingIds = [];
-            $byId = $existingMappings->keyBy(fn ($m) => (string) $m->onu_id);
+            $byId = $existingMappings->filter(fn ($m) => trim((string) $m->pon_port) !== '')
+                ->keyBy(fn ($m) => trim((string) $m->pon_port).'|'.trim((string) $m->onu_id));
             $byMac = $existingMappings->filter(fn ($m) => trim((string) $m->onu_mac) !== '')
                 ->groupBy(fn ($m) => $this->normalizeMac($m->onu_mac));
             $bySerial = $existingMappings->filter(fn ($m) => trim((string) $m->onu_serial) !== '')
@@ -96,7 +97,12 @@ class SyncOltOnuMappings extends Command
                 if ($onuId === null || trim((string) $onuId) === '') { $skipped++; $issues[] = 'missing ONU id'; continue; }
                 $onuId = trim((string) $onuId);
                 $livePon = trim((string) ($row['pon_port'] ?? $row['ponPort'] ?? $row['pon'] ?? ''));
-                if ($livePon !== '' && isset($skipLiveRows[$livePon.'|'.$onuId])) {
+                if ($livePon === '') {
+                    $skipped++;
+                    $issues[] = "ONU {$onuId}: missing PON port; skipped because the ONU index cannot be verified safely.";
+                    continue;
+                }
+                if (isset($skipLiveRows[$livePon.'|'.$onuId])) {
                     $skipped++;
                     continue;
                 }
@@ -112,7 +118,7 @@ class SyncOltOnuMappings extends Command
                     $stableMatches = $bySerial->get($serialKey, collect());
                 }
                 $existingMapping = $stableMatches->count() === 1 ? $stableMatches->first() : null;
-                $sameIdMapping = $byId->get($onuId);
+                $sameIdMapping = $livePon !== '' ? $byId->get($livePon.'|'.$onuId) : null;
                 $identityConflict = false;
 
                 // If there is no stable match, an existing ONU ID can be reused only
@@ -303,12 +309,19 @@ class SyncOltOnuMappings extends Command
                     if ($existingMapping) {
                         // Keep the stable mapping row. Update the index only when the
                         // current index is not already occupied by another mapping.
-                        $idConflict = (string) $existingMapping->onu_id !== $onuId
+                        $idConflict = $targetPon !== ''
+                            && (trim((string) $existingMapping->pon_port) !== $targetPon || (string) $existingMapping->onu_id !== $onuId)
                             && OltOnuCustomerMapping::where('olt_device_id', $olt->id)
+                                ->where('pon_port', $targetPon)
                                 ->where('onu_id', $onuId)
                                 ->where('id', '<>', $existingMapping->id)
                                 ->exists();
-                        if (! $idConflict) $existingMapping->onu_id = $onuId;
+                        if ($idConflict) {
+                            $issues[] = "ONU {$onuId}: target PON {$targetPon}/ONU {$onuId} became occupied; existing mapping #{$existingMapping->id} was preserved for manual review.";
+                            $skipped++;
+                            continue;
+                        }
+                        $existingMapping->onu_id = $onuId;
                         $existingMapping->fill($mappingData);
                         $existingMapping->save();
                     } else {
@@ -348,19 +361,24 @@ class SyncOltOnuMappings extends Command
             // Keep OLT-level live counters in sync only after a complete, verified,
             // read-only poll. Capacity remains a separate PON-port property.
             if ($completeReadOnlyPoll && ! $this->option('dry-run')) {
-                $liveOnuIds = collect($rows)
-                    ->map(fn (array $row) => trim((string) ($row['onu_id'] ?? $row['onuId'] ?? $row['id'] ?? $row['snmp_index'] ?? '')))
-                    ->filter(fn (string $id) => $id !== '')
+                $liveIndexKeys = collect($rows)
+                    ->map(function (array $row): ?string {
+                        $pon = trim((string) ($row['pon_port'] ?? $row['ponPort'] ?? $row['pon'] ?? ''));
+                        $id = trim((string) ($row['onu_id'] ?? $row['onuId'] ?? $row['id'] ?? $row['snmp_index'] ?? ''));
+
+                        return $pon !== '' && $id !== '' ? $pon.'|'.$id : null;
+                    })
+                    ->filter()
                     ->unique()
-                    ->values();
+                    ->flip();
                 // ONU IDs repeat on separate PON ports; count each verified physical ONU row.
                 $liveTotal = count($rows);
                 $liveOnline = collect($rows)
                     ->filter(fn (array $row) => $this->normalizeStatus($row) === 'online')
                     ->count();
                 $liveMappings = OltOnuCustomerMapping::where('olt_device_id', $olt->id)
-                    ->whereIn('onu_id', $liveOnuIds->all())
-                    ->get(['id', 'customer_id']);
+                    ->get(['id', 'customer_id', 'pon_port', 'onu_id'])
+                    ->filter(fn ($mapping) => isset($liveIndexKeys[trim((string) $mapping->pon_port).'|'.trim((string) $mapping->onu_id)]));
                 $mappedOnuCount = $liveMappings->whereNotNull('customer_id')->count();
                 $mappedCustomerCount = $liveMappings->whereNotNull('customer_id')->pluck('customer_id')->unique()->count();
 

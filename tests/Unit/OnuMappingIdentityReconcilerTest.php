@@ -60,4 +60,26 @@ class OnuMappingIdentityReconcilerTest extends TestCase
             ['id' => 2, 'onu_id' => '5', 'onu_mac' => '00:11:22:33:44:55'],
         ]);
     }
+
+    public function test_allows_the_same_onu_id_on_different_pon_ports(): void
+    {
+        $plan = (new OnuMappingIdentityReconciler)->plan([
+            ['onu_id' => '25', 'pon_port' => '1', 'onu_mac' => '00:11:22:33:44:51', 'status' => 'online'],
+            ['onu_id' => '25', 'pon_port' => '2', 'onu_mac' => '00:11:22:33:44:52', 'status' => 'online'],
+        ], []);
+
+        $this->assertCount(2, $plan['new']);
+        $this->assertSame(['1', '2'], array_column($plan['new'], 'pon_port'));
+        $this->assertSame(['25', '25'], array_column($plan['new'], 'onu_id'));
+    }
+
+    public function test_rejects_duplicate_onu_id_within_the_same_pon_port(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        (new OnuMappingIdentityReconciler)->plan([
+            ['onu_id' => '25', 'pon_port' => '1', 'onu_mac' => '00:11:22:33:44:51', 'status' => 'online'],
+            ['onu_id' => '25', 'pon_port' => '1', 'onu_mac' => '00:11:22:33:44:52', 'status' => 'online'],
+        ], []);
+    }
 }
