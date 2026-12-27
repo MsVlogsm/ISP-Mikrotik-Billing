@@ -729,4 +729,86 @@ class SyncOltOnuMappingsTest extends TestCase
     }
 
 
+    public function test_same_onu_id_on_another_pon_creates_a_separate_mapping_and_preserves_existing_customer(): void
+    {
+        $olt = $this->olt();
+        $ponOneMac = '00:11:46:95:1c:51';
+        $ponTwoMac = '00:11:46:95:1c:52';
+        $ponTwoClientMac = 'a4:b1:c1:22:33:52';
+        [$ponOneCustomer, $ponOnePpp] = $this->customer('BTPON001', 'pon.one.customer', 'active', 'a4:b1:c1:22:33:51');
+        [$ponTwoCustomer, $ponTwoPpp] = $this->customer('BTPON002', 'pon.two.customer', 'active', $ponTwoClientMac);
+
+        OltOnuCustomerMapping::create([
+            'olt_device_id' => $olt->id,
+            'customer_id' => $ponOneCustomer->id,
+            'ppp_user_id' => $ponOnePpp->id,
+            'onu_id' => '25',
+            'pon_port' => '1',
+            'onu_mac' => $ponOneMac,
+            'status' => 'online',
+        ]);
+
+        $this->fakeAdapter($olt, $ponOneMac, [], additionalOnus: [[
+            'onu_id' => '25',
+            'pon_port' => '2',
+            'onu_mac' => $ponTwoMac,
+            'client_macs' => [$ponTwoClientMac],
+            'status' => 'online',
+            'snmp_index' => '2.25',
+        ]]);
+
+        $this->artisan('olt:sync-onu-mappings', ['--device' => $olt->id])->assertExitCode(0);
+
+        $ponOneMapping = OltOnuCustomerMapping::where('olt_device_id', $olt->id)
+            ->where('pon_port', '1')->where('onu_id', '25')->firstOrFail();
+        $ponTwoMapping = OltOnuCustomerMapping::where('olt_device_id', $olt->id)
+            ->where('pon_port', '2')->where('onu_id', '25')->firstOrFail();
+
+        $this->assertSame($ponOneCustomer->id, $ponOneMapping->customer_id);
+        $this->assertSame($ponOnePpp->id, $ponOneMapping->ppp_user_id);
+        $this->assertSame($ponTwoCustomer->id, $ponTwoMapping->customer_id);
+        $this->assertSame($ponTwoPpp->id, $ponTwoMapping->ppp_user_id);
+        $this->assertSame($ponTwoMac, $ponTwoMapping->onu_mac);
+    }
+
+    public function test_onu_index_is_unique_within_a_pon_port(): void
+    {
+        $olt = $this->olt();
+        OltOnuCustomerMapping::create([
+            'olt_device_id' => $olt->id, 'onu_id' => '25', 'pon_port' => '2',
+            'onu_mac' => '00:11:46:95:1c:61', 'status' => 'online',
+        ]);
+
+        $this->expectException(UniqueConstraintViolationException::class);
+        OltOnuCustomerMapping::create([
+            'olt_device_id' => $olt->id, 'onu_id' => '25', 'pon_port' => '2',
+            'onu_mac' => '00:11:46:95:1c:62', 'status' => 'online',
+        ]);
+    }
+
+    public function test_live_onu_without_pon_port_is_skipped_and_existing_customer_mapping_is_preserved(): void
+    {
+        $olt = $this->olt();
+        [$customer, $ppp] = $this->customer('BTPON003', 'pon.missing.customer', 'active', 'a4:b1:c1:22:33:63');
+        $mapping = OltOnuCustomerMapping::create([
+            'olt_device_id' => $olt->id,
+            'customer_id' => $customer->id,
+            'ppp_user_id' => $ppp->id,
+            'onu_id' => '25',
+            'pon_port' => '1',
+            'onu_mac' => '00:11:46:95:1c:63',
+            'status' => 'online',
+        ]);
+        $this->fakeAdapter($olt, '00:11:46:95:1c:63', [], ['pon_port' => '']);
+
+        $this->artisan('olt:sync-onu-mappings', ['--device' => $olt->id])
+            ->expectsOutputToContain('missing PON port')
+            ->assertExitCode(0);
+
+        $mapping->refresh();
+        $this->assertSame($customer->id, $mapping->customer_id);
+        $this->assertSame($ppp->id, $mapping->ppp_user_id);
+        $this->assertSame('1', (string) $mapping->pon_port);
+    }
+
 }

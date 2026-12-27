@@ -9,7 +9,7 @@ class OnuMappingIdentityReconciler
     public function plan(array $liveOnus, iterable $mappings): array
     {
         $liveByMac = [];
-        $liveById = [];
+        $liveByIndex = [];
         foreach ($liveOnus as $row) {
             $onuId = trim((string) ($row['onu_id'] ?? ''));
             $mac = self::normalizeMac($row['onu_mac'] ?? null);
@@ -17,15 +17,20 @@ class OnuMappingIdentityReconciler
             if ($onuId === '' || $mac === null || $pon === '') {
                 throw new InvalidArgumentException('Live ONU data is missing a valid ONU ID, MAC, or PON port.');
             }
-            if (isset($liveByMac[$mac])) throw new InvalidArgumentException("Live SNMP returned duplicate ONU MAC {$mac}.");
-            if (isset($liveById[$onuId])) throw new InvalidArgumentException("Live SNMP returned duplicate ONU ID {$onuId}.");
+            if (isset($liveByMac[$mac])) {
+                throw new InvalidArgumentException("Live SNMP returned duplicate ONU MAC {$mac}.");
+            }
+            $index = $pon.'|'.$onuId;
+            if (isset($liveByIndex[$index])) {
+                throw new InvalidArgumentException("Live SNMP returned duplicate ONU ID {$onuId} on PON {$pon}.");
+            }
             $row['onu_id'] = $onuId;
             $row['pon_port'] = $pon;
             $row['onu_mac'] = $mac;
             $status = strtolower(trim((string) ($row['status'] ?? 'unknown')));
             $row['status'] = in_array($status, ['online', 'offline'], true) ? $status : 'unknown';
             $liveByMac[$mac] = $row;
-            $liveById[$onuId] = true;
+            $liveByIndex[$index] = true;
         }
         if (!$liveByMac) throw new InvalidArgumentException('Live SNMP returned no valid ONU identities.');
 
@@ -75,11 +80,13 @@ class OnuMappingIdentityReconciler
         }
         $targetIds = [];
         foreach (array_merge(
-            array_map(static fn ($r) => (string) $r['target_onu_id'], $matched),
-            array_map(static fn ($r) => (string) $r['onu_id'], $new)
-        ) as $id) {
-            if (isset($targetIds[$id])) throw new InvalidArgumentException("Duplicate live target ONU ID {$id}.");
-            $targetIds[$id] = true;
+            array_map(static fn ($r) => trim((string) $r['pon_port']).'|'.(string) $r['target_onu_id'], $matched),
+            array_map(static fn ($r) => trim((string) $r['pon_port']).'|'.(string) $r['onu_id'], $new)
+        ) as $index) {
+            if (isset($targetIds[$index])) {
+                throw new InvalidArgumentException("Duplicate live target ONU index {$index}.");
+            }
+            $targetIds[$index] = true;
         }
         return ['matched' => $matched, 'stale' => $stale, 'new' => $new, 'blockers' => $blockers];
     }

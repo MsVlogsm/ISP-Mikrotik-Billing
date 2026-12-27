@@ -18,10 +18,10 @@ $track = static function (string $key, string $label, string $cadence, callable 
     return app(AutomationSyncMonitor::class)->run($key, $label, $cadence, $callback);
 };
 
-$runCommand = static function (string $key, string $label, string $cadence, string $signature) use ($track) {
-    return $track($key, $label, $cadence, static function () use ($signature) {
+$runCommand = static function (string $key, string $label, string $cadence, string $signature, array $parameters = []) use ($track) {
+    return $track($key, $label, $cadence, static function () use ($signature, $parameters) {
         Artisan::output();
-        $exitCode = Artisan::call($signature);
+        $exitCode = Artisan::call($signature, $parameters);
         $output = trim(Artisan::output());
 
         if ($exitCode !== 0) {
@@ -130,7 +130,8 @@ Schedule::call(fn () => $runCommand(
     'onu-mapping-sync',
     'OLT / ONU Mapping & Telemetry Sync',
     'Every minute',
-    'olt:sync-onu-mappings'
+    'olt:sync-onu-mappings',
+    ['--dry-run' => true]
 ))->everyFiveMinutes()->timezone($timezone)->name('onu-mapping-sync')->withoutOverlapping()->onOneServer();
 
 Schedule::call(fn () => $runCommand(
