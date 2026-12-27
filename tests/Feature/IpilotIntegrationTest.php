@@ -270,6 +270,27 @@ class IpilotIntegrationTest extends TestCase
         $this->assertDatabaseMissing('personal_access_tokens', ['id' => $tokenId]);
     }
 
+    public function test_x_link_pay_payment_scopes_can_be_provisioned_for_a_restricted_client(): void
+    {
+        $this->post(route('ipilot.integrations.clients.store'), [
+            'name' => 'X-Link Pay',
+            'scopes' => ['payments:quote', 'payments:collect'],
+            'rate_limit_per_minute' => 60,
+        ])->assertRedirect(route('ipilot.integrations'))
+          ->assertSessionHas('new_api_client');
+
+        $client = IntegrationApiClient::where('name', 'X-Link Pay')->firstOrFail();
+        $this->assertSame(['payments:quote', 'payments:collect'], $client->scopes);
+
+        $credentials = session('new_api_client');
+        $this->postJson('/api/v2/auth/token', [
+            'client_id' => $credentials['client_id'],
+            'client_secret' => $credentials['client_secret'],
+        ])->assertOk()
+          ->assertJsonPath('scopes.0', 'payments:quote')
+          ->assertJsonPath('scopes.1', 'payments:collect');
+    }
+
     public function test_api_customer_mobile_requires_the_explicit_contact_scope(): void
     {
         $customer = \App\Models\CustomersInfo::create([
