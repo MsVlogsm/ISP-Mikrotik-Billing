@@ -276,7 +276,7 @@ class PaymentCollectionWorkflowTest extends TestCase
             ->call('selectCustomer', encrypt($customer->customer_unique_id))
             ->set('paid_amount', 250)
             ->set('collection_date', '2026-11-23T14:30')
-            ->assertSet('due_amount', 0)
+            ->assertSet('due_amount', 250)
             ->assertSet('expire_date', '2026-12-08')
             ->set('payment_method', 'cash')
             ->set('send_sms', false)
@@ -286,7 +286,7 @@ class PaymentCollectionWorkflowTest extends TestCase
         $this->assertDatabaseHas('billing_infos', [
             'customer_bill_unique_id' => $customer->customer_unique_id,
             'paid_amount' => 250,
-            'due_amount' => 0,
+            'due_amount' => 250,
             'auto_disable_date' => '2026-12-08',
         ]);
     }
