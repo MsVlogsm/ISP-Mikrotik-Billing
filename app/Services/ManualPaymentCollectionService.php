@@ -35,8 +35,6 @@ final class ManualPaymentCollectionService
             : $this->calculateProratedPrepaidExpiry($customer, $billing, $amount, $collectionDate);
 
         if ($proratedExpiry) {
-            $dueAmount = 0.0;
-            $advancePaid = 0.0;
             $expiry = $proratedExpiry;
         } elseif (filled($manualExpiry)) {
             $expiry = Carbon::parse($manualExpiry)->startOfDay();
