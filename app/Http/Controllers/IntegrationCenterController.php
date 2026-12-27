@@ -15,7 +15,7 @@ class IntegrationCenterController extends Controller
 {
     private const API_SCOPES = [
         'customers:read', 'customers:contact:read', 'billing:read', 'packages:read',
-        'reports:read', 'network:read',
+        'reports:read', 'network:read', 'payments:quote', 'payments:collect',
     ];
     private const WEBHOOK_EVENTS = [
         'customer.created', 'customer.updated', 'customer.deleted',
