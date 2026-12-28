@@ -21,6 +21,7 @@
     <div class="collapse navbar-collapse scrollbar" id="navbarStandard">
         @include('layouts.partials.searchbar')
     </div>
+    @include('layouts.partials.language-switcher')
     @include('layouts.partials.userpanel')
 </nav>
 
@@ -45,5 +46,6 @@
         </div>
     </a>
     @include('layouts.partials.navpanel')
+    @include('layouts.partials.language-switcher')
     @include('layouts.partials.userpanel')
 </nav>

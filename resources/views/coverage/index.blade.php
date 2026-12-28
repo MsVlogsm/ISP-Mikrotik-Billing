@@ -17,6 +17,7 @@
     </style>
 </head>
 <body>
+    @include('layouts.partials.language-switcher-standalone')
     <main class="coverage-shell">
         <div class="mb-3 d-flex justify-content-between align-items-center gap-3"><a href="{{ url('/') }}" class="text-decoration-none fw-bold">{{ siteUrlSettings('site_name') ?? config('app.name') }}</a><a href="{{ url('/') }}" class="btn btn-sm btn-outline-secondary">Back to Home</a></div>
         <section class="coverage-card">
