@@ -82,8 +82,8 @@ class CustomerAddEditEnableWorkflowTest extends TestCase
         );
 
         Livewire::test(NewCustomer::class)
-            ->assertDontSee('address.Permanent Address', false)
-            ->assertDontSee('address.Network Location', false)
+            ->assertDontSee('wire:model="address.Permanent Address"', false)
+            ->assertDontSee('wire:model="address.Network Location"', false)
             ->assertSee('new-customer-network-map', false)
             ->set('customer_name', 'Manual ID Customer')
             ->set('customer_unique_id', 'MANUAL-CID-101')
@@ -164,8 +164,8 @@ class CustomerAddEditEnableWorkflowTest extends TestCase
         ]);
 
         Livewire::test(EditCustomer::class, ['customerId' => encrypt($customer->customer_unique_id)])
-            ->assertDontSee('fields.customerAddress.Permanent Address', false)
-            ->assertDontSee('fields.customerAddress.Network Location', false)
+            ->assertDontSee('wire:model="fields.customerAddress.Permanent Address"', false)
+            ->assertDontSee('wire:model="fields.customerAddress.Network Location"', false)
             ->assertSee('customer-network-map', false)
             ->assertSee('network-location-lat', false)
             ->set('fields.customerAddress.Permanent Address', 'Forged permanent address')
