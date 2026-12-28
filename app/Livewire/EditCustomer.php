@@ -107,7 +107,7 @@ class EditCustomer extends Component
             abort(403, 'Unauthorized action.');
         }
 
-        $this->addressFields = AddressField::all();
+        $this->addressFields = AddressField::whereNotIn('label', ['Permanent Address', 'Network Location'])->get();
         $isReseller = ($this->macResellerPortalMode || auth()->user()->hasRole('Reseller'));
         $this->routers = RouterList::query()
             ->select('id', 'router_name', 'action')
@@ -566,6 +566,10 @@ class EditCustomer extends Component
             }
 
             foreach ($this->fields['customerAddress'] ?? [] as $label => $value) {
+                if (in_array($label, ['Permanent Address', 'Network Location'], true)) {
+                    continue;
+                }
+
                 $field = AddressField::where('label', $label)->first();
                 if (!$field) continue;
                 $column = 'input_type_'.$field->input_type;
