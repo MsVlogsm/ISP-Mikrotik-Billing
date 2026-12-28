@@ -7,7 +7,9 @@ use App\Livewire\EditCustomer;
 use App\Livewire\NewCustomer;
 use App\Http\Controllers\MikrotikController;
 use App\Jobs\ReconcileMikrotikPendingAction;
+use App\Models\AddressField;
 use App\Models\BillingInfo;
+use App\Models\CustomersAddress;
 use App\Models\CustomersInfo;
 use App\Models\OfficialInfo;
 use App\Models\PPPSecrets;
@@ -68,9 +70,21 @@ class CustomerAddEditEnableWorkflowTest extends TestCase
         ]);
     }
 
-    public function test_add_customer_uses_manual_unique_id_and_allows_optional_mobile_and_short_identification_number(): void
+    public function test_add_customer_excludes_permanent_address_and_network_location_dropdown_but_saves_map_coordinates(): void
     {
+        AddressField::updateOrCreate(
+            ['label' => 'Permanent Address'],
+            ['input_type' => 'textarea', 'dropdown_list' => null, 'required' => false, 'print_preview' => false, 'complain_preview' => false, 'order' => 15]
+        );
+        AddressField::updateOrCreate(
+            ['label' => 'Network Location'],
+            ['input_type' => 'dropdown', 'dropdown_list' => json_encode(['OLT A', 'OLT B']), 'required' => false, 'print_preview' => false, 'complain_preview' => false, 'order' => 16]
+        );
+
         Livewire::test(NewCustomer::class)
+            ->assertDontSee('address.Permanent Address', false)
+            ->assertDontSee('address.Network Location', false)
+            ->assertSee('new-customer-network-map', false)
             ->set('customer_name', 'Manual ID Customer')
             ->set('customer_unique_id', 'MANUAL-CID-101')
             ->set('mobile', '')
@@ -79,6 +93,9 @@ class CustomerAddEditEnableWorkflowTest extends TestCase
             ->set('parents_name', 'Parent or guardian')
             ->set('spouse_name', 'Spouse example')
             ->set('address.Permanent Address', 'House 12, Road 4, Dhaka')
+            ->set('address.Network Location', 'OLT A')
+            ->set('latitude', '23.8103')
+            ->set('longitude', '90.4125')
             ->set('monthly_rent', 500)
             ->set('total_amount', 500)
             ->call('save')
@@ -93,10 +110,20 @@ class CustomerAddEditEnableWorkflowTest extends TestCase
             'parents_name' => 'Parent or guardian',
             'spouse_name' => 'Spouse example',
         ]);
-        $this->assertDatabaseHas('customers_addresses', [
+        $this->assertDatabaseMissing('customers_addresses', [
             'customer_address_unique_id' => 'MANUAL-CID-101',
             'label_name' => 'Permanent Address',
-            'input_type_textarea' => 'House 12, Road 4, Dhaka',
+        ]);
+        $this->assertDatabaseHas('customers_addresses', [
+            'customer_address_unique_id' => 'MANUAL-CID-101',
+            'label_name' => 'Network Location',
+            'latitude' => 23.8103,
+            'longitude' => 90.4125,
+        ]);
+        $this->assertDatabaseMissing('customers_addresses', [
+            'customer_address_unique_id' => 'MANUAL-CID-101',
+            'label_name' => 'Network Location',
+            'input_type_dropdown' => 'OLT A',
         ]);
         $this->assertDatabaseHas('billing_infos', [
             'customer_bill_unique_id' => 'MANUAL-CID-101',
@@ -107,6 +134,63 @@ class CustomerAddEditEnableWorkflowTest extends TestCase
             'customer_office_unique_id' => 'MANUAL-CID-101',
             'billing_type' => 'prepaid',
             'connection_type' => 'fiber',
+        ]);
+    }
+
+    public function test_edit_customer_excludes_optional_address_fields_and_preserves_map_location(): void
+    {
+        AddressField::updateOrCreate(
+            ['label' => 'Permanent Address'],
+            ['input_type' => 'textarea', 'dropdown_list' => null, 'required' => false, 'print_preview' => false, 'complain_preview' => false, 'order' => 15]
+        );
+        AddressField::updateOrCreate(
+            ['label' => 'Network Location'],
+            ['input_type' => 'dropdown', 'dropdown_list' => json_encode(['OLT A', 'OLT B']), 'required' => false, 'print_preview' => false, 'complain_preview' => false, 'order' => 16]
+        );
+
+        $customer = $this->createCustomer('EDIT-ADDRESS-MAP-001', 'active');
+        BillingInfo::where('customer_bill_unique_id', $customer->customer_unique_id)
+            ->update(['auto_disable_date' => '2027-01-31', 'auto_disable' => true]);
+
+        CustomersAddress::create([
+            'customer_address_unique_id' => $customer->customer_unique_id,
+            'label_name' => 'Permanent Address',
+            'input_type_textarea' => 'Existing permanent address',
+        ]);
+        CustomersAddress::create([
+            'customer_address_unique_id' => $customer->customer_unique_id,
+            'label_name' => 'Network Location',
+            'input_type_dropdown' => 'Existing dropdown value',
+        ]);
+
+        Livewire::test(EditCustomer::class, ['customerId' => encrypt($customer->customer_unique_id)])
+            ->assertDontSee('fields.customerAddress.Permanent Address', false)
+            ->assertDontSee('fields.customerAddress.Network Location', false)
+            ->assertSee('customer-network-map', false)
+            ->assertSee('network-location-lat', false)
+            ->set('fields.customerAddress.Permanent Address', 'Forged permanent address')
+            ->set('fields.customerAddress.Network Location', 'Forged dropdown value')
+            ->set('fields.customer.latitude', '23.7500')
+            ->set('fields.customer.longitude', '90.3600')
+            ->call('saveEditForm')
+            ->assertRedirect('/customers');
+
+        $this->assertDatabaseHas('customers_addresses', [
+            'customer_address_unique_id' => $customer->customer_unique_id,
+            'label_name' => 'Permanent Address',
+            'input_type_textarea' => 'Existing permanent address',
+        ]);
+        $this->assertDatabaseHas('customers_addresses', [
+            'customer_address_unique_id' => $customer->customer_unique_id,
+            'label_name' => 'Network Location',
+            'input_type_dropdown' => 'Existing dropdown value',
+            'latitude' => 23.7500,
+            'longitude' => 90.3600,
+        ]);
+        $this->assertDatabaseMissing('customers_addresses', [
+            'customer_address_unique_id' => $customer->customer_unique_id,
+            'label_name' => 'Network Location',
+            'input_type_dropdown' => 'Forged dropdown value',
         ]);
     }
 
