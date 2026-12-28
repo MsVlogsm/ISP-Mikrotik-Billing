@@ -177,4 +177,42 @@ class SystemSyncHealthControllerTest extends TestCase
         });
     }
 
+    public function test_expected_task_registry_matches_active_read_only_schedules_and_marks_retired_hotspot_row_unregistered(): void
+    {
+        config(['queue.default' => 'database']);
+        AutomationSyncStatus::create([
+            'task_key' => 'expire-realtime-hotspot-users',
+            'label' => 'Realtime Hotspot Voucher Sync / Expiry',
+            'cadence' => 'Every minute',
+            'status' => 'success',
+            'last_success_at' => now(),
+            'runs_count' => 1,
+            'failures_count' => 0,
+        ]);
+
+        $response = $this->get(route('system.sync-health'));
+
+        $response->assertOk()->assertViewHas('expectedTaskCount', 23)
+            ->assertViewHas('tasks', function ($tasks): bool {
+                $rows = collect($tasks);
+                $onuPreview = $rows->first(fn (array $row) => $row['task']->task_key === 'onu-mapping-sync');
+                $routerLogPoll = $rows->first(fn (array $row) => $row['task']->task_key === 'mikrotik-router-log-poll');
+                $oltMetrics = $rows->first(fn (array $row) => $row['task']->task_key === 'olt-live-metrics-sync');
+                $opmSync = $rows->first(fn (array $row) => $row['task']->task_key === 'vsol-opm-readings-sync');
+                $retiredHotspot = $rows->first(fn (array $row) => $row['task']->task_key === 'expire-realtime-hotspot-users');
+
+                return $onuPreview !== null
+                    && $onuPreview['expected'] === true
+                    && $onuPreview['task']->cadence === 'Every 5 minutes · read-only dry run'
+                    && $routerLogPoll !== null
+                    && $routerLogPoll['task']->cadence === 'Every 5 minutes'
+                    && $oltMetrics !== null
+                    && $oltMetrics['expected'] === true
+                    && $opmSync !== null
+                    && $opmSync['expected'] === true
+                    && $retiredHotspot !== null
+                    && $retiredHotspot['expected'] === false;
+            });
+    }
+
 }
