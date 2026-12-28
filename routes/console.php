@@ -85,7 +85,7 @@ Schedule::call(fn () => $track(
 Schedule::call(fn () => $runCommand(
     'mikrotik-router-log-poll',
     'MikroTik Router Log Poll',
-    'Every minute',
+    'Every 5 minutes',
     'app:poll-router-logs'
 ))->everyFiveMinutes()->timezone($timezone)->name('mikrotik-router-log-poll')->withoutOverlapping();
 
@@ -128,8 +128,8 @@ Schedule::call(fn () => $runCommand(
 
 Schedule::call(fn () => $runCommand(
     'onu-mapping-sync',
-    'OLT / ONU Mapping & Telemetry Sync',
-    'Every minute',
+    'OLT / ONU Mapping Preview (Dry Run)',
+    'Every 5 minutes · read-only dry run',
     'olt:sync-onu-mappings',
     ['--dry-run' => true]
 ))->everyFiveMinutes()->timezone($timezone)->name('onu-mapping-sync')->withoutOverlapping()->onOneServer();
