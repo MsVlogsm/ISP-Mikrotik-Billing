@@ -821,6 +821,10 @@ class NewCustomer extends Component
             $customer->save();
 
             foreach ($this->address as $key => $value) {
+                if (in_array($key, ['Permanent Address', 'Network Location'], true)) {
+                    continue;
+                }
+
                 // for each address field, create a new record
                 $customerAddress = new CustomersAddress;
                 $customerAddress->customer_address_unique_id = $customer->customer_unique_id;
@@ -925,7 +929,7 @@ class NewCustomer extends Component
 
     public function render()
     {
-        $this->addressFields = AddressField::orderBy('order', 'asc')->get();
+        $this->addressFields = AddressField::whereNotIn('label', ['Permanent Address', 'Network Location'])->orderBy('order', 'asc')->get();
         $this->routers = RouterList::select('router_name')->where('action', 'connected')->get();
 
         if (($this->macResellerPortalMode || auth()->user()->hasRole('Reseller'))) {
