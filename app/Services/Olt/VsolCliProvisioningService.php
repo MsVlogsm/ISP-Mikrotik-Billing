@@ -37,6 +37,88 @@ class VsolCliProvisioningService
         if (!$this->ssh->login($username, $password)) throw new RuntimeException('VSOL SSH login failed.');
     }
 
+    /** Read the dynamic ONU client MAC table without entering configuration mode. */
+    public function readOnlyMacTable(NetworkInventoryDevice $device): array
+    {
+        if (strcasecmp(trim((string) $device->vendor), 'VSOL') !== 0) {
+            throw new RuntimeException('Read-only dynamic MAC table query is only supported for VSOL OLTs.');
+        }
+
+        $this->connectReadOnly($device);
+        $this->ssh->setTimeout(max(3, min(12, (int) ($device->cli_timeout ?: 7))));
+
+        // Privileged EXEC is required on some VSOL firmware, but this method
+        // never enters configuration mode or issues a provisioning command.
+        $this->ssh->write("enable\n");
+        $enable = trim((string) $this->ssh->read('/(?:Password:\s*|[A-Za-z0-9_.-]+[>#]\s*)$/mi'));
+        $this->assertCliAccepted($enable, 'enable');
+        $lastPromptLine = trim((string) last(preg_split('/\R/', $enable) ?: []));
+
+        if (preg_match('/^Password:\s*$/i', $lastPromptLine)) {
+            $enablePassword = $this->secret($device, 'enable_password') ?: $this->enablePassword;
+            if ($enablePassword === '') {
+                throw new RuntimeException('VSOL privileged CLI requires an enable password.');
+            }
+
+            $this->ssh->write($enablePassword."\n");
+            $enable = trim((string) $this->ssh->read('/(?:Password:\s*|[A-Za-z0-9_.-]+[>#]\s*)$/mi'));
+            $this->assertCliAccepted($enable, 'enable authentication');
+            $lastPromptLine = trim((string) last(preg_split('/\R/', $enable) ?: []));
+
+            if (preg_match('/^Password:\s*$/i', $lastPromptLine)) {
+                throw new RuntimeException('VSOL rejected the CLI enable password.');
+            }
+        }
+
+        if (! str_ends_with($lastPromptLine, '#')) {
+            throw new RuntimeException('VSOL did not confirm privileged EXEC mode for the read-only MAC table query.');
+        }
+
+        $this->ssh->write("terminal length 0\n");
+        $pagingOutput = trim((string) $this->ssh->read('/(?:[A-Za-z0-9_.()-]+[>#]\s*)$/m'));
+        $this->assertCliAccepted($pagingOutput, 'terminal length 0');
+
+        $this->ssh->write("show mac address-table\n");
+        $output = trim((string) $this->ssh->read('/(?:[A-Za-z0-9_.()\/-]+[>#]\s*)$/m'));
+        $this->assertCliAccepted($output, 'show mac address-table');
+
+        return [
+            'dynamic_onu_client_macs' => self::parseDynamicMacTable($output),
+            'read_only' => true,
+            'writes_performed' => false,
+        ];
+    }
+
+    /** Parse only dynamic MAC entries whose interface identifies one EPON ONU. */
+    public static function parseDynamicMacTable(string $output): array
+    {
+        $rows = [];
+
+        foreach (preg_split('/\R/', $output) ?: [] as $line) {
+            if (! preg_match('/^\s*(\d+)\s+((?:[0-9a-f]{4}:){2}[0-9a-f]{4}|(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2})\s+Dynamic\s+EPON0\/(\d+):(\d+)/i', trim($line), $matches)) {
+                continue;
+            }
+
+            $hex = preg_replace('/[^0-9a-f]/i', '', $matches[2]) ?: '';
+            if (strlen($hex) !== 12) {
+                continue;
+            }
+
+            $rows[] = [
+                'vlan' => (int) $matches[1],
+                'mac' => implode(':', str_split(strtolower($hex), 2)),
+                'pon_port' => (string) $matches[3],
+                'onu_id' => (string) $matches[4],
+            ];
+        }
+
+        if ($rows === [] && preg_match('/EPON0\/.*Dynamic|Dynamic.*EPON0\//i', $output)) {
+            throw new RuntimeException('VSOL returned dynamic EPON MAC rows, but their format could not be parsed safely.');
+        }
+
+        return $rows;
+    }
+
     public function discoverVersion(): string
     {
         $this->ssh->write("enable\n");

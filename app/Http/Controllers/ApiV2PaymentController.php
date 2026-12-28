@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\CustomersInfo;
+use App\Services\ApiScopeAuthorizer;
 use App\Services\ManualPaymentCollectionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,6 +29,13 @@ class ApiV2PaymentController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'This token does not have the required scope: '.$scope,
+            ], 403);
+        }
+
+        if (! ApiScopeAuthorizer::ownerCanUse($request->user(), $token->abilities ?? [])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'The API client owner no longer has permission for this token scope.',
             ], 403);
         }
 

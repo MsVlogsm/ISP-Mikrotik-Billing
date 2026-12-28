@@ -29,6 +29,9 @@
         @livewireStyles
     </head>
     <body>
+        @unless (request()->routeIs('login'))
+            @include('layouts.partials.language-switcher-standalone')
+        @endunless
         <div class="font-sans text-gray-900 dark:text-gray-100 antialiased">
             {{ $slot }}
         </div>

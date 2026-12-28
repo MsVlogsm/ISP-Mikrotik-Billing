@@ -10,6 +10,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -93,6 +94,41 @@ class IpilotIntegrationTest extends TestCase
         $this->withToken($token)->getJson('/api/v2/network/routers')
             ->assertForbidden()
             ->assertJsonPath('success', false);
+    }
+
+    public function test_api_client_creation_rejects_scopes_outside_manager_permissions(): void
+    {
+        $manager = User::factory()->create(['email_verified_at' => now()]);
+        $manager->assignRole(Role::findOrCreate('Manager', 'web'));
+
+        $this->actingAs($manager)
+            ->from(route('ipilot.integrations'))
+            ->post(route('ipilot.integrations.clients.store'), [
+                'name' => 'Manager payment integration',
+                'scopes' => ['payments:collect'],
+                'rate_limit_per_minute' => 60,
+            ])
+            ->assertRedirect(route('ipilot.integrations'))
+            ->assertSessionHas('new_api_client');
+
+        $this->assertDatabaseHas('integration_api_clients', [
+            'user_id' => $manager->id,
+            'name' => 'Manager payment integration',
+        ]);
+
+        $this->from(route('ipilot.integrations'))
+            ->post(route('ipilot.integrations.clients.store'), [
+                'name' => 'Unauthorized network integration',
+                'scopes' => ['network:read'],
+                'rate_limit_per_minute' => 60,
+            ])
+            ->assertRedirect(route('ipilot.integrations'))
+            ->assertSessionHasErrors('scopes');
+
+        $this->assertDatabaseMissing('integration_api_clients', [
+            'user_id' => $manager->id,
+            'name' => 'Unauthorized network integration',
+        ]);
     }
 
     public function test_revoking_api_client_removes_its_active_bearer_tokens(): void

@@ -29,6 +29,9 @@
 <x-mikrotik.form-group label="Identification No" name="fields.customer.identification_no" type="text"/>
 <x-mikrotik.form-group label="Mobile Number" name="fields.customer.mobile" type="text"/>
 <x-mikrotik.form-group label="Alternate Mobile Number" name="fields.customer.alternative_mobile" type="text"/>
+<x-mikrotik.form-group label="Contact Person" name="fields.customer.contact_person" type="text"/>
+<x-mikrotik.form-group label="Parent / Guardian Name" name="fields.customer.parents_name" type="text"/>
+<x-mikrotik.form-group label="Spouse Name" name="fields.customer.spouse_name" type="text"/>
 <x-mikrotik.form-group label="Profession Details" name="fields.customer.profession" type="text"/>
 </x-slot>
 <x-section-border/>

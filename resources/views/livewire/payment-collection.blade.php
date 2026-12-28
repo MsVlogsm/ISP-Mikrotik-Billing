@@ -227,8 +227,27 @@
                                 <div class="col-12">
                                     <div class="payment-collection-grid">
                                 <div class="payment-collection-grid__expiry">
+                                    @if($info_data->billing->billing_type === 'prepaid')
+                                        <label class="form-label small fw-semibold">{{ __('Expiry Validity') }}</label>
+                                        <select class="form-select form-select-sm mb-2" wire:model.live="expiry_mode">
+                                            <option value="date_to_date">{{ __('Date-to-date') }}</option>
+                                            <option value="fixed_30_days">{{ __('Fixed 30 days') }}</option>
+                                            <option value="manual">{{ __('Manual date') }}</option>
+                                        </select>
+                                    @endif
                                     <label class="form-label small fw-semibold">{{ __('New Expiry Date') }}</label>
-                                    <input type="date" class="form-control form-control-sm" wire:model.live="expire_date" required>
+                                    <input
+                                        type="date"
+                                        class="form-control form-control-sm"
+                                        wire:model.live="expire_date"
+                                        @if($info_data->billing->billing_type === 'prepaid' && $expiry_mode !== 'manual') readonly @endif
+                                        @if($info_data->billing->billing_type !== 'prepaid' || $expiry_mode === 'manual') required @endif
+                                    >
+                                    @if($info_data->billing->billing_type === 'prepaid' && $expiry_mode !== 'manual')
+                                        <small class="text-muted d-block mt-1">{{ __('Calculated from Collection Date & Time. Existing future paid validity is preserved.') }}</small>
+                                    @elseif($info_data->billing->billing_type === 'prepaid')
+                                        <small class="text-muted d-block mt-1">{{ __('Choose the expiry date manually. It must be after the collection date.') }}</small>
+                                    @endif
                                     @error('expire_date') <span class="text-danger small">{{ $message }}</span> @enderror
                                 </div>
                                 <div class="payment-collection-grid__notes">

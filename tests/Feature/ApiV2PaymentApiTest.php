@@ -10,6 +10,7 @@ use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -162,6 +163,75 @@ class ApiV2PaymentApiTest extends TestCase
         ]);
     }
 
+    public function test_payment_api_denies_an_existing_token_after_its_owner_loses_collection_permission(): void
+    {
+        $customer = $this->createCustomer('XL-PAY-OWNER-PERMISSION-001', 'active', 'postpaid', 500, 500, '2027-01-03');
+        $adminRole = Role::findOrCreate('Admin', 'web');
+        $adminRole->revokePermissionTo('payment-collection');
+        $owner = User::factory()->create(['email_verified_at' => now()]);
+        $owner->assignRole($adminRole);
+        $owner->givePermissionTo(Permission::findOrCreate('payment-collection', 'web'));
+
+        $clientId = 'xlink-pay-owner-permission-'.Str::lower(Str::random(10));
+        $secret = Str::random(48);
+        IntegrationApiClient::create([
+            'user_id' => $owner->getKey(),
+            'name' => 'Owner permission revocation test',
+            'client_id' => $clientId,
+            'client_secret_hash' => hash('sha256', $secret),
+            'scopes' => ['payments:quote'],
+            'rate_limit_per_minute' => 60,
+            'is_active' => true,
+        ]);
+
+        $token = $this->postJson('/api/v2/auth/token', [
+            'client_id' => $clientId,
+            'client_secret' => $secret,
+        ])->assertOk()->json('access_token');
+
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)
+            ->getJson('/api/v2/payment/customers/'.$customer->customer_unique_id.'/quote')
+            ->assertOk();
+
+        $owner->revokePermissionTo('payment-collection');
+        $this->app['auth']->forgetGuards();
+
+        $this->withToken($token)
+            ->getJson('/api/v2/payment/customers/'.$customer->customer_unique_id.'/quote')
+            ->assertForbidden()
+            ->assertJsonPath('success', false);
+    }
+
+    public function test_payment_api_does_not_issue_payment_scopes_without_collection_permission(): void
+    {
+        $adminRole = Role::findOrCreate('Admin', 'web');
+        $adminRole->revokePermissionTo('payment-collection');
+        $owner = User::factory()->create(['email_verified_at' => now()]);
+        $owner->assignRole($adminRole);
+        $clientId = 'xlink-pay-owner-no-permission-'.Str::lower(Str::random(10));
+        $secret = Str::random(48);
+        IntegrationApiClient::create([
+            'user_id' => $owner->getKey(),
+            'name' => 'Owner without collection permission',
+            'client_id' => $clientId,
+            'client_secret_hash' => hash('sha256', $secret),
+            'scopes' => ['payments:quote', 'payments:collect'],
+            'rate_limit_per_minute' => 60,
+            'is_active' => true,
+        ]);
+
+        $this->postJson('/api/v2/auth/token', [
+            'client_id' => $clientId,
+            'client_secret' => $secret,
+        ])->assertForbidden();
+
+        $this->assertDatabaseMissing('personal_access_tokens', [
+            'tokenable_id' => $owner->getKey(),
+            'name' => 'api-client:'.$clientId,
+        ]);
+    }
+
     public function test_payment_attempt_key_rejects_reuse_with_different_payment_details(): void
     {
         $customer = $this->createCustomer('XL-PAY-IDEMPOTENCY-001', 'active', 'postpaid', 500, 500, '2026-12-03');
@@ -241,6 +311,7 @@ class ApiV2PaymentApiTest extends TestCase
     {
         $owner = User::factory()->create(['email_verified_at' => now()]);
         $owner->assignRole(Role::findOrCreate('Admin', 'web'));
+        $owner->givePermissionTo(Permission::findOrCreate('payment-collection', 'web'));
 
         $clientId = 'xlink-pay-test-'.Str::lower(Str::random(12));
         $secret = Str::random(48);

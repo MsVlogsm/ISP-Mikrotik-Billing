@@ -111,4 +111,104 @@ class PrepaidBillingCycleTest extends TestCase
             PrepaidBillingCycle::expiryAfterPayment('2026-10-03', '2026-11-03', 500, 250, 500, '2026-11-03')
         );
     }
+
+
+    public function test_date_to_date_renewal_uses_collection_date_not_original_connection_day(): void
+    {
+        $expiry = PrepaidBillingCycle::expiryAfterPaymentDate(
+            '2026-10-15 22:45:00',
+            '2026-10-10',
+            500,
+            500,
+            500,
+            'date_to_date'
+        );
+
+        $this->assertSame('2026-11-15', $expiry?->toDateString());
+    }
+
+    public function test_fixed_thirty_day_renewal_adds_exactly_thirty_days_from_collection_date(): void
+    {
+        $expiry = PrepaidBillingCycle::expiryAfterPaymentDate(
+            '2026-10-15 22:45:00',
+            '2026-10-10',
+            500,
+            500,
+            500,
+            'fixed_30_days'
+        );
+
+        $this->assertSame('2026-11-14', $expiry?->toDateString());
+    }
+
+    public function test_payment_that_only_clears_current_due_does_not_extend_existing_future_validity(): void
+    {
+        $expiry = PrepaidBillingCycle::expiryAfterPaymentDate(
+            '2026-11-22 10:00:00',
+            '2026-12-15',
+            500,
+            500,
+            500,
+            'date_to_date'
+        );
+
+        $this->assertSame('2026-12-15', $expiry?->toDateString());
+    }
+
+    public function test_advance_payment_appends_only_newly_purchased_cycles_after_future_expiry(): void
+    {
+        $expiry = PrepaidBillingCycle::expiryAfterPaymentDate(
+            '2026-11-22 10:00:00',
+            '2026-12-15',
+            500,
+            1000,
+            500,
+            'date_to_date'
+        );
+
+        $this->assertSame('2027-01-15', $expiry?->toDateString());
+    }
+
+    public function test_expired_prepaid_account_with_zero_due_gets_one_cycle_for_one_month_payment(): void
+    {
+        $expiry = PrepaidBillingCycle::expiryAfterPaymentDate(
+            '2026-12-15 10:00:00',
+            '2026-12-14',
+            0,
+            500,
+            500,
+            'date_to_date'
+        );
+
+        $this->assertSame('2027-01-15', $expiry?->toDateString());
+    }
+
+    public function test_date_to_date_restores_collection_anchor_after_month_end_clamping(): void
+    {
+        $expiry = PrepaidBillingCycle::expiryAfterPaymentDate(
+            '2026-01-31 10:00:00',
+            '2026-01-10',
+            500,
+            1000,
+            500,
+            'date_to_date'
+        );
+
+        $this->assertSame('2026-03-31', $expiry?->toDateString());
+    }
+
+    public function test_collection_date_expiry_does_not_extend_when_prepaid_due_remains(): void
+    {
+        $expiry = PrepaidBillingCycle::expiryAfterPaymentDate(
+            '2026-10-15 10:00:00',
+            '2026-10-10',
+            500,
+            250,
+            500,
+            'date_to_date'
+        );
+
+        $this->assertNull($expiry);
+    }
+
 }

@@ -36,6 +36,74 @@ final class PrepaidBillingCycle
         return $candidate;
     }
 
+    /** Calculate prepaid validity from the actual collection date. */
+    public static function expiryAfterPaymentDate(
+        $paymentDate,
+        $currentExpiry,
+        float $currentDue,
+        float $paymentAmount,
+        float $monthlyRent,
+        string $validityMode = 'date_to_date'
+    ): ?Carbon {
+        if (
+            ! $paymentDate
+            || $paymentAmount <= 0
+            || $monthlyRent <= 0
+            || ! in_array($validityMode, ['date_to_date', 'fixed_30_days'], true)
+        ) {
+            return null;
+        }
+
+        $timezone = config('app.timezone') ?: 'Asia/Dhaka';
+        $paidOn = Carbon::parse($paymentDate, $timezone)->startOfDay();
+        $newDue = round($currentDue - $paymentAmount, 2);
+
+        if ($newDue > 0.009) {
+            return null;
+        }
+
+        $storedExpiry = $currentExpiry
+            ? Carbon::parse($currentExpiry, $timezone)->startOfDay()
+            : null;
+        $hasFutureExpiry = $storedExpiry && $storedExpiry->gt($paidOn);
+
+        if ($hasFutureExpiry) {
+            // Existing future validity already represents the current due and
+            // any previously earned credit. Only money above the current due
+            // may buy additional cycles; clearing the due alone changes nothing.
+            $advanceAmount = max(0, round($paymentAmount - max(0, $currentDue), 2));
+            $additionalCycles = (int) floor(($advanceAmount + 0.00001) / $monthlyRent);
+
+            if ($additionalCycles < 1) {
+                return $storedExpiry;
+            }
+
+            $base = $storedExpiry->copy();
+        } else {
+            // A positive due being cleared earns the base cycle. With zero or
+            // negative due there is no unpaid base cycle, so count only the
+            // monthly value actually paid plus any pre-existing advance credit.
+            $additionalCycles = $currentDue > 0.009
+                ? 1 + (int) floor((max(0, -$newDue) + 0.00001) / $monthlyRent)
+                : (int) floor((max(0, -$currentDue) + $paymentAmount + 0.00001) / $monthlyRent);
+            $base = $paidOn->copy();
+        }
+
+        if ($validityMode === 'fixed_30_days') {
+            return $base->addDays(30 * $additionalCycles)->startOfDay();
+        }
+
+        // Preserve the original anchor day over month-end clamping:
+        // 31 Jan -> 28 Feb -> 31 Mar, rather than drifting to 28 Mar.
+        $anchorDay = $base->day;
+        $targetMonth = $base->copy()
+            ->startOfMonth()
+            ->addMonthsNoOverflow($additionalCycles);
+        $targetMonth->day(min($anchorDay, $targetMonth->daysInMonth));
+
+        return $targetMonth->startOfDay();
+    }
+
     /** Calculate a prepaid expiry from the resulting due/credit balance. */
     public static function expiryFromBalance(
         $connectionDate,
