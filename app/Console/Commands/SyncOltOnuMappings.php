@@ -457,7 +457,7 @@ class SyncOltOnuMappings extends Command
             if (!empty($result['meta']['model_profile_mismatch'])) {
                 $inventoryModel = (string) ($result['meta']['inventory_model'] ?? $olt->model ?? 'unknown');
                 $liveModel = (string) ($result['meta']['snmp_sys_descr'] ?? 'unknown');
-                $this->warn("OLT {$olt->id}: inventory model {$inventoryModel} differs from live sysDescr {$liveModel}; the adapter selected its live-verified read profile.");
+                $this->warn("OLT {$olt->id}: physical inventory model {$inventoryModel} remains authoritative; sysDescr {$liveModel} is retained only as a diagnostic family label. No rogue-ONU or customer-mapping conflict is inferred.");
             }
             if (($result['meta']['opm_status'] ?? null) === 'not_ready') {
                 $this->warn("OLT {$olt->id}: optical TX/RX readings are unavailable in this poll; historical OPM values and timestamps were preserved.");

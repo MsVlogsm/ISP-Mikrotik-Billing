@@ -45,7 +45,7 @@ class OltCapabilityRegistry
         $familyProfile = self::FAMILY_PROFILES[$vendor] ?? null;
         $exactVsolV102 = $vendor === 'VSOL'
             && in_array($model, ['V1601E04-DP', 'V1600D4'], true)
-            && $firmware === 'V1.0.2R';
+            && VsolFirmwareVersion::matches($firmware, 'V1.0.2R');
 
         $customOnuOids = is_array($config['onu_oids'] ?? null) && $config['onu_oids'] !== [];
         $genericIdentityOids = is_array($config['onu_oids'] ?? null) ? $config['onu_oids'] : [];

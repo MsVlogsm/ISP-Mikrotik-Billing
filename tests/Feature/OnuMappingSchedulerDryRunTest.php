@@ -13,6 +13,28 @@ class OnuMappingSchedulerDryRunTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_scheduled_vsol_opm_sync_calls_the_opm_only_command(): void
+    {
+        $event = collect(app(ScheduleSchedule::class)->events())->first(
+            fn ($event) => $event instanceof CallbackEvent && $event->description === 'vsol-opm-readings-sync'
+        );
+
+        $this->assertInstanceOf(CallbackEvent::class, $event);
+
+        Artisan::shouldReceive('output')->twice()->andReturn('');
+        Artisan::shouldReceive('call')->once()
+            ->with('olt:sync-opm-readings', [])
+            ->andReturn(0);
+
+        $callback = (new ReflectionProperty(CallbackEvent::class, 'callback'))->getValue($event);
+        $callback();
+
+        $this->assertDatabaseHas('automation_sync_statuses', [
+            'task_key' => 'vsol-opm-readings-sync',
+            'status' => 'success',
+        ]);
+    }
+
     public function test_scheduled_onu_mapping_sync_forwards_dry_run_option(): void
     {
         $event = collect(app(ScheduleSchedule::class)->events())->first(

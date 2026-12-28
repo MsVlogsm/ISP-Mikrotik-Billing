@@ -4,6 +4,7 @@ namespace App\Services\Olt\Adapters;
 
 use App\Contracts\OltReadOnlyAdapter;
 use App\Models\NetworkInventoryDevice;
+use App\Services\Olt\VsolFirmwareVersion;
 use Illuminate\Support\Facades\Crypt;
 
 /**
@@ -54,8 +55,9 @@ class VsolSnmpReadOnlyAdapter implements OltReadOnlyAdapter
         $timeout = min(max(100000, (int) ($config['timeout_us'] ?? 500000)), 1000000);
         $retries = min(max(0, (int) ($config['retries'] ?? 0)), 1);
 
-        // Read the device's own model string before choosing a private MIB.
-        // Inventory labels can be stale or firmware may report a family string.
+        // Keep the live sysDescr as diagnostic metadata. The physical model
+        // recorded in inventory is authoritative unless an explicit MIB profile
+        // has been configured for a separately live-verified table.
         $sysDescrOid = '1.3.6.1.2.1.1.1.0';
         $reportedSysDescrRaw = @snmp2_get($host, $community, $sysDescrOid, $timeout, $retries);
         $reportedSysDescr = $reportedSysDescrRaw === false
@@ -211,7 +213,7 @@ class VsolSnmpReadOnlyAdapter implements OltReadOnlyAdapter
             $firmware = strtoupper(trim((string) ($device->firmware ?? '')));
             $result['meta']['opm_message'] = ($txCount + $rxCount) > 0
                 ? "VSOL SNMP supplied {$macCount} ONU MACs; TX {$txCount}/{$onuCount}, RX {$rxCount}/{$onuCount}."
-                : (($profile['key'] ?? null) === 'v1600d4_auth_info_table' && $firmware === 'V1.0.2R'
+                : (($profile['key'] ?? null) === 'v1600d4_auth_info_table' && VsolFirmwareVersion::matches($firmware, 'V1.0.2R')
                     ? 'Firmware V1.0.2R: populated OPM values were confirmed in the Web Management UI, but documented SNMP OPM tables returned no usable rows. Billing leaves TX/RX unknown rather than estimating values.'
                     : 'VSOL ONU inventory was read, but optical TX/RX metrics were unavailable in this poll.');
             $result['meta']['opm_source'] = ($txCount + $rxCount) > 0 ? 'vsol-snmp-opm' : null;
@@ -255,19 +257,19 @@ class VsolSnmpReadOnlyAdapter implements OltReadOnlyAdapter
             return ['key' => $requested, 'selection_source' => 'configured'] + $profiles[$requested];
         }
 
-        // A supported sysDescr is more reliable than a manually maintained
-        // inventory model. Fall back to inventory only when the live hint is
-        // missing or does not identify a known profile.
-        if (trim((string) $reportedSysDescr) !== '') {
-            $liveMatch = $this->findModelProfile($profiles, (string) $reportedSysDescr);
-            if ($liveMatch !== null) {
-                return ['key' => $liveMatch['key'], 'selection_source' => 'snmp_sysdescr'] + $liveMatch['profile'];
-            }
-        }
-
+        // The inventory model identifies the physical OLT. A vendor sysDescr
+        // may be a family/firmware label and must not override that identity.
         $inventoryMatch = $this->findModelProfile($profiles, (string) $device->model);
         if ($inventoryMatch !== null) {
             return ['key' => $inventoryMatch['key'], 'selection_source' => 'inventory_model'] + $inventoryMatch['profile'];
+        }
+
+        // Use sysDescr only when inventory does not identify a supported model.
+        if (trim((string) $reportedSysDescr) !== '') {
+            $liveMatch = $this->findModelProfile($profiles, (string) $reportedSysDescr);
+            if ($liveMatch !== null) {
+                return ['key' => $liveMatch['key'], 'selection_source' => 'snmp_sysdescr_fallback'] + $liveMatch['profile'];
+            }
         }
 
         return null;

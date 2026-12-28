@@ -70,10 +70,8 @@ class VsolSshOpmCollector
             $opmOutput = $this->runCliCommand($ssh, $opmCommand);
             $opmRows = $this->parseOpm($opmOutput);
 
-            // The "all" command can return a partial OPM table (for example,
-            // 57 of 78 ONUs). When a caller requests one ONU, retry its PON even
-            // when other rows were parsed; only retry all PONs for a full sweep
-            // when the all-table command returned no parseable rows at all.
+            // The "all" command can return a partial OPM table. Retry only
+            // PONs that still have online inventory rows missing from the table.
             $ponNumbers = [];
             if ($targetPon !== null && $targetOnuId !== null) {
                 $targetPonNumber = $this->ponNumber($targetPon);
@@ -88,10 +86,9 @@ class VsolSshOpmCollector
                     $targetPresent = collect($opmRows)->contains(fn ($row) => ($row['cli_key'] ?? null) === $targetKey);
                     if (! $targetPresent) $ponNumbers[$targetPonNumber] = true;
                 }
-            } elseif (! $opmRows) {
-                foreach ($baseOnus as $onu) {
-                    $pon = $this->ponNumber($onu['pon_port'] ?? '');
-                    if ($pon !== null) $ponNumbers[$pon] = true;
+            } elseif ($baseOnus) {
+                foreach ($this->missingPonNumbers($baseOnus, $opmRows) as $ponNumber) {
+                    $ponNumbers[$ponNumber] = true;
                 }
             }
 
@@ -179,6 +176,43 @@ class VsolSshOpmCollector
         } catch (\Throwable $e) {
             return $this->fail('VSOL SSH OPM read failed: '.$e->getMessage());
         }
+    }
+
+    /**
+     * Return PONs whose online ONU inventory is not fully represented by the
+     * "all" OPM response. Some V1.0.2R builds return only a partial table.
+     */
+    private function missingPonNumbers(array $baseOnus, array $opmRows): array
+    {
+        $numericIds = array_values(array_filter(array_map(
+            static fn ($onu) => ctype_digit(trim((string) ($onu['onu_id'] ?? ''))) ? (int) trim((string) $onu['onu_id']) : null,
+            $baseOnus
+        ), static fn ($id) => $id !== null));
+        $zeroBased = in_array(0, $numericIds, true);
+        $present = array_fill_keys(array_filter(array_map(
+            static fn ($row) => trim((string) ($row['cli_key'] ?? '')),
+            $opmRows
+        )), true);
+        $missing = [];
+
+        foreach ($baseOnus as $onu) {
+            if (! in_array(strtolower(trim((string) ($onu['status'] ?? ''))), ['online', 'up'], true)) {
+                continue;
+            }
+
+            $pon = $this->ponNumber($onu['pon_port'] ?? '');
+            $onuId = trim((string) ($onu['onu_id'] ?? ''));
+            if ($pon === null || ! ctype_digit($onuId)) {
+                continue;
+            }
+
+            $cliId = (int) $onuId + ($zeroBased ? 1 : 0);
+            if (! isset($present[$pon.':'.$cliId])) {
+                $missing[$pon] = true;
+            }
+        }
+
+        return array_map('intval', array_keys($missing));
     }
 
     private function runCliCommand(SSH2 $ssh, string $command): string
