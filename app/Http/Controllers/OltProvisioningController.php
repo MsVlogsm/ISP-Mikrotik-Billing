@@ -4,6 +4,7 @@ use App\Models\NetworkInventoryDevice;
 use App\Models\OltProvisioningAudit;
 use App\Services\Olt\VsolCliProvisioningService;
 use App\Services\Olt\VsolModelDetector;
+use App\Services\Olt\VsolFirmwareVersion;
 use Illuminate\Http\Request;
 use Throwable;
 class OltProvisioningController extends Controller {
@@ -70,7 +71,7 @@ class OltProvisioningController extends Controller {
   abort_unless($device->type==='olt' && (int)$mapping->olt_device_id===(int)$device->id,404);
   $data=$request->validate(['confirmation'=>'required|in:REBOOT']);
   if (!$device->ssh_enabled || !$device->provisioning_enabled) return back()->with('onu_reboot_success',false)->with('onu_reboot_message','Reboot locked: enable the OLT SSH and provisioning controls first.');
-  if (strcasecmp(trim((string)$device->model),'V1601E04-DP')!==0 || strtoupper(trim((string)$device->firmware))!=='V1.0.2R') return back()->with('onu_reboot_success',false)->with('onu_reboot_message','Reboot locked: this command profile is verified only for V-SOL V1601E04-DP firmware V1.0.2R.');
+  if (strcasecmp(trim((string)$device->model),'V1601E04-DP')!==0 || !VsolFirmwareVersion::matches($device->firmware,'V1.0.2R')) return back()->with('onu_reboot_success',false)->with('onu_reboot_message','Reboot locked: this command profile is verified only for V-SOL V1601E04-DP firmware V1.0.2R.');
   if (strtolower((string)$mapping->status)!=='online' || !$mapping->last_seen_at || $mapping->last_seen_at->lt(now()->subMinutes(10))) return back()->with('onu_reboot_success',false)->with('onu_reboot_message','Reboot locked: this ONU is not confirmed Online by a recent sync (10-minute freshness limit).');
   $onuId=trim((string)$mapping->onu_id);
   if (!ctype_digit($onuId) || (int)$onuId<1 || (int)$onuId>64) return back()->with('onu_reboot_success',false)->with('onu_reboot_message','Reboot locked: ONU ID is outside the supported 1–64 range.');

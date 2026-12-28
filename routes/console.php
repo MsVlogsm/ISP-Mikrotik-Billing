@@ -156,6 +156,13 @@ Schedule::call(fn () => $runCommand(
 ))->everyFiveMinutes()->timezone($timezone)->name('olt-live-metrics-sync')->withoutOverlapping();
 
 Schedule::call(fn () => $runCommand(
+    'vsol-opm-readings-sync',
+    'VSOL Read-only ONU OPM Telemetry Sync',
+    'Every 5 minutes',
+    'olt:sync-opm-readings'
+))->everyFiveMinutes()->timezone($timezone)->name('vsol-opm-readings-sync')->withoutOverlapping()->onOneServer();
+
+Schedule::call(fn () => $runCommand(
     'customer-connection-snapshots',
     'Customer Online / Offline Snapshots',
     'Every 5 minutes',

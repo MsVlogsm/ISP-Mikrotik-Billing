@@ -13,7 +13,8 @@ class VsolSnmpOidProfileTest extends TestCase
         $profile = config('olt_vsol.snmp_profiles.v1601e_epon_authinfo2');
 
         $this->assertNotNull($profile);
-        $this->assertContains('V1601E04-DP', $profile['models']);
+        $this->assertContains('V1601E', $profile['models']);
+        $this->assertNotContains('V1601E04-DP', $profile['models']);
         $this->assertSame('1.3.6.1.4.1.37950.1.1.5.12.1.25', $profile['mib_table_oid']);
         $this->assertSame('1.3.6.1.4.1.37950.1.1.5.12.1.25.1.1', $profile['onu_oids']['pon_port']);
         $this->assertSame('1.3.6.1.4.1.37950.1.1.5.12.1.25.1.2', $profile['onu_oids']['onu_id']);
@@ -23,7 +24,7 @@ class VsolSnmpOidProfileTest extends TestCase
         $this->assertArrayNotHasKey('serial', $profile['onu_oids']);
     }
 
-    public function test_live_sysdescr_profile_overrides_a_conflicting_inventory_model(): void
+    public function test_authoritative_inventory_model_wins_over_a_conflicting_live_sysdescr(): void
     {
         $adapter = new VsolSnmpReadOnlyAdapter();
         $device = new NetworkInventoryDevice([
@@ -37,7 +38,7 @@ class VsolSnmpOidProfileTest extends TestCase
         $method->setAccessible(true);
         $profile = $method->invoke($adapter, $device, [], 'V1600D4');
 
-        $this->assertSame('snmp_sysdescr', $profile['selection_source']);
+        $this->assertSame('inventory_model', $profile['selection_source']);
         $this->assertSame('v1600d4_auth_info_table', $profile['key']);
         $this->assertSame('1.3.6.1.4.1.37950.1.1.5.12.1.12', $profile['mib_table_oid']);
     }
@@ -85,9 +86,10 @@ class VsolSnmpOidProfileTest extends TestCase
     {
         $profiles = config('olt_vsol.snmp_profiles');
 
-        $this->assertContains('V1601E04-DP', $profiles['v1601e_epon_authinfo2']['models']);
+        $this->assertNotContains('V1601E04-DP', $profiles['v1601e_epon_authinfo2']['models']);
         $this->assertContains('V1600D', $profiles['v1600d_epon_authinfo2']['models']);
         $this->assertContains('V1600D4', $profiles['v1600d4_auth_info_table']['models']);
+        $this->assertContains('V1601E04-DP', $profiles['v1600d4_auth_info_table']['models']);
         $this->assertNotContains('V1600D4', $profiles['v1600d_epon_authinfo2']['models']);
         $this->assertNotContains('V1601E04-DP', $profiles['v1600d_epon_authinfo2']['models']);
     }

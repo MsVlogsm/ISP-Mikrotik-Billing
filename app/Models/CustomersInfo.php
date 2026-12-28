@@ -252,6 +252,17 @@ class CustomersInfo extends Model
             ->latestOfMany('updated_at');
     }
 
+    /** Latest fresh optical reading from the customer's primary ONU mapping. */
+    public function latestPrimaryOnuOpticalMapping(): HasOne
+    {
+        $now = now();
+
+        return $this->hasOne(OltOnuCustomerMapping::class, 'customer_id', 'id')
+            ->whereNotNull('rx_power')
+            ->whereBetween('opm_last_seen_at', [$now->copy()->subMinutes(30), $now])
+            ->latestOfMany('opm_last_seen_at');
+    }
+
     public function customerAddress()
     {
         return $this->hasMany(CustomersAddress::class, 'customer_address_unique_id', 'customer_unique_id');

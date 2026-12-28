@@ -8,6 +8,24 @@ use ReflectionMethod;
 
 class VsolSshOpmCollectorTest extends TestCase
 {
+    public function test_it_finds_each_pon_with_online_onus_missing_from_a_partial_opm_table(): void
+    {
+        $collector = new VsolSshOpmCollector;
+        $method = new ReflectionMethod($collector, 'missingPonNumbers');
+
+        $missing = $method->invoke($collector, [
+            ['pon_port' => '1', 'onu_id' => '0', 'status' => 'online'],
+            ['pon_port' => '1', 'onu_id' => '1', 'status' => 'online'],
+            ['pon_port' => '2', 'onu_id' => '0', 'status' => 'online'],
+            ['pon_port' => '3', 'onu_id' => '0', 'status' => 'offline'],
+        ], [
+            ['cli_key' => '1:1'],
+            ['cli_key' => '1:2'],
+        ]);
+
+        $this->assertSame([2], $missing);
+    }
+
     public function test_it_parses_only_dynamic_mac_rows_for_exact_epon_pon_onu_interfaces(): void
     {
         $collector = new VsolSshOpmCollector;

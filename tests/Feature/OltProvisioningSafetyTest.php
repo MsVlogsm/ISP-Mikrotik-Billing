@@ -115,6 +115,26 @@ class OltProvisioningSafetyTest extends TestCase
         $this->assertSame('v1600d_ep_series_v1_2', $result['profile']);
     }
 
+    public function test_vsol_show_version_detects_authoritative_model_and_preserves_full_build_evidence(): void
+    {
+        $output = implode("\n", [
+            'OLT Serial Number: V2604290069',
+            'OLT Device Model: V1601E04-DP',
+            'Hardware Version: V1.1.4E',
+            'Software Version: V1.0.2R_261019164011',
+            'Current Kernel + Rootfs: B',
+        ]);
+
+        $result = (new VsolModelDetector())->detect($output);
+
+        $this->assertSame('detected', $result['status']);
+        $this->assertSame('V1601E04-DP', $result['model']);
+        $this->assertSame('V2604290069', $result['evidence']['serial_no']);
+        $this->assertSame('V1.1.4E', $result['evidence']['hardware_version']);
+        $this->assertSame('V1.0.2R_261019164011', $result['evidence']['software_version']);
+        $this->assertSame('B', $result['evidence']['rootfs']);
+    }
+
     public function test_vsol_model_detector_does_not_guess_unknown_hardware(): void
     {
         $result = (new VsolModelDetector())->detect('VSOL EPON OLT Software Version 9.9');

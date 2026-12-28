@@ -114,7 +114,7 @@ class VsolCliProvisioningService
         $profileKey = (string) ($this->config['vsol_model_profile'] ?? '');
         $profile = config('olt_vsol.profiles.'.$profileKey, []);
         $allowedFirmware = (array) ($profile['firmware'] ?? []);
-        if ($profileKey !== 'v1601e04_dp_v1_0_2r' || ! in_array(strtoupper(trim((string) ($this->config['_validated_firmware'] ?? ''))), $allowedFirmware, true)) {
+        if ($profileKey !== 'v1601e04_dp_v1_0_2r' || ! VsolFirmwareVersion::matchesAny($this->config['_validated_firmware'] ?? '', $allowedFirmware)) {
             throw new RuntimeException('ONU reboot requires the exact V1601E04-DP V1.0.2R CLI profile.');
         }
         $output = trim($this->runMany($this->commands('reboot_onu', compact('pon', 'onu'))));

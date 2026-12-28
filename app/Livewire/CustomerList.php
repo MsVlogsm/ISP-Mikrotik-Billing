@@ -231,7 +231,7 @@ class CustomerList extends Component
         $statusFilter = ['pending', 'disable', 'free', 'inactive'];
 
         $data = CustomersInfo::query()
-            ->with(['billing', 'pppUser', 'customerAddress', 'official', 'package', 'reseller', 'latestOnuOpticalReading.onuMapping.olt'])
+            ->with(['billing', 'pppUser', 'customerAddress', 'official', 'package', 'reseller', 'latestOnuOpticalReading.onuMapping.olt', 'latestPrimaryOnuOpticalMapping.olt'])
             ->select('customers_infos.*');
 
         // Global customer search: search across the customer's stored identity/contact
@@ -520,6 +520,11 @@ class CustomerList extends Component
             ->addColumn('onu_rx_power_display', function ($row) {
                 $subscriberLink = $row->latestOnuOpticalReading;
                 $reading = $subscriberLink?->onuMapping;
+                $primaryReading = $row->latestPrimaryOnuOpticalMapping;
+
+                if ($primaryReading && (! $reading || $primaryReading->opm_last_seen_at?->gt($reading->opm_last_seen_at))) {
+                    $reading = $primaryReading;
+                }
 
                 if (! $reading || $reading->rx_power === null) {
                     return '<span class="text-muted small" title="No RX measurement received in the last 30 minutes">No fresh OPM</span>';

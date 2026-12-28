@@ -36,8 +36,8 @@ return [
     // No SET/write OIDs are configured here.
     'snmp_profiles' => [
         'v1600d4_auth_info_table' => [
-            'label' => 'V-Solution V1600D4 authInfoTable identity (live verified on firmware V1.0.2R)',
-            'models' => ['V1600D4'],
+            'label' => 'V-Solution V1601E04-DP physical model / V1600D4 sysDescr-compatible authInfoTable (live verified on firmware V1.0.2R)',
+            'models' => ['V1600D4', 'V1601E04-DP'],
             'enterprise_oid' => '1.3.6.1.4.1.37950',
             'mib_table_oid' => '1.3.6.1.4.1.37950.1.1.5.12.1.12',
             'client_mac_discovery' => false,
@@ -73,7 +73,7 @@ return [
         ],
         'v1601e_epon_authinfo2' => [
             'label' => 'V-Solution V1601E EPON authInfo2Table',
-            'models' => ['V1601E04-DP', 'V1601E'],
+            'models' => ['V1601E'],
             'enterprise_oid' => '1.3.6.1.4.1.37950',
             'mib_table_oid' => '1.3.6.1.4.1.37950.1.1.5.12.1.25',
             'system_oids' => [
