@@ -160,7 +160,7 @@ Schedule::call(fn () => $runCommand(
     'VSOL Read-only ONU OPM Telemetry Sync',
     'Every 5 minutes',
     'olt:sync-opm-readings'
-))->everyFiveMinutes()->timezone($timezone)->name('vsol-opm-readings-sync')->withoutOverlapping(4)->onOneServer();
+))->everyFiveMinutes()->timezone($timezone)->name('vsol-opm-readings-sync')->withoutOverlapping()->onOneServer();
 
 Schedule::call(fn () => $runCommand(
     'customer-connection-snapshots',
