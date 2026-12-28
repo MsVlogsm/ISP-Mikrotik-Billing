@@ -180,13 +180,13 @@ class CustomerAddEditEnableWorkflowTest extends TestCase
             'label_name' => 'Permanent Address',
             'input_type_textarea' => 'Existing permanent address',
         ]);
-        $this->assertDatabaseHas('customers_addresses', [
-            'customer_address_unique_id' => $customer->customer_unique_id,
-            'label_name' => 'Network Location',
-            'input_type_dropdown' => 'Existing dropdown value',
-            'latitude' => 23.7500,
-            'longitude' => 90.3600,
-        ]);
+        $networkLocation = CustomersAddress::where('customer_address_unique_id', $customer->customer_unique_id)
+            ->where('label_name', 'Network Location')
+            ->firstOrFail();
+
+        $this->assertSame('Existing dropdown value', $networkLocation->input_type_dropdown);
+        $this->assertEquals(23.7500, (float) $networkLocation->latitude);
+        $this->assertEquals(90.3600, (float) $networkLocation->longitude);
         $this->assertDatabaseMissing('customers_addresses', [
             'customer_address_unique_id' => $customer->customer_unique_id,
             'label_name' => 'Network Location',
