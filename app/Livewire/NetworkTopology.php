@@ -1018,6 +1018,7 @@ class NetworkTopology extends Component
                 }
             }
             $portRows = $snapshot?->ports ?? collect();
+            $trafficPortRows = $portRows->reject(fn ($port) => $port->role === 'onu');
             $portTelemetry = $portRows->map(fn ($port) => [
                 'if_index' => (int) $port->if_index,
                 'name' => (string) $port->interface_name,
@@ -1048,8 +1049,8 @@ class NetworkTopology extends Component
                 'port_telemetry_source' => $snapshotFresh ? 'SNMP IF-MIB' : null,
                 'port_sampled_at' => $snapshot?->sampled_at?->toIso8601String(),
                 'health_sampled_at' => $device->last_checked_at?->toIso8601String(),
-                'traffic_rx_bps' => $snapshotFresh ? (float) $portRows->sum('in_bps') : null,
-                'traffic_tx_bps' => $snapshotFresh ? (float) $portRows->sum('out_bps') : null,
+                'traffic_rx_bps' => $snapshotFresh ? (float) $trafficPortRows->sum('in_bps') : null,
+                'traffic_tx_bps' => $snapshotFresh ? (float) $trafficPortRows->sum('out_bps') : null,
                 'status' => $status, 'title' => strtoupper($device->type).' · '.($device->ip_address ?: $device->host ?: 'No management IP'),
                 'url' => route('device-manager.detail', ['kind' => $device->type === 'olt' ? 'olt' : 'device', 'device' => $device->id]),
             ];
@@ -1562,6 +1563,7 @@ class NetworkTopology extends Component
             $mappings = OltOnuCustomerMapping::with(['customer', 'olt'])->latest('last_seen_at')->limit(500)->get();
             $existing = collect($nodes)->keyBy('id');
             $ponStats = [];
+            $customerPonIds = [];
 
             foreach ($mappings as $mapping) {
                 if (! $mapping->olt || ! $mapping->onu_id) continue;
@@ -1606,6 +1608,7 @@ class NetworkTopology extends Component
                     'id' => $onuKey, 'label' => 'ONU '.$mapping->onu_id, 'group' => 'onu',
                     'status' => $status, 'scope' => $resellerId ? 'reseller' : 'core',
                     'reseller_id' => $resellerId,
+                    'parent_pon_id' => $ponKey,
                     'onu_serial' => $mapping->onu_serial, 'onu_mac' => $mapping->onu_mac,
                     'rx_power' => $telemetryFresh ? $mapping->rx_power : null,
                     'tx_power' => $telemetryFresh ? $mapping->tx_power : null,
@@ -1629,6 +1632,7 @@ class NetworkTopology extends Component
 
                 if ($mapping->customer_id && $customer) {
                     $customerKey = 'customer:'.$mapping->customer_id;
+                    $customerPonIds[$customerKey][] = $ponKey;
                     if (! $existing->has($customerKey)) {
                         $nodes[] = [
                             'id' => $customerKey, 'label' => $customerName, 'group' => 'customer',
@@ -1649,6 +1653,10 @@ class NetworkTopology extends Component
             }
 
             foreach ($nodes as &$node) {
+                if (($node['group'] ?? null) === 'customer') {
+                    $node['parent_pon_ids'] = array_values(array_unique($customerPonIds[$node['id']] ?? []));
+                    continue;
+                }
                 if (($node['group'] ?? null) !== 'olt_pon') continue;
                 $stats = $ponStats[$node['id']] ?? null;
                 if (!$stats) continue;
@@ -1801,6 +1809,8 @@ class NetworkTopology extends Component
                     'alarm' => $node['alarm'] ?? 'unknown',
                     'scope' => $node['scope'] ?? 'core',
                     'reseller_id' => $node['reseller_id'] ?? null,
+                    'parent_pon_id' => $node['parent_pon_id'] ?? null,
+                    'parent_pon_ids' => $node['parent_pon_ids'] ?? [],
                     'description' => $node['title'] ?? '',
                     'url' => $node['url'] ?? null,
                     'ip_address' => $node['ip_address'] ?? null,

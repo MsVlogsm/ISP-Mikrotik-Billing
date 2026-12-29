@@ -42,6 +42,56 @@ class OltLiveMetricsAlertServiceTest extends TestCase
         $this->alerts = app(OltLiveMetricsAlertService::class);
     }
 
+    public function test_per_onu_if_mib_interfaces_are_persisted_with_live_counter_rates(): void
+    {
+        $manager = \Mockery::mock(OltReadOnlyAdapterManager::class);
+        $manager->shouldReceive('read')->twice()->with($this->olt)->andReturn(
+            [
+                'ok' => true,
+                'meta' => ['read_only' => true, 'writes_performed' => false],
+                'device' => [],
+                'onus' => [],
+                'interfaces' => [[
+                    'if_index' => 501,
+                    'description' => 'EPON0/1:23',
+                    'role' => 'onu',
+                    'oper_status' => 'up',
+                    'in_octets' => 100000,
+                    'out_octets' => 200000,
+                ]],
+            ],
+            [
+                'ok' => true,
+                'meta' => ['read_only' => true, 'writes_performed' => false],
+                'device' => [],
+                'onus' => [],
+                'interfaces' => [[
+                    'if_index' => 501,
+                    'description' => 'EPON0/1:23',
+                    'role' => 'onu',
+                    'oper_status' => 'up',
+                    'in_octets' => 160000,
+                    'out_octets' => 260000,
+                ]],
+            ]
+        );
+        $service = new OltLiveMetricsService($manager, $this->alerts);
+
+        $service->poll($this->olt);
+        $this->travel(60)->seconds();
+        $service->poll($this->olt);
+
+        $port = OltLiveMetricPort::query()
+            ->where('olt_device_id', $this->olt->id)
+            ->where('interface_name', 'EPON0/1:23')
+            ->latest('sampled_at')
+            ->firstOrFail();
+
+        $this->assertSame('onu', $port->role);
+        $this->assertGreaterThan(0.0, (float) $port->in_bps);
+        $this->assertGreaterThan(0.0, (float) $port->out_bps);
+    }
+
     public function test_high_cpu_and_memory_thresholds_create_deduplicated_alerts(): void
     {
         $snapshot = $this->snapshot(['cpu_percent' => 96, 'memory_percent' => 92]);

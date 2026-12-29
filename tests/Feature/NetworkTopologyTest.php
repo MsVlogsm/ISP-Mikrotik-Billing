@@ -379,12 +379,31 @@ class NetworkTopologyTest extends TestCase
             'out_bps' => 2500000,
             'sampled_at' => now(),
         ]);
-        \App\Models\OltOnuCustomerMapping::create([
+        $customerId = DB::table('customers_infos')->insertGetId([
+            'customer_unique_id' => 'CID-TOPOLOGY-TELEMETRY-'.$olt->id,
+            'customer_name' => 'Topology Telemetry Customer',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $mapping = \App\Models\OltOnuCustomerMapping::create([
             'olt_device_id' => $olt->id,
+            'customer_id' => $customerId,
             'onu_id' => '1',
             'pon_port' => '1',
             'status' => 'online',
             'last_seen_at' => now(),
+        ]);
+        OltLiveMetricPort::create([
+            'snapshot_id' => $snapshot->id,
+            'olt_device_id' => $olt->id,
+            'if_index' => 201,
+            'interface_name' => 'EPON0/1:1',
+            'role' => 'onu',
+            'oper_status' => 'up',
+            'in_bps' => 512000,
+            'out_bps' => 1024000,
+            'sampled_at' => now(),
         ]);
         NetworkEvent::create([
             'device_id' => $olt->id,
@@ -406,7 +425,20 @@ class NetworkTopologyTest extends TestCase
             ->assertJsonPath('pons.pon:'.$olt->id.':1.telemetry_fresh', true)
             ->assertJsonPath('pons.pon:'.$olt->id.':1.traffic_rx_bps', 1250000)
             ->assertJsonPath('pons.pon:'.$olt->id.':1.traffic_tx_bps', 2500000)
+            ->assertJsonPath('onus.onu:'.$mapping->id.'.traffic_rx_bps', 512000)
+            ->assertJsonPath('onus.onu:'.$mapping->id.'.traffic_tx_bps', 1024000)
+            ->assertJsonPath('onus.onu:'.$mapping->id.'.traffic_telemetry_fresh', true)
             ->assertJsonPath('alerts.0.title', 'Telemetry API test alarm');
+
+        Livewire::test(NetworkTopology::class, ['mode' => 'live'])
+            ->assertViewHas('flowNodes', function ($flowNodes) use ($olt, $mapping, $customerId) {
+                $ponKey = 'pon:'.$olt->id.':1';
+                $onu = collect($flowNodes)->firstWhere('id', 'onu:'.$mapping->id);
+                $customer = collect($flowNodes)->firstWhere('id', 'customer:'.$customerId);
+
+                return ($onu['data']['parent_pon_id'] ?? null) === $ponKey
+                    && in_array($ponKey, $customer['data']['parent_pon_ids'] ?? [], true);
+            });
 
         $payload = $response->getContent();
         $this->assertStringNotContainsString('must-not-leak-username', $payload);

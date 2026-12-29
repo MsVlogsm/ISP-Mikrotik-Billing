@@ -57,7 +57,7 @@ class OltLiveMetricsService
         $deviceData = (array) ($result['device'] ?? []);
         $onus = array_values(array_filter((array) ($result['onus'] ?? []), 'is_array'));
         $interfaces = array_values(array_filter((array) ($result['interfaces'] ?? []), static fn ($row) => is_array($row)
-            && in_array($row['role'] ?? 'other', ['pon','uplink_ge','uplink_sfp'], true)));
+            && in_array($row['role'] ?? 'other', ['pon','onu','uplink_ge','uplink_sfp'], true)));
 
         // ONU rows are keyed by their explicit PON and ONU identity, never by walk order.
         $onuByPon = [];
