@@ -628,6 +628,7 @@ class MainSiteSetup extends Component implements HasActions, HasForms
 
                 $process = new \Symfony\Component\Process\Process($args);
                 $process->setTimeout(300);
+                set_time_limit(0);
 
                 $process->run(function ($type, $buffer) use ($handle, &$errorMessage) {
                     if ($type === \Symfony\Component\Process\Process::OUT) {
