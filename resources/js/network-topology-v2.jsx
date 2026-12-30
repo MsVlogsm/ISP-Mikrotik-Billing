@@ -98,6 +98,55 @@ function arrange(nodes, edges, saved={}) {
     });
 }
 
+const isPonChildNode = node => Boolean(node.data?.parent_pon_id || node.data?.parent_pon_ids?.length);
+const LIVE_PON_COLUMNS = 5;
+const LIVE_PON_CELL_WIDTH = W + 44;
+const LIVE_PON_CELL_HEIGHT = H + 26;
+const LIVE_PON_GROUP_WIDTH = LIVE_PON_COLUMNS * LIVE_PON_CELL_WIDTH + 150;
+
+function arrangeLive(nodes, edges) {
+    const coreNodes = nodes.filter(n=>!isPonChildNode(n)).map(n=>({...n,position:null}));
+    const coreIds = new Set(coreNodes.map(n=>n.id));
+    const coreEdges = edges.filter(e=>coreIds.has(e.source)&&coreIds.has(e.target));
+    const placedCore = arrange(coreNodes,coreEdges,{});
+    const corePositions = new Map(placedCore.map(n=>[n.id,n.position]));
+    const nodeById = new Map(nodes.map(n=>[n.id,n]));
+    const customerPon = new Map();
+
+    edges.forEach(e=>{
+        const source=nodeById.get(e.source),target=nodeById.get(e.target);
+        if(source?.data?.kind==='onu'&&target?.data?.kind==='customer'&&source.data.parent_pon_id&&!customerPon.has(target.id))
+            customerPon.set(target.id,source.data.parent_pon_id);
+    });
+
+    const ponNodes = placedCore.filter(n=>n.data?.kind==='olt_pon')
+        .sort((a,b)=>String(a.data?.label||a.id).localeCompare(String(b.data?.label||b.id),undefined,{numeric:true,sensitivity:'base'}));
+    const groups = new Map(ponNodes.map(n=>[n.id,[]]));
+
+    nodes.filter(isPonChildNode).forEach(node=>{
+        const parents=node.data?.parent_pon_id?[node.data.parent_pon_id]:(node.data?.parent_pon_ids||[]);
+        const parentId=node.data?.parent_pon_id||customerPon.get(node.id)||parents.find(id=>corePositions.has(id));
+        if(parentId&&groups.has(parentId))groups.get(parentId).push(node);
+    });
+
+    const arrangedChildren=[];
+    ponNodes.forEach((pon,ponIndex)=>{
+        const children=groups.get(pon.id)||[];
+        children.sort((a,b)=>{
+            const kindOrder=(a.data?.kind==='onu'?0:1)-(b.data?.kind==='onu'?0:1);
+            return kindOrder||String(a.data?.label||a.id).localeCompare(String(b.data?.label||b.id),undefined,{numeric:true,sensitivity:'base'});
+        });
+        children.forEach((node,index)=>arrangedChildren.push({...node,position:{
+            x:pon.position.x+W+125+ponIndex*LIVE_PON_GROUP_WIDTH+(index%LIVE_PON_COLUMNS)*LIVE_PON_CELL_WIDTH,
+            y:pon.position.y-H/2+Math.floor(index/LIVE_PON_COLUMNS)*LIVE_PON_CELL_HEIGHT,
+        }}));
+    });
+
+    const arrangedIds=new Set([...placedCore,...arrangedChildren].map(n=>n.id));
+    const unplaced=nodes.filter(n=>!arrangedIds.has(n.id)).map(n=>({...n,position:{x:0,y:0}}));
+    return [...placedCore,...arrangedChildren,...unplaced];
+}
+
 function decorateEdges(edges, traffic, health) {
     return edges.map(e=>{
         const type=e.data?.connection_type||'ethernet';
@@ -115,8 +164,9 @@ function decorateEdges(edges, traffic, health) {
 
 function FlowCanvas({root,config}) {
     const live=config.mode==='live';
-    const arranged=useMemo(()=>arrange(config.nodes||[],config.edges||[],config.layout||{}),[config]);
-    const [nodes,setNodes,onNodesChange]=useNodesState(arranged);
+    const arranged=useMemo(()=>live?arrangeLive(config.nodes||[],config.edges||[]):arrange(config.nodes||[],config.edges||[],config.layout||{}),[config,live]);
+    const initialNodes=useMemo(()=>arranged.map(node=>({...node,hidden:live&&(isPonChildNode(node)||node.data?.scope==='reseller')})),[arranged,live]);
+    const [nodes,setNodes,onNodesChange]=useNodesState(initialNodes);
     const [edges,setEdges,onEdgesChange]=useEdgesState(decorateEdges(config.edges||[],live,live));
     const [scope,setScope]=useState('core');
     const [statusFilter,setStatusFilter]=useState('all');
@@ -139,9 +189,9 @@ function FlowCanvas({root,config}) {
     },[flow,root]);
 
     const autoOrganize=useCallback(()=>{
-        setNodes(current=>arrange(current,flow.getEdges(),{}));
-        window.setTimeout(()=>flow.fitView({padding:.16,duration:450}),70);
-    },[flow,setNodes]);
+        setNodes(current=>live?arrangeLive(current,flow.getEdges()):arrange(current,flow.getEdges(),{}));
+        window.setTimeout(()=>flow.fitView(live?{nodes:flow.getNodes().filter(n=>!isPonChildNode(n)),padding:.16,duration:450}:{padding:.16,duration:450}),70);
+    },[flow,setNodes,live]);
 
     const connect=useCallback(async connection=>{
         if(live||!connection.source||!connection.target||connection.source===connection.target)return;
@@ -270,7 +320,10 @@ function FlowCanvas({root,config}) {
             setEdges(current=>current.map(e=>({...e,hidden:false})));
             flow.fitView({padding:.16,duration:400});
         };
-        const onOverview=()=>flow.fitView({padding:.16,duration:400});
+        const onOverview=()=>{
+            setExpandedPons(new Set());
+            window.setTimeout(()=>flow.fitView({nodes:flow.getNodes().filter(n=>!isPonChildNode(n)),padding:.16,duration:400}),60);
+        };
         const openNextHop=()=>{
             if(!selected||selected.data?.kind==='Connection')return;
             const visible=new Set([selected.id]);
@@ -325,7 +378,7 @@ function FlowCanvas({root,config}) {
                 window.setTimeout(()=>flow.fitView({nodes:[found.id,...parentPons],padding:.35,duration:400}),60);
             }
         };
-        const onClear=()=>{const el=document.getElementById('xnt-search');if(el)el.value='';setSelected(null);setExpandedPons(new Set());setNodes(current=>current.map(n=>({...n,hidden:false})));setEdges(current=>current.map(e=>({...e,hidden:false})));flow.fitView({padding:.16,duration:350});};
+        const onClear=()=>{const el=document.getElementById('xnt-search');if(el)el.value='';setSelected(null);setExpandedPons(new Set());window.setTimeout(()=>flow.fitView({nodes:flow.getNodes().filter(n=>!isPonChildNode(n)),padding:.16,duration:350}),60);};
         document.getElementById('xnt-auto-organize')?.addEventListener('click',onAuto);
         document.getElementById('xnt-save-layout')?.addEventListener('click',onSave);
         document.getElementById('xnt-fullscreen')?.addEventListener('click',onFullscreen);
@@ -375,10 +428,6 @@ function FlowCanvas({root,config}) {
 
     const onNodeClick=useCallback((event,node)=>{
         if(live&&node.data?.kind==='olt_pon'){
-            const childIds=flow.getNodes().filter(n=>{
-                const parents=n.data?.parent_pon_id?[n.data.parent_pon_id]:(n.data?.parent_pon_ids||[]);
-                return parents.includes(node.id);
-            }).map(n=>n.id);
             const opening=!expandedPons.has(node.id);
             setExpandedPons(current=>{
                 const next=new Set(current);
@@ -386,7 +435,15 @@ function FlowCanvas({root,config}) {
                 return next;
             });
             setSelected(null);
-            window.setTimeout(()=>flow.fitView({nodes:opening?[node.id,...childIds]:[node.id],padding:opening?.24:.32,duration:350}),60);
+            if(opening){
+                const ponNodes=flow.getNodes().filter(n=>n.data?.kind==='olt_pon')
+                    .sort((a,b)=>String(a.data?.label||a.id).localeCompare(String(b.data?.label||b.id),undefined,{numeric:true,sensitivity:'base'}));
+                const ponIndex=Math.max(0,ponNodes.findIndex(n=>n.id===node.id));
+                const childStartX=node.position.x+W+125+ponIndex*LIVE_PON_GROUP_WIDTH;
+                window.setTimeout(()=>flow.setCenter(childStartX+LIVE_PON_CELL_WIDTH+80,node.position.y+H/2+LIVE_PON_CELL_HEIGHT*1.5,{zoom:Math.max(flow.getZoom(),.85),duration:350}),60);
+            }else if(expandedPons.size<=1){
+                window.setTimeout(()=>flow.fitView({nodes:flow.getNodes().filter(n=>!isPonChildNode(n)),padding:.16,duration:350}),60);
+            }
             return;
         }
         setSelected(node);
@@ -411,7 +468,7 @@ function FlowCanvas({root,config}) {
                     </div>}
                 </Panel>
                 <Panel position="top-right" className="d-flex gap-1">
-                    <button type="button" className="btn btn-light btn-sm shadow-sm" onClick={()=>flow.fitView({padding:.16,duration:350})} title="Fit view"><i className="bi bi-arrows-angle-expand"/></button>
+                    <button type="button" className="btn btn-light btn-sm shadow-sm" onClick={()=>flow.fitView({nodes:flow.getNodes().filter(n=>!n.hidden&&(!live||!isPonChildNode(n))),padding:.16,duration:350})} title="Fit view"><i className="bi bi-arrows-angle-expand"/></button>
                     <button type="button" className="btn btn-light btn-sm shadow-sm" onClick={()=>setInteractive(v=>!v)} title="Toggle interactivity"><i className={`bi ${interactive?'bi-hand-index-thumb':'bi-lock'}`}/></button>
                     <select className="form-select form-select-sm shadow-sm" style={{width:118}} value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}>
                         <option value="all">All status</option><option value="online">Online</option><option value="offline">Offline</option><option value="unknown">Unknown</option>
