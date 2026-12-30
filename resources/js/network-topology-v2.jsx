@@ -35,7 +35,7 @@ function DeviceCard({ id, data, selected }) {
     const isOnu = kind === 'onu';
     const physical = ['splitter','odf','rack','pop','fiber_segment','cabinet','pole','splice'].includes(kind);
     return (
-        <div className={`xnt-device-node is-${status} ${data.healthRcaEnabled && ['critical','warning'].includes(data.alarm) ? 'is-critical' : ''} ${selected ? 'is-selected' : ''}`}>
+        <div className={`xnt-device-node is-${status} ${isPon ? 'is-pon' : ''} ${data.healthRcaEnabled && ['critical','warning'].includes(data.alarm) ? 'is-critical' : ''} ${selected ? 'is-selected' : ''}`}>
             {data.connectable && <Handle type="target" position={Position.Left} isConnectable={true}/>}
             <div className="xnt-device-head">
                 <div className="xnt-device-icon"><i className={`bi ${kindIcon(kind)}`}/></div>
@@ -55,12 +55,13 @@ function DeviceCard({ id, data, selected }) {
                     <div className="d-flex justify-content-between"><strong>ONU {data.onu_online ?? 0} / {data.onu_total ?? 0}</strong><span className="text-muted">{data.telemetry_fresh ? 'SNMP' : 'Mapped'}</span></div>
                     <div className="xnt-pon-progress"><span style={{width:`${data.onu_total ? Math.min(100, Number(data.onu_online||0)/Number(data.onu_total)*100) : 0}%`}}/></div>
                     <div className="xnt-device-meta mt-2">{data.onu_offline ?? 0} offline · {data.onu_unknown ?? 0} unknown</div>
-                    {data.avg_rx_dbm !== null && <div className="xnt-device-meta">Average RX {fmt(data.avg_rx_dbm,' dBm')}</div>}
+                    <div className="xnt-pon-expand-hint"><i className={`bi ${data.onuExpanded ? 'bi-chevron-up' : 'bi-chevron-down'}`}/> {data.onuExpanded ? 'Click to collapse ONU list' : 'Click to view ONU list'}</div>
+                    {data.avg_rx_dbm !== null && <div className="xnt-device-meta">Average optical RX {fmt(data.avg_rx_dbm,' dBm')}</div>}
                 </>}
                 {isOnu && <>
                     <div className="xnt-device-meta">{data.onu_serial ? `Serial ${data.onu_serial}` : data.onu_mac ? `MAC ${data.onu_mac}` : 'ONU mapped'}</div>
                     <div className="xnt-device-meta">{data.reseller_id ? `Reseller #${data.reseller_id}` : 'Core customer mapping'}</div>
-                    {(data.rx_power !== null || data.tx_power !== null) && <div className="xnt-device-meta">RX {fmt(data.rx_power,' dBm')} · TX {fmt(data.tx_power,' dBm')}</div>}
+                    {(data.rx_power !== null || data.tx_power !== null) && <div className="xnt-device-meta">Optical RX {fmt(data.rx_power,' dBm')} · TX {fmt(data.tx_power,' dBm')}</div>}
                 </>}
                 {kind === 'customer' && <div className="xnt-device-meta">{data.reseller_id ? `Reseller #${data.reseller_id}` : 'Core subscriber'}</div>}
                 {physical && <div className="xnt-device-meta">{data.description || 'Registered physical infrastructure asset'}</div>}
@@ -72,7 +73,8 @@ function DeviceCard({ id, data, selected }) {
                 </>}
                 {isRouter && data.latency_ms !== undefined && <div className="xnt-metric-row"><span>Latency</span><strong>{fmt(data.latency_ms,' ms')}</strong></div>}
                 {(isOlt || isPon) && <div className="xnt-metric-row"><span>Telemetry</span><strong>{data.port_telemetry_fresh || data.telemetry_fresh ? 'FRESH' : 'STALE / N/A'}</strong></div>}
-                {data.liveTrafficEnabled && (data.traffic_rx_bps !== undefined || data.traffic_tx_bps !== undefined) && <div className="xnt-metric-row"><span>RX {rate(data.traffic_rx_bps)}</span><strong>TX {rate(data.traffic_tx_bps)}</strong></div>}
+                {data.liveTrafficEnabled && ((data.traffic_rx_bps !== null && data.traffic_rx_bps !== undefined) || (data.traffic_tx_bps !== null && data.traffic_tx_bps !== undefined)) && <div className="xnt-metric-row"><span>Traffic RX {rate(data.traffic_rx_bps)}</span><strong>TX {rate(data.traffic_tx_bps)}</strong></div>}
+                {data.liveTrafficEnabled && isOnu && data.traffic_telemetry_fresh && data.traffic_rx_bps == null && data.traffic_tx_bps == null && <div className="xnt-device-meta">Traffic counter baseline captured · rate appears after the next sample</div>}
             </div>
             {data.connectable && <Handle type="source" position={Position.Right} isConnectable={true}/>}
         </div>
@@ -118,6 +120,7 @@ function FlowCanvas({root,config}) {
     const [edges,setEdges,onEdgesChange]=useEdgesState(decorateEdges(config.edges||[],live,live));
     const [scope,setScope]=useState('core');
     const [statusFilter,setStatusFilter]=useState('all');
+    const [expandedPons,setExpandedPons]=useState(()=>new Set());
     const [health,setHealth]=useState(live);
     const [traffic,setTraffic]=useState(live);
     const [interactive,setInteractive]=useState(true);
@@ -153,9 +156,11 @@ function FlowCanvas({root,config}) {
         setNodes(current=>current.map(n=>{
             const scoped=scope!=='core'||n.data?.scope!=='reseller';
             const statusOk=statusFilter==='all'||n.data?.status===statusFilter;
-            return {...n,hidden:!(scoped&&statusOk)};
+            const parentPons=n.data?.parent_pon_id?[n.data.parent_pon_id]:(n.data?.parent_pon_ids||[]);
+            const parentOpen=!parentPons.length||parentPons.some(id=>expandedPons.has(id));
+            return {...n,hidden:!(scoped&&statusOk&&parentOpen),data:{...n.data,onuExpanded:n.data?.kind==='olt_pon'&&expandedPons.has(n.id)}};
         }));
-    },[scope,statusFilter,setNodes]);
+    },[scope,statusFilter,expandedPons,setNodes]);
     const visibleNodeIds=useMemo(()=>new Set(nodes.filter(n=>!n.hidden).map(n=>n.id)),[nodes]);
     useEffect(()=>{
         setEdges(current=>current.map(e=>({...e,hidden:!(visibleNodeIds.has(e.source)&&visibleNodeIds.has(e.target))})));
@@ -199,11 +204,12 @@ function FlowCanvas({root,config}) {
                 if(t.latency_ms!==undefined)d.latency_ms=t.latency_ms;
                 if(t.telemetry_fresh!==undefined)d.port_telemetry_fresh=t.telemetry_fresh;
                 if(t.sampled_at!==undefined)d.port_sampled_at=t.sampled_at;
-                ['cpu_percent','memory_percent','onu_total','onu_online','onu_offline','onu_unknown','rx_power','tx_power','last_seen_at'].forEach(k=>{if(t[k]!==undefined)d[k]=t[k];});
+                ['cpu_percent','memory_percent','onu_total','onu_online','onu_offline','onu_unknown','rx_power','tx_power','traffic_rx_bps','traffic_tx_bps','traffic_telemetry_fresh','traffic_sampled_at','last_seen_at'].forEach(k=>{if(t[k]!==undefined)d[k]=t[k];});
                 if(t.ports){
                     d.ports=t.ports;
-                    d.traffic_rx_bps=t.ports.reduce((s,p)=>s+Number(p.rx_bps||0),0);
-                    d.traffic_tx_bps=t.ports.reduce((s,p)=>s+Number(p.tx_bps||0),0);
+                    const trafficPorts=t.ports.filter(p=>p.role!=='onu');
+                    d.traffic_rx_bps=trafficPorts.reduce((s,p)=>s+Number(p.rx_bps||0),0);
+                    d.traffic_tx_bps=trafficPorts.reduce((s,p)=>s+Number(p.tx_bps||0),0);
                 }
                 if(n.id.startsWith('pon:')){
                     d.onu_total=t.total??d.onu_total;d.onu_online=t.online??d.onu_online;
@@ -259,6 +265,7 @@ function FlowCanvas({root,config}) {
             if(scopeSelect)scopeSelect.value='all';
             const search=document.getElementById('xnt-search');
             if(search)search.value='';
+            setExpandedPons(new Set(flow.getNodes().filter(n=>n.data?.kind==='olt_pon').map(n=>n.id)));
             setNodes(current=>current.map(n=>({...n,hidden:false})));
             setEdges(current=>current.map(e=>({...e,hidden:false})));
             flow.fitView({padding:.16,duration:400});
@@ -311,9 +318,14 @@ function FlowCanvas({root,config}) {
             const q=String(e.target.value||'').trim().toLowerCase();
             if(!q)return;
             const found=flow.getNodes().find(n=>[n.data?.label,n.data?.description,n.data?.ip_address,n.data?.onu_serial,n.data?.onu_mac].some(v=>String(v||'').toLowerCase().includes(q)));
-            if(found){setSelected(found);flow.fitView({nodes:[found],padding:.45,duration:400});}
+            if(found){
+                setSelected(found);
+                const parentPons=found.data?.parent_pon_id?[found.data.parent_pon_id]:(found.data?.parent_pon_ids||[]);
+                if(parentPons.length)setExpandedPons(current=>new Set([...current,...parentPons]));
+                window.setTimeout(()=>flow.fitView({nodes:[found.id,...parentPons],padding:.35,duration:400}),60);
+            }
         };
-        const onClear=()=>{const el=document.getElementById('xnt-search');if(el)el.value='';setSelected(null);setNodes(current=>current.map(n=>({...n,hidden:false})));setEdges(current=>current.map(e=>({...e,hidden:false})));flow.fitView({padding:.16,duration:350});};
+        const onClear=()=>{const el=document.getElementById('xnt-search');if(el)el.value='';setSelected(null);setExpandedPons(new Set());setNodes(current=>current.map(n=>({...n,hidden:false})));setEdges(current=>current.map(e=>({...e,hidden:false})));flow.fitView({padding:.16,duration:350});};
         document.getElementById('xnt-auto-organize')?.addEventListener('click',onAuto);
         document.getElementById('xnt-save-layout')?.addEventListener('click',onSave);
         document.getElementById('xnt-fullscreen')?.addEventListener('click',onFullscreen);
@@ -361,7 +373,24 @@ function FlowCanvas({root,config}) {
         if(count)count.textContent=nodes.filter(n=>!n.hidden).length;
     },[lastSample,live,nodes,stateText]);
 
-    const onNodeClick=useCallback((event,node)=>setSelected(node),[]);
+    const onNodeClick=useCallback((event,node)=>{
+        if(live&&node.data?.kind==='olt_pon'){
+            const childIds=flow.getNodes().filter(n=>{
+                const parents=n.data?.parent_pon_id?[n.data.parent_pon_id]:(n.data?.parent_pon_ids||[]);
+                return parents.includes(node.id);
+            }).map(n=>n.id);
+            const opening=!expandedPons.has(node.id);
+            setExpandedPons(current=>{
+                const next=new Set(current);
+                if(next.has(node.id))next.delete(node.id);else next.add(node.id);
+                return next;
+            });
+            setSelected(null);
+            window.setTimeout(()=>flow.fitView({nodes:opening?[node.id,...childIds]:[node.id],padding:opening?.24:.32,duration:350}),60);
+            return;
+        }
+        setSelected(node);
+    },[live,flow,expandedPons]);
     const onEdgeClick=useCallback((event,edge)=>setSelected({id:edge.id,data:{label:edge.label,kind:'Connection',description:`${edge.source} → ${edge.target}`,status:'unknown'}}),[]);
 
     return (

@@ -76,6 +76,7 @@ class NetworkTopologyTelemetryService
                     'onu_total' => (int) $port->onu_total,
                     'onu_online' => (int) $port->onu_online,
                     'avg_rx_dbm' => $port->avg_rx_dbm !== null ? (float) $port->avg_rx_dbm : null,
+                    'sampled_at' => $port->sampled_at?->toIso8601String(),
                 ])->values()->all() : [],
             ];
         })->keyBy('id')->all();
@@ -120,12 +121,34 @@ class NetworkTopologyTelemetryService
             $row[$status]++;
             if ($mapping->customer?->reseller_id) $row['reseller_customers']++;
             $ponData[$ponKey] = $row;
+
+            $onuPort = null;
+            $oltTelemetry = $deviceData[(int) $mapping->olt_device_id] ?? null;
+            if (($oltTelemetry['telemetry_fresh'] ?? false) && preg_match('/(?:EPON\d+\/|PON\s*)?0*(\d+)$/i', $ponRef, $ponMatch)
+                && preg_match('/(\d+)$/', trim((string) $mapping->onu_id), $onuMatch)) {
+                $ponNumber = ltrim($ponMatch[1], '0') ?: '0';
+                $onuNumber = ltrim($onuMatch[1], '0') ?: '0';
+                $onuPort = collect($oltTelemetry['ports'] ?? [])->first(function (array $port) use ($ponNumber, $onuNumber): bool {
+                    if (($port['role'] ?? null) !== 'onu'
+                        || !preg_match('/^EPON\d+\/(\d+):(\d+)$/i', (string) ($port['name'] ?? ''), $match)) {
+                        return false;
+                    }
+
+                    return (ltrim($match[1], '0') ?: '0') === $ponNumber
+                        && (ltrim($match[2], '0') ?: '0') === $onuNumber;
+                });
+            }
+
             $onuData['onu:'.$mapping->id] = [
                 'status' => $fresh ? $status : 'unknown',
                 'scope' => $mapping->customer?->reseller_id ? 'reseller' : 'core',
                 'reseller_id' => $mapping->customer?->reseller_id,
                 'rx_power' => $fresh ? $mapping->rx_power : null,
                 'tx_power' => $fresh ? $mapping->tx_power : null,
+                'traffic_telemetry_fresh' => $onuPort !== null,
+                'traffic_rx_bps' => $onuPort['rx_bps'] ?? null,
+                'traffic_tx_bps' => $onuPort['tx_bps'] ?? null,
+                'traffic_sampled_at' => $onuPort['sampled_at'] ?? null,
                 'last_seen_at' => $mapping->last_seen_at?->toIso8601String(),
             ];
         }

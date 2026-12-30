@@ -24,6 +24,9 @@
 .xlink-topology-v2-page .xnt-device-node{min-width:214px;max-width:258px;border:1px solid #dbe4ee;border-radius:13px;background:#fff;color:#172033;box-shadow:0 5px 18px rgba(31,41,55,.09);overflow:hidden;font-size:12px}
 .xlink-topology-v2-page .xnt-device-node.is-online{border-top:3px solid #16a36a}.xlink-topology-v2-page .xnt-device-node.is-offline{border-top:3px solid #e5484d}.xlink-topology-v2-page .xnt-device-node.is-unknown{border-top:3px solid #8795a8}
 .xlink-topology-v2-page .xnt-device-node.is-critical{box-shadow:0 0 0 2px rgba(220,38,38,.18),0 5px 18px rgba(31,41,55,.09)}
+.xlink-topology-v2-page .xnt-device-node.is-pon{cursor:pointer}.xlink-topology-v2-page .xnt-device-node.is-pon:hover{border-color:#1d9bf0;box-shadow:0 0 0 2px rgba(29,155,240,.16),0 5px 18px rgba(31,41,55,.09)}
+.xlink-topology-v2-page .xnt-pon-expand-hint{display:flex;align-items:center;gap:5px;margin-top:7px;color:#1d82d2;font-size:10px;font-weight:700}
+[data-bs-theme="dark"] .xlink-topology-v2-page .xnt-pon-expand-hint{color:#72bafa}
 .xlink-topology-v2-page .xnt-device-node .xnt-device-head{display:flex;align-items:center;gap:9px;padding:10px 11px;border-bottom:1px solid #edf1f5}
 .xlink-topology-v2-page .xnt-device-node .xnt-device-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:#eff6ff;color:#1d6fb7;font-size:17px;flex-shrink:0}
 .xlink-topology-v2-page .xnt-device-node .xnt-device-name{font-size:12px;font-weight:700;line-height:1.3;color:#172033}
