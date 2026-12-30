@@ -318,7 +318,6 @@ function FlowCanvas({root,config}) {
             setExpandedPons(new Set(flow.getNodes().filter(n=>n.data?.kind==='olt_pon').map(n=>n.id)));
             setNodes(current=>current.map(n=>({...n,hidden:false})));
             setEdges(current=>current.map(e=>({...e,hidden:false})));
-            flow.fitView({padding:.16,duration:400});
         };
         const onOverview=()=>{
             setExpandedPons(new Set());
