@@ -136,7 +136,15 @@
             <div class="olt-dash-kpi-icon blue"><i class="bi bi-diagram-3"></i></div>
             <div class="olt-dash-kpi-label">Total Discovered ONU</div>
             <div class="olt-dash-kpi-value">{{ number_format((int)$stats['total']) }}</div>
-            <div class="olt-dash-kpi-foot">OLT inventory</div>
+            <div class="olt-dash-kpi-foot">
+                @if($liveMetricSnapshot)
+                    Latest read-only OLT poll · {{ $liveMetricSnapshot->sampled_at->format('d M Y H:i:s') }}{{ $liveMetricsIsStale ? ' · stale' : '' }}
+                @elseif($latestSnapshot)
+                    Saved ONU snapshot · {{ $latestSnapshot->sampled_at->format('d M Y H:i:s') }} · historical fallback
+                @else
+                    No verified ONU snapshot
+                @endif
+            </div>
         </article>
         <article class="olt-dash-kpi">
             <div class="olt-dash-kpi-icon green"><i class="bi bi-broadcast-pin"></i></div>
@@ -154,17 +162,24 @@
             <div class="olt-dash-kpi-icon violet"><i class="bi bi-person-check"></i></div>
             <div class="olt-dash-kpi-label">Mapped Customers</div>
             <div class="olt-dash-kpi-value">{{ number_format((int)$stats['mapped_customers']) }}</div>
-            <div class="olt-dash-kpi-foot">{{ number_format((int)$stats['mapped_onus']) }} ONU mapped · {{ number_format(max(0,(int)$stats['total']-(int)$stats['mapped_onus'])) }} need mapping</div>
+            <div class="olt-dash-kpi-foot">{{ number_format((int)$stats['mapped_onus']) }} saved ONU mappings linked to customers · {{ number_format((int)$stats['mapping_total']) }} saved mapping records</div>
         </article>
         <article class="olt-dash-kpi">
             <div class="olt-dash-kpi-icon amber"><i class="bi bi-lightning-charge"></i></div>
             <div class="olt-dash-kpi-label">Average RX Power</div>
             <div class="olt-dash-kpi-value">@if($stats['avg_rx_power'] !== null){{ number_format((float)$stats['avg_rx_power'],2) }} <small>dBm</small>@else—@endif</div>
-            <div class="olt-dash-kpi-foot">{{ number_format((int)$stats['rx_sample_count']) }} signal samples in latest verified poll</div>
+            <div class="olt-dash-kpi-foot">{{ number_format((int)$stats['rx_sample_count']) }} fresh timestamped OPM RX samples{{ $latestOpmAt ? ' · '.$latestOpmAt->format('d M Y H:i:s') : '' }}</div>
         </article>
     </section>
 
     <section class="olt-dash-trends">
+        @if($historyMissing)
+            <div class="olt-dash-panel-foot">No completed read-only ONU inventory snapshot has been recorded yet. Trend history is unavailable.</div>
+        @elseif($historyIsStale)
+            <div class="olt-dash-panel-foot">History stale · historical chart points are not current OLT state. Last complete ONU inventory sync: {{ $latestSnapshot->sampled_at->format('d M Y H:i:s') }} ({{ $historyFreshMinutes }} minute freshness window).</div>
+        @else
+            <div class="olt-dash-panel-foot">Historical trends use completed read-only ONU inventory snapshots; latest snapshot {{ $latestSnapshot->sampled_at->diffForHumans() }}.</div>
+        @endif
         @foreach($charts as $chart)
             <article class="olt-dash-chart-card">
                 <div class="olt-dash-card-heading">
@@ -225,10 +240,10 @@
                 </div>
             </div>
             <div class="olt-dash-signal-note">
-                @if($latestSnapshot)
-                    Snapshot {{ $latestSnapshot->sampled_at->format('d M Y H:i:s') }} · average RX {{ $stats['avg_rx_power'] !== null ? number_format((float)$stats['avg_rx_power'],2).' dBm' : 'unavailable' }}
+                @if($latestOpmAt)
+                    Fresh OPM readings as of {{ $latestOpmAt->format('d M Y H:i:s') }} · average RX {{ $stats['avg_rx_power'] !== null ? number_format((float)$stats['avg_rx_power'],2).' dBm' : 'unavailable' }} · {{ $opmFreshMinutes }} minute freshness window
                 @else
-                    Signal classification starts after the first complete, verified read-only ONU sync.
+                    No fresh timestamped RX samples are available within {{ $opmFreshMinutes }} minutes. Historical RX values are excluded from this overview.
                 @endif
             </div>
         </article>
@@ -270,15 +285,27 @@
                     <div class="olt-dash-all-clear"><i class="bi bi-check-circle-fill"></i><span>No active OLT or ONU alerts from the latest stored telemetry.</span></div>
                 @endforelse
             </div>
-            <div class="olt-dash-panel-foot"><a href="{{ route('network-events') }}">Open Events & Alerts</a> for acknowledgement and resolution history.</div>
+            <div class="olt-dash-panel-foot">Poll observation counts are repeated successful observations of the same active event, not a count of separate incidents. <a href="{{ route('network-events') }}">Open Events & Alerts</a> for acknowledgement and resolution history.</div>
         </article>
     </section>
 
     <section class="olt-dash-main-grid olt-dash-bottom-grid">
         <article class="olt-dash-panel olt-dash-onu-panel">
             <div class="olt-dash-panel-title">
-                <div><span class="olt-dash-panel-icon"><i class="bi bi-hdd-stack"></i></span><div><h3>Discovered ONUs</h3><p>Read-only inventory with customer and optical status</p></div></div>
-                <span class="olt-dash-pill neutral">{{ number_format($onus->total()) }} records</span>
+                <div><span class="olt-dash-panel-icon"><i class="bi bi-hdd-stack"></i></span><div><h3>Discovered ONUs</h3><p>Saved ONU mapping inventory ·
+                    @if($latestSnapshot)
+                        status last refreshed by Sync ONU {{ $latestSnapshot->sampled_at->diffForHumans() }}
+                    @else
+                        no complete Sync ONU snapshot recorded
+                    @endif
+                    ·
+                    @if($liveMetricSnapshot)
+                        latest read-only OLT poll: {{ number_format((int)$liveMetricSnapshot->onu_total) }} ONUs ({{ $liveMetricSnapshot->sampled_at->diffForHumans() }})
+                    @else
+                        no live OLT population snapshot
+                    @endif
+                </p></div></div>
+                <span class="olt-dash-pill neutral">{{ number_format($onus->total()) }} saved records</span>
             </div>
             <form method="GET" action="{{ route('network-inventory.olt.dashboard',$device) }}" class="olt-dash-filter">
                 <div class="input-group"><span class="input-group-text"><i class="bi bi-search"></i></span><input name="q" value="{{ $search }}" class="form-control" placeholder="Search ONU ID, MAC, customer, PPPoE or PON"></div>

@@ -6,6 +6,7 @@ use App\Http\Controllers\OltDashboardController;
 use App\Models\NetworkEvent;
 use App\Models\NetworkInventoryDevice;
 use App\Models\OltMonitoringSnapshot;
+use App\Models\OltLiveMetricSnapshot;
 use App\Models\OltOnuCustomerMapping;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -175,7 +176,8 @@ class OltDashboardTest extends TestCase
 
         $this->assertStringContainsString('OLT CPU utilization is high: Live Telemetry Alert Dashboard OLT', $html);
         $this->assertStringContainsString('ACKNOWLEDGED', $html);
-        $this->assertStringContainsString('2 occurrence(s)', $html);
+        $this->assertStringContainsString('2 poll observation(s)', $html);
+        $this->assertStringContainsString('not a count of separate incidents', $html);
         $this->assertStringContainsString('Open Events & Alerts', $html);
     }
 
@@ -211,4 +213,195 @@ class OltDashboardTest extends TestCase
         $this->assertSame(2, (int) $snapshot->signal_no_sample);
         $this->assertEquals(-23.1, (float) $snapshot->avg_rx_power);
     }
+
+    public function test_dashboard_prefers_latest_live_metrics_for_onu_status_kpis_over_older_inventory_snapshot(): void
+    {
+        $olt = NetworkInventoryDevice::create([
+            'type' => 'olt',
+            'name' => 'Live Metrics Source Test OLT',
+            'status' => 'online',
+            'health_status' => 'online',
+        ]);
+
+        OltMonitoringSnapshot::create([
+            'olt_device_id' => $olt->id,
+            'sampled_at' => now()->subDays(16),
+            'onu_total' => 118,
+            'onu_online' => 117,
+            'onu_offline' => 1,
+            'onu_unknown' => 0,
+            'mapped_onus' => 69,
+            'mapped_customers' => 67,
+            'rx_sample_count' => 117,
+            'signal_good' => 54,
+            'signal_warning' => 57,
+            'signal_critical' => 6,
+            'signal_no_sample' => 1,
+            'avg_rx_power' => -19.57,
+        ]);
+
+        OltLiveMetricSnapshot::create([
+            'olt_device_id' => $olt->id,
+            'sampled_at' => now(),
+            'onu_total' => 134,
+            'onu_online' => 123,
+            'onu_offline' => 11,
+            'onu_unknown' => 0,
+            'mapped_customers' => 104,
+            'poll_status' => 'success',
+        ]);
+
+        $this->actingAs(User::factory()->create());
+        $response = app(OltDashboardController::class)->show(request(), $olt);
+        $stats = $response->getData()['stats'];
+
+        $this->assertSame(134, (int) $stats['total']);
+        $this->assertSame(123, (int) $stats['online']);
+        $this->assertSame(11, (int) $stats['offline']);
+        $this->assertSame(0, (int) $stats['unknown']);
+        $this->assertSame(104, (int) $stats['mapped_customers']);
+    }
+
+    public function test_dashboard_labels_saved_onu_mapping_inventory_separately_from_live_olt_population(): void
+    {
+        $olt = NetworkInventoryDevice::create([
+            'type' => 'olt',
+            'name' => 'Distinct ONU Populations Test OLT',
+            'status' => 'online',
+            'health_status' => 'online',
+        ]);
+
+        OltLiveMetricSnapshot::create([
+            'olt_device_id' => $olt->id,
+            'sampled_at' => now(),
+            'onu_total' => 134,
+            'onu_online' => 123,
+            'onu_offline' => 11,
+            'onu_unknown' => 0,
+            'poll_status' => 'success',
+        ]);
+
+        foreach (['1', '2'] as $onuId) {
+            OltOnuCustomerMapping::create([
+                'olt_device_id' => $olt->id,
+                'onu_id' => $onuId,
+                'pon_port' => '1',
+                'status' => 'offline',
+            ]);
+        }
+
+        $this->actingAs(User::factory()->create());
+        $response = app(OltDashboardController::class)->show(request(), $olt);
+        $this->assertSame(134, (int) $response->getData()['stats']['total']);
+        $this->assertSame(2, $response->getData()['onus']->total());
+
+        $html = $response->render();
+        $this->assertStringContainsString('Saved ONU mapping inventory', $html);
+        $this->assertStringContainsString('latest read-only OLT poll: 134 ONUs', $html);
+        $this->assertStringContainsString('2 saved records', $html);
+    }
+
+    public function test_dashboard_signal_overview_uses_only_fresh_timestamped_opm_values(): void
+    {
+        $olt = NetworkInventoryDevice::create([
+            'type' => 'olt',
+            'name' => 'Fresh OPM Source Test OLT',
+            'status' => 'online',
+            'health_status' => 'online',
+        ]);
+
+        OltMonitoringSnapshot::create([
+            'olt_device_id' => $olt->id,
+            'sampled_at' => now()->subDays(16),
+            'onu_total' => 10,
+            'onu_online' => 10,
+            'onu_offline' => 0,
+            'onu_unknown' => 0,
+            'rx_sample_count' => 10,
+            'signal_good' => 10,
+            'signal_warning' => 0,
+            'signal_critical' => 0,
+            'signal_no_sample' => 0,
+            'avg_rx_power' => -18.0,
+        ]);
+
+        OltLiveMetricSnapshot::create([
+            'olt_device_id' => $olt->id,
+            'sampled_at' => now(),
+            'onu_total' => 10,
+            'onu_online' => 10,
+            'onu_offline' => 0,
+            'onu_unknown' => 0,
+            'poll_status' => 'success',
+        ]);
+
+        $rows = [
+            ['onu_id' => '1', 'rx_power' => -18.0, 'opm_last_seen_at' => now()],
+            ['onu_id' => '2', 'rx_power' => -22.0, 'opm_last_seen_at' => now()],
+            ['onu_id' => '3', 'rx_power' => -28.0, 'opm_last_seen_at' => now()],
+            ['onu_id' => '4', 'rx_power' => -35.0, 'opm_last_seen_at' => now()->subMinutes(31)],
+            ['onu_id' => '5', 'rx_power' => -32.0, 'opm_last_seen_at' => null],
+        ];
+
+        foreach ($rows as $row) {
+            OltOnuCustomerMapping::create($row + [
+                'olt_device_id' => $olt->id,
+                'pon_port' => '1',
+                'status' => 'online',
+            ]);
+        }
+
+        $this->actingAs(User::factory()->create());
+        $response = app(OltDashboardController::class)->show(request(), $olt);
+        $stats = $response->getData()['stats'];
+
+        $this->assertSame(3, (int) $stats['rx_sample_count']);
+        $this->assertSame(1, (int) $stats['signal_good']);
+        $this->assertSame(1, (int) $stats['signal_warning']);
+        $this->assertSame(1, (int) $stats['signal_critical']);
+        $this->assertSame(7, (int) $stats['signal_no_sample']);
+        $this->assertEquals(-22.67, (float) $stats['avg_rx_power']);
+    }
+
+    public function test_dashboard_marks_old_inventory_trend_data_as_stale_while_live_metrics_remain_separate(): void
+    {
+        $olt = NetworkInventoryDevice::create([
+            'type' => 'olt',
+            'name' => 'Stale ONU History Test OLT',
+            'status' => 'online',
+            'health_status' => 'online',
+        ]);
+
+        OltMonitoringSnapshot::create([
+            'olt_device_id' => $olt->id,
+            'sampled_at' => now()->subDays(16),
+            'onu_total' => 5,
+            'onu_online' => 4,
+            'onu_offline' => 1,
+            'onu_unknown' => 0,
+            'rx_sample_count' => 0,
+            'signal_no_sample' => 5,
+        ]);
+
+        OltLiveMetricSnapshot::create([
+            'olt_device_id' => $olt->id,
+            'sampled_at' => now(),
+            'onu_total' => 8,
+            'onu_online' => 8,
+            'onu_offline' => 0,
+            'onu_unknown' => 0,
+            'poll_status' => 'success',
+        ]);
+
+        $this->actingAs(User::factory()->create());
+        $response = app(OltDashboardController::class)->show(request(), $olt);
+        $this->assertTrue($response->getData()['historyIsStale']);
+        $this->assertSame(8, (int) $response->getData()['stats']['total']);
+
+        $html = $response->render();
+        $this->assertStringContainsString('History stale', $html);
+        $this->assertStringContainsString('Last complete ONU inventory sync:', $html);
+        $this->assertStringContainsString('Saved ONU inventory snapshot is stale', $html);
+    }
+
 }

@@ -37,6 +37,7 @@ class OltCapabilityRegistry
         ?OltLiveMetricSnapshot $latestLiveMetrics = null,
         ?OltMonitoringSnapshot $latestOnuSnapshot = null,
         int $ddmReadings = 0,
+        ?int $freshOnuRxSamples = null,
     ): array {
         $config = $this->deviceConfig($device);
         $vendor = $this->normalizeVendor((string) $device->vendor);
@@ -78,7 +79,7 @@ class OltCapabilityRegistry
             && (int) $latestFdb->entry_count > 0;
 
         $interfaceCount = (int) ($latestLiveMetrics?->interface_count ?? 0);
-        $onuRxSamples = (int) ($latestOnuSnapshot?->rx_sample_count ?? 0);
+        $onuRxSamples = (int) ($freshOnuRxSamples ?? $latestOnuSnapshot?->rx_sample_count ?? 0);
         $hasHardwareReadings = collect([
             $latestLiveMetrics?->cpu_percent,
             $latestLiveMetrics?->memory_percent,
@@ -152,7 +153,7 @@ class OltCapabilityRegistry
                 'ONU optical OPM (RX / TX)',
                 $onuRxSamples > 0 ? 'verified' : (($opmOidsConfigured || $exactVsolV102) ? 'configured' : 'not_configured'),
                 $onuRxSamples > 0
-                    ? $onuRxSamples.' ONU RX samples were stored in the latest OLT monitoring snapshot.'
+                    ? $onuRxSamples.' fresh timestamped OPM readings are available within the configured freshness window.'
                     : (($opmOidsConfigured || $exactVsolV102)
                         ? 'An OPM OID profile exists; only fresh numeric readings are shown. Empty or stale walks do not become estimated power values.'
                         : 'No exact-model OPM OID profile is configured.'),
