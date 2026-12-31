@@ -12,12 +12,14 @@ return new class extends Migration {
                 ->nullable()
                 ->constrained('status_check_targets')
                 ->nullOnDelete();
+            $table->unique('status_check_target_id', 'network_events_status_check_target_unique');
         });
     }
 
     public function down(): void
     {
         Schema::table('network_events', function (Blueprint $table) {
+            $table->dropUnique('network_events_status_check_target_unique');
             $table->dropConstrainedForeignId('status_check_target_id');
         });
     }

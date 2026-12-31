@@ -67,8 +67,8 @@
 - StatusCheckIncidentManager::record(StatusCheckTarget $target, array $result): StatusCheckResult.
 - RunStatusCheckJob accepts one target ID, is unique per target, and uses a target-scoped overlapping lock.
 
-- [ ] Write RED tests for per-type result handling, sanitization, timeout and threshold.
-- [ ] Verify RED.
+- [x] Write RED tests for per-type result handling, sanitization, timeout and threshold.
+- [x] Verify RED (CI run #1126: 713 tests, 7 expected errors for the missing runner/incident services).
 - [ ] Implement protocol adapters with bounded timeouts and no arbitrary shell execution.
 - [ ] Write RED/GREEN tests for one incident across repeated failures and automatic recovery.
 - [ ] Run targeted tests and complete Feature suite.
@@ -84,7 +84,7 @@
 **Interfaces:**
 - Artisan signature: network:dispatch-due-status-checks.
 - Select only enabled targets whose interval has elapsed.
-- Dispatch one job per due target to network-critical; do not run probes inside the command.
+- Dispatch one job per due target to the configured default queue so existing workers consume the jobs; do not run probes inside the command.
 - Add one-minute schedule using Asia/Dhaka, onOneServer() and withoutOverlapping().
 
 - [ ] Write RED tests for due/not-due/disabled targets and queue dispatch.
