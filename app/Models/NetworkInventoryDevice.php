@@ -81,6 +81,11 @@ class NetworkInventoryDevice extends Model
 
     public function onuMappings(): HasMany { return $this->hasMany(OltOnuCustomerMapping::class, 'olt_device_id'); }
 
+    public function statusCheckTargets(): HasMany
+    {
+        return $this->hasMany(StatusCheckTarget::class);
+    }
+
     public function healthChecks(): HasMany
     {
         return $this->hasMany(NetworkInventoryHealthCheck::class);
