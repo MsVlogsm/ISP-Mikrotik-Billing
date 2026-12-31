@@ -19,7 +19,7 @@ class NetworkEvent extends Model
     }
 
     protected $fillable = [
-        'device_id','source_type','event_type','severity','title','message','status',
+        'device_id','status_check_target_id','source_type','event_type','severity','title','message','status',
         'acknowledged_by','acknowledged_at','resolved_by','resolved_at','fingerprint','occurrences','first_seen_at',
         'last_seen_at','metadata',
     ];
@@ -40,6 +40,11 @@ class NetworkEvent extends Model
     public function device(): BelongsTo
     {
         return $this->belongsTo(NetworkInventoryDevice::class, 'device_id');
+    }
+
+    public function statusCheckTarget(): BelongsTo
+    {
+        return $this->belongsTo(StatusCheckTarget::class);
     }
 
     public function acknowledgedBy(): BelongsTo

@@ -47,8 +47,8 @@
 **Interfaces:**
 - Produces StatusCheckTarget::results(): HasMany, StatusCheckTarget::device(): BelongsTo, StatusCheckTarget::networkEvents(): HasMany, StatusCheckResult::target(): BelongsTo, and NetworkEvent::statusCheckTarget(): BelongsTo.
 
-- [ ] Write the failing persistence/relationship/migration test.
-- [ ] Run the targeted PHPUnit test and verify it fails because the schema/models are missing.
+- [x] Write the failing persistence/relationship/migration test.
+- [x] Run the targeted PHPUnit test and verify it fails because the schema/models are missing (CI RED: 706 tests, 1 expected failure at line 18).
 - [ ] Add only the three migrations and model relationships required by the test.
 - [ ] Run the targeted test and then the complete Feature suite.
 - [ ] Commit: feat(network): add status check target and result storage.
