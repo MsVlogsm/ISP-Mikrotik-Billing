@@ -199,6 +199,24 @@ class OltCapabilityRegistryTest extends TestCase
         $this->assertSame('configured', $this->capability($registry->forDevice($complete), 'onu_identity')['status']);
     }
 
+
+    public function test_opm_capability_uses_fresh_timestamped_sample_count_when_supplied(): void
+    {
+        $device = $this->device([
+            'vendor' => 'VSOL',
+            'model' => 'V1601E04-DP',
+            'firmware' => 'V1.0.2R',
+        ]);
+        $historical = new OltMonitoringSnapshot;
+        $historical->forceFill(['rx_sample_count' => 117]);
+
+        $matrix = (new OltCapabilityRegistry)->forDevice($device, null, null, $historical, 0, 123);
+        $opm = $this->capability($matrix, 'opm');
+
+        $this->assertStringContainsString('123 fresh timestamped OPM readings', $opm['detail']);
+        $this->assertStringNotContainsString('117 ONU RX samples', $opm['detail']);
+    }
+
     private function device(array $attributes): NetworkInventoryDevice
     {
         $device = new NetworkInventoryDevice;

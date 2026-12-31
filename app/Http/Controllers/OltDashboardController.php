@@ -37,6 +37,7 @@ class OltDashboardController extends Controller
             ->first();
 
         $liveMetricSnapshot = OltLiveMetricSnapshot::where('olt_device_id', $device->id)
+            ->where('poll_status', 'success')
             ->latest('sampled_at')->first();
         $latestFdbSnapshot = NetworkBridgeFdbSnapshot::query()
             ->where('network_inventory_device_id', $device->id)
@@ -59,20 +60,44 @@ class OltDashboardController extends Controller
              COUNT(DISTINCT customer_id) as mapped_customers"
         )->first();
 
+        $opmFreshMinutes = max(1, (int) config('olt_dashboard.opm_fresh_minutes', 30));
+        $opmFreshCutoff = now()->subMinutes($opmFreshMinutes);
+        $goodMinimum = (float) config('olt_dashboard.signal_good_min_dbm', -20);
+        $warningMinimum = (float) config('olt_dashboard.signal_warning_min_dbm', -27);
+        $freshOpmStats = (clone $mappingBase)
+            ->where('opm_last_seen_at', '>=', $opmFreshCutoff)
+            ->whereNotNull('rx_power')
+            ->selectRaw(
+                'COUNT(*) as rx_sample_count,
+                 SUM(CASE WHEN rx_power >= ? THEN 1 ELSE 0 END) as signal_good,
+                 SUM(CASE WHEN rx_power < ? AND rx_power >= ? THEN 1 ELSE 0 END) as signal_warning,
+                 SUM(CASE WHEN rx_power < ? THEN 1 ELSE 0 END) as signal_critical,
+                 AVG(rx_power) as avg_rx_power,
+                 MIN(rx_power) as min_rx_power,
+                 MAX(opm_last_seen_at) as latest_opm_at',
+                [$goodMinimum, $goodMinimum, $warningMinimum, $warningMinimum]
+            )
+            ->first();
+        $freshOpmCount = (int) ($freshOpmStats->rx_sample_count ?? 0);
+        $latestOpmAt = filled($freshOpmStats?->latest_opm_at)
+            ? \Illuminate\Support\Carbon::parse($freshOpmStats->latest_opm_at)
+            : null;
+
         $stats = [
-            'total' => $latestSnapshot?->onu_total ?? $device->onu_total ?? (int) ($mappingCounts->total ?? 0),
-            'online' => $latestSnapshot?->onu_online ?? $device->onu_online ?? (int) ($mappingCounts->online ?? 0),
-            'offline' => $latestSnapshot?->onu_offline ?? (int) ($mappingCounts->offline ?? 0),
-            'unknown' => $latestSnapshot?->onu_unknown ?? (int) ($mappingCounts->unknown ?? 0),
-            'mapped_onus' => $latestSnapshot?->mapped_onus ?? (int) ($mappingCounts->mapped_onus ?? 0),
-            'mapped_customers' => $latestSnapshot?->mapped_customers ?? (int) ($mappingCounts->mapped_customers ?? 0),
-            'rx_sample_count' => $latestSnapshot?->rx_sample_count ?? 0,
-            'signal_good' => $latestSnapshot?->signal_good ?? 0,
-            'signal_warning' => $latestSnapshot?->signal_warning ?? 0,
-            'signal_critical' => $latestSnapshot?->signal_critical ?? 0,
-            'signal_no_sample' => $latestSnapshot?->signal_no_sample ?? (int) ($mappingCounts->total ?? 0),
-            'avg_rx_power' => $latestSnapshot?->avg_rx_power,
-            'min_rx_power' => $latestSnapshot?->min_rx_power,
+            'total' => $liveMetricSnapshot?->onu_total ?? $latestSnapshot?->onu_total ?? $device->onu_total ?? (int) ($mappingCounts->total ?? 0),
+            'online' => $liveMetricSnapshot?->onu_online ?? $latestSnapshot?->onu_online ?? $device->onu_online ?? (int) ($mappingCounts->online ?? 0),
+            'offline' => $liveMetricSnapshot?->onu_offline ?? $latestSnapshot?->onu_offline ?? (int) ($mappingCounts->offline ?? 0),
+            'unknown' => $liveMetricSnapshot?->onu_unknown ?? $latestSnapshot?->onu_unknown ?? (int) ($mappingCounts->unknown ?? 0),
+            'mapped_onus' => (int) ($mappingCounts->mapped_onus ?? 0),
+            'mapping_total' => (int) ($mappingCounts->total ?? 0),
+            'mapped_customers' => $liveMetricSnapshot?->mapped_customers ?? (int) ($mappingCounts->mapped_customers ?? 0),
+            'rx_sample_count' => $freshOpmCount,
+            'signal_good' => (int) ($freshOpmStats->signal_good ?? 0),
+            'signal_warning' => (int) ($freshOpmStats->signal_warning ?? 0),
+            'signal_critical' => (int) ($freshOpmStats->signal_critical ?? 0),
+            'signal_no_sample' => max(0, (int) ($liveMetricSnapshot?->onu_total ?? $latestSnapshot?->onu_total ?? $device->onu_total ?? $mappingCounts->total ?? 0) - $freshOpmCount),
+            'avg_rx_power' => $freshOpmStats?->avg_rx_power !== null ? round((float) $freshOpmStats->avg_rx_power, 2) : null,
+            'min_rx_power' => $freshOpmStats?->min_rx_power !== null ? round((float) $freshOpmStats->min_rx_power, 2) : null,
             'avg_latency_ms' => $latestSnapshot?->avg_latency_ms ?? $device->last_latency_ms,
         ];
 
@@ -82,6 +107,11 @@ class OltDashboardController extends Controller
             'warning' => $signalTotal ? round(($stats['signal_warning'] / $signalTotal) * 100, 1) : 0,
             'critical' => $signalTotal ? round(($stats['signal_critical'] / $signalTotal) * 100, 1) : 0,
         ];
+
+        $historyFreshMinutes = max(10, (int) config('olt_dashboard.snapshot_interval_minutes', 5) * 2);
+        $historyMissing = ! $latestSnapshot;
+        $historyIsStale = $latestSnapshot && $latestSnapshot->sampled_at->lt(now()->subMinutes($historyFreshMinutes));
+        $liveMetricsIsStale = ! $liveMetricSnapshot || $liveMetricSnapshot->sampled_at->lt(now()->subMinutes($historyFreshMinutes));
 
         $history = OltMonitoringSnapshot::where('olt_device_id', $device->id)
             ->where('sampled_at', '>=', now()->subDays(30))
@@ -157,14 +187,7 @@ class OltDashboardController extends Controller
 
         $onus = $onusQuery->paginate(20)->withQueryString();
 
-        $opmFreshMinutes = max(1, (int) config('olt_dashboard.opm_fresh_minutes', 30));
-        $opmFreshCutoff = now()->subMinutes($opmFreshMinutes);
-        $freshOpmCount = (clone $mappingBase)
-            ->where('opm_last_seen_at', '>=', $opmFreshCutoff)
-            ->whereNotNull('rx_power')
-            ->count();
-
-        $alerts = $this->buildAlerts($device, $stats, $latestSnapshot, $latestHealth, $freshOpmCount, $opmFreshMinutes);
+        $alerts = $this->buildAlerts($device, $stats, $latestSnapshot, $latestHealth, $freshOpmCount, $opmFreshMinutes, $historyFreshMinutes);
 
         $liveEvents = NetworkEvent::query()
             ->where('device_id', $device->id)
@@ -180,7 +203,7 @@ class OltDashboardController extends Controller
                 'title' => $event->title,
                 'detail' => trim(($event->message ?: 'OLT telemetry threshold triggered')
                     .' · '.strtoupper($event->status)
-                    .' · '.$event->occurrences.' occurrence(s)'),
+                    .' · '.$event->occurrences.' poll observation(s)'),
             ];
         }
 
@@ -207,7 +230,8 @@ class OltDashboardController extends Controller
             $latestFdbSnapshot,
             $liveMetricSnapshot,
             $latestSnapshot,
-            $ddmReadings
+            $ddmReadings,
+            $freshOpmCount
         );
 
         $deviceInfo = [
@@ -234,6 +258,11 @@ class OltDashboardController extends Controller
             'stats',
             'latestSnapshot',
             'latestHealth',
+            'latestOpmAt',
+            'historyIsStale',
+            'historyMissing',
+            'historyFreshMinutes',
+            'liveMetricsIsStale',
             'liveMetricSnapshot',
             'livePorts',
             'liveMetrics',
@@ -362,7 +391,8 @@ class OltDashboardController extends Controller
         ?OltMonitoringSnapshot $snapshot,
         ?NetworkInventoryHealthCheck $health,
         int $freshOpmCount,
-        int $opmFreshMinutes
+        int $opmFreshMinutes,
+        int $historyFreshMinutes
     ): array {
         $alerts = [];
 
@@ -377,7 +407,7 @@ class OltDashboardController extends Controller
         }
 
         if ((int) $stats['signal_critical'] > 0) {
-            $alerts[] = ['level' => 'critical', 'title' => number_format($stats['signal_critical']).' ONU(s) have critical RX power', 'detail' => 'RX is below '.config('olt_dashboard.signal_warning_min_dbm', -27).' dBm in the latest verified snapshot.'];
+            $alerts[] = ['level' => 'critical', 'title' => number_format($stats['signal_critical']).' ONU(s) have critical RX power', 'detail' => 'Fresh timestamped RX readings are below '.config('olt_dashboard.signal_warning_min_dbm', -27).' dBm within the configured OPM freshness window.'];
         }
 
         if ((int) $stats['signal_warning'] > 0) {
@@ -385,9 +415,9 @@ class OltDashboardController extends Controller
         }
 
         if (! $snapshot) {
-            $alerts[] = ['level' => 'info', 'title' => 'No verified OLT monitoring snapshot yet', 'detail' => 'Use Sync ONU to collect the first read-only inventory snapshot.'];
-        } elseif ($snapshot->sampled_at->lt(now()->subMinutes(10))) {
-            $alerts[] = ['level' => 'warning', 'title' => 'ONU telemetry is stale', 'detail' => 'The last complete read-only inventory snapshot is '.$snapshot->sampled_at->diffForHumans().'.'];
+            $alerts[] = ['level' => 'info', 'title' => 'No complete ONU inventory sync snapshot yet', 'detail' => 'Use Sync ONU to collect the first complete read-only inventory snapshot.'];
+        } elseif ($snapshot->sampled_at->lt(now()->subMinutes($historyFreshMinutes))) {
+            $alerts[] = ['level' => 'warning', 'title' => 'Saved ONU inventory snapshot is stale', 'detail' => 'The last complete read-only inventory sync was '.$snapshot->sampled_at->diffForHumans().'; live interface metrics and timestamped OPM readings are reported separately.'];
         }
 
         if ($freshOpmCount === 0) {
