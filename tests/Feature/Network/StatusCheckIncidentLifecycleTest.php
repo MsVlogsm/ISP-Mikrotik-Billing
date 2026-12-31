@@ -38,7 +38,7 @@ class StatusCheckIncidentLifecycleTest extends TestCase
         ]);
     }
 
-    private function result(string $status): array
+    private function statusResult(string $status): array
     {
         return [
             'status' => $status,
@@ -56,20 +56,20 @@ class StatusCheckIncidentLifecycleTest extends TestCase
         $target = $this->target();
         $manager = app(StatusCheckIncidentManager::class);
 
-        $manager->record($target, $this->result('down'));
+        $manager->record($target, $this->statusResult('down'));
 
         $this->assertDatabaseCount('status_check_results', 1);
         $this->assertSame(1, $target->fresh()->failure_streak);
         $this->assertDatabaseCount('network_events', 0);
 
-        $manager->record($target->fresh(), $this->result('down'));
+        $manager->record($target->fresh(), $this->statusResult('down'));
 
         $event = NetworkEvent::query()->sole();
         $this->assertSame('open', $event->status);
         $this->assertSame('status-check-target:'.$target->id, $event->fingerprint);
         $this->assertSame(1, $event->occurrences);
 
-        $manager->record($target->fresh(), $this->result('down'));
+        $manager->record($target->fresh(), $this->statusResult('down'));
 
         $this->assertSame(1, NetworkEvent::query()->count());
         $this->assertSame($event->id, NetworkEvent::query()->sole()->id);
@@ -83,12 +83,12 @@ class StatusCheckIncidentLifecycleTest extends TestCase
         $target = $this->target();
         $manager = app(StatusCheckIncidentManager::class);
 
-        $manager->record($target, $this->result('down'));
-        $manager->record($target->fresh(), $this->result('down'));
+        $manager->record($target, $this->statusResult('down'));
+        $manager->record($target->fresh(), $this->statusResult('down'));
 
         $event = NetworkEvent::query()->sole();
 
-        $manager->record($target->fresh(), $this->result('up'));
+        $manager->record($target->fresh(), $this->statusResult('up'));
 
         $resolved = $event->fresh();
         $this->assertSame('resolved', $resolved->status);
@@ -96,8 +96,8 @@ class StatusCheckIncidentLifecycleTest extends TestCase
         $this->assertSame(0, $target->fresh()->failure_streak);
         $this->assertNotNull($target->fresh()->last_success_at);
 
-        $manager->record($target->fresh(), $this->result('down'));
-        $manager->record($target->fresh(), $this->result('down'));
+        $manager->record($target->fresh(), $this->statusResult('down'));
+        $manager->record($target->fresh(), $this->statusResult('down'));
 
         $reopened = $event->fresh();
         $this->assertSame('open', $reopened->status);
