@@ -159,6 +159,14 @@ class VsolSnmpReadOnlyAdapter implements OltReadOnlyAdapter
         $result['meta']['hardware_metric_availability'] = $hardwareAvailability;
 
         $result['interfaces'] = $this->discoverInterfaces($host, $community, $timeout, $retries);
+        $result['interfaces'] = $this->enrichSfpDdm(
+            $result['interfaces'],
+            $host,
+            $community,
+            (array) ($profile['sfp_ddm_oids'] ?? []),
+            $timeout,
+            $retries
+        );
         $result['meta']['interface_count'] = count($result['interfaces']);
         $result['meta']['pon_interface_count'] = count(array_filter($result['interfaces'], static fn ($i) => ($i['role'] ?? '') === 'pon'));
         $result['meta']['uplink_interface_count'] = count(array_filter($result['interfaces'], static fn ($i) => str_starts_with((string) ($i['role'] ?? ''), 'uplink_')));
@@ -345,6 +353,111 @@ class VsolSnmpReadOnlyAdapter implements OltReadOnlyAdapter
         unset($row);
         ksort($rows, SORT_NUMERIC);
         return array_values($rows);
+    }
+
+
+    /**
+     * Read live SFP DDM table values and associate them to IF-MIB uplinks by vendor port description.
+     */
+    private function enrichSfpDdm(
+        array $interfaces,
+        string $host,
+        string $community,
+        array $sfpDdmOids,
+        int $timeout,
+        int $retries
+    ): array {
+        $portDescriptionOid = $sfpDdmOids['port_description'] ?? null;
+        if (!is_string($portDescriptionOid) || !$this->validOid($portDescriptionOid)) {
+            return $interfaces;
+        }
+
+        $portDescriptions = [];
+        foreach ($this->walkWithRetry($host, $community, $portDescriptionOid, $timeout, $retries) as $returnedOid => $value) {
+            $index = $this->oidIndex((string) $returnedOid, $portDescriptionOid);
+            if ($index === null || !ctype_digit($index)) {
+                continue;
+            }
+
+            $description = trim((string) $this->cleanSnmpValue($value));
+            if ($description !== '') {
+                $portDescriptions[$index] = $description;
+            }
+        }
+
+        if (!$portDescriptions) {
+            return $interfaces;
+        }
+
+        $ddmColumnKeys = [
+            'temperature_c' => 'temperature_c',
+            'supply_voltage_v' => 'supply_voltage_v',
+            'laser_bias_ma' => 'laser_bias_ma',
+            'tx_power_dbm' => 'tx_power_dbm',
+        ];
+        $ddmValues = [];
+
+        foreach ($ddmColumnKeys as $field => $oidKey) {
+            $baseOid = $sfpDdmOids[$oidKey] ?? null;
+            if (!is_string($baseOid) || !$this->validOid($baseOid)) {
+                continue;
+            }
+
+            foreach ($this->walkWithRetry($host, $community, $baseOid, $timeout, $retries) as $returnedOid => $value) {
+                $index = $this->oidIndex((string) $returnedOid, $baseOid);
+                if ($index === null || !ctype_digit($index)) {
+                    continue;
+                }
+
+                $ddmValues[$index][$field] = $this->cleanSnmpValue($value);
+            }
+        }
+
+        return $this->attachSfpDdmToInterfaces($interfaces, $portDescriptions, $ddmValues);
+    }
+
+    /**
+     * Attach DDM by the vendor's uplink port description, never by a coincidental IF-MIB index.
+     */
+    private function attachSfpDdmToInterfaces(array $interfaces, array $portDescriptions, array $ddmValues): array
+    {
+        foreach ($interfaces as &$interface) {
+            if (!str_starts_with((string) ($interface['role'] ?? ''), 'uplink_')) {
+                continue;
+            }
+
+            $interfaceDescription = trim((string) ($interface['description'] ?? ''));
+            if ($interfaceDescription === '') {
+                continue;
+            }
+
+            foreach ($portDescriptions as $index => $description) {
+                if (strcasecmp(trim((string) $description), $interfaceDescription) !== 0) {
+                    continue;
+                }
+
+                $values = (array) ($ddmValues[(string) $index] ?? []);
+                $normalized = [
+                    'tx_power_dbm' => $this->boundedMetric($this->normalizeMetric($values['tx_power_dbm'] ?? null), -40, 20),
+                    'temperature_c' => $this->boundedMetric($this->normalizeMetric($values['temperature_c'] ?? null), -40, 125),
+                    'supply_voltage_v' => $this->boundedMetric($this->normalizeMetric($values['supply_voltage_v'] ?? null), 0, 10),
+                    'laser_bias_ma' => $this->boundedMetric($this->normalizeMetric($values['laser_bias_ma'] ?? null), 0, 200),
+                ];
+
+                if (!count(array_filter($normalized, static fn ($value) => $value !== null))) {
+                    continue;
+                }
+
+                foreach ($normalized as $field => $value) {
+                    $interface[$field] = $value;
+                }
+                $interface['sfp_ddm_source'] = 'vsol-snmp-uplink-ddm-table';
+                break;
+            }
+        }
+        unset($interface);
+
+        return $interfaces;
     }
 
     /** The V1.0.2R distance table is indexed by PON.ONU-ID, unlike authInfo's row suffix. */
@@ -752,6 +865,15 @@ class VsolSnmpReadOnlyAdapter implements OltReadOnlyAdapter
         }
 
         return null;
+    }
+
+    private function boundedMetric(?float $value, float $minimum, float $maximum): ?float
+    {
+        if ($value === null || $value < $minimum || $value > $maximum) {
+            return null;
+        }
+
+        return $value;
     }
 
     private function storedCommunity(NetworkInventoryDevice $device): string
