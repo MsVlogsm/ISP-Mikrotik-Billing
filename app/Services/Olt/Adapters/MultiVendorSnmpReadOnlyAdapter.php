@@ -135,6 +135,19 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
                     : 'No SFP DDM OIDs are configured for this model/firmware/transceiver.',
             ];
 
+            $boardMetricOids = (array) ($profile['board_metrics_oids'] ?? []);
+            if ($boardMetricOids !== []) {
+                $result['device']['boards'] = $this->discoverBoardMetrics($boardMetricOids, $onuTimeout, $onuRetries);
+                $result['meta']['board_count'] = count($result['device']['boards']);
+            }
+            $framePowerOid = $profile['frame_power_oid'] ?? null;
+            if (is_string($framePowerOid) && preg_match('/^\\.?\\d+(?:\\.\\d+)*$/', trim($framePowerOid))) {
+                $framePower = $this->numeric($this->clean($this->snmp->get(trim($framePowerOid))));
+                $result['device']['frame_power_w'] = $framePower !== null && $framePower >= 0 && $framePower < 100000
+                    ? round($framePower, 2)
+                    : null;
+            }
+
             // Vendor/model-specific hardware OIDs must be explicitly configured;
             // no guessed enterprise OIDs are used for chassis metrics.
             $hardwareOids = is_array($config['hardware_oids'] ?? null) ? $config['hardware_oids'] : [];
@@ -159,13 +172,40 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
             $onuConfig = $config['onu_oids'] ?? ($profile['onu_oids'] ?? []);
             if (is_array($onuConfig) && $onuConfig) {
                 $requireExplicitIdentity = strtoupper(trim((string) $device->vendor)) === 'GENERIC';
+                $powerDivisors = is_array($config['onu_power_divisors'] ?? null)
+                    ? $config['onu_power_divisors']
+                    : (array) ($profile['onu_power_divisors'] ?? []);
                 $result['onus'] = $this->discoverOnus(
                     $onuConfig,
                     $onuTimeout,
                     $onuRetries,
                     $requireExplicitIdentity,
-                    is_array($config['onu_power_divisors'] ?? null) ? $config['onu_power_divisors'] : []
+                    $powerDivisors
                 );
+                if (($profile['key'] ?? null) === 'huawei_ma5800_x7_v100r019c11_sph303') {
+                    foreach ($result['onus'] as &$onu) {
+                        $onu = $this->normalizeHuaweiOntTelemetry($onu);
+                    }
+                    unset($onu);
+
+                    $interfacesByIndex = [];
+                    foreach ($result['interfaces'] as $interface) {
+                        $ifIndex = (int) ($interface['if_index'] ?? 0);
+                        if ($ifIndex > 0 && trim((string) ($interface['description'] ?? '')) !== '') {
+                            $interfacesByIndex[(string) $ifIndex] = $interface['description'];
+                        }
+                    }
+                    foreach ($result['onus'] as &$onu) {
+                        $ponIfIndex = trim((string) ($onu['pon_port'] ?? ''));
+                        if ($ponIfIndex !== '' && ctype_digit($ponIfIndex)) {
+                            $onu['pon_if_index'] = (int) $ponIfIndex;
+                            if (isset($interfacesByIndex[$ponIfIndex])) {
+                                $onu['pon_interface'] = $interfacesByIndex[$ponIfIndex];
+                            }
+                        }
+                    }
+                    unset($onu);
+                }
                 $result['meta']['onu_count'] = count($result['onus']);
             }
 
@@ -206,7 +246,26 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
         }
         $profiles = [
             'BDCOM' => ['key' => 'bdcom_epon', 'enterprise_oid' => '1.3.6.1.4.1.3320.101', 'source' => 'BDCOM P3616-2TE EPON NMS MIB', 'oids' => ['sysDescr' => '1.3.6.1.2.1.1.1.0', 'sysUpTime' => '1.3.6.1.2.1.1.3.0'], 'onu_oids' => ['onu_id' => '1.3.6.1.4.1.3320.101.10.1.1.3', 'onu_vendor' => '1.3.6.1.4.1.3320.101.10.1.1.1', 'onu_model' => '1.3.6.1.4.1.3320.101.10.1.1.2', 'status' => '1.3.6.1.4.1.3320.101.10.1.1.26', 'distance' => '1.3.6.1.4.1.3320.101.10.1.1.27', 'onu_uptime' => '1.3.6.1.4.1.3320.101.10.1.1.80', 'onu_mac' => '1.3.6.1.4.1.3320.101.10.4.1.1', 'rx_power' => '1.3.6.1.4.1.3320.101.10.5.1.5', 'tx_power' => '1.3.6.1.4.1.3320.101.10.5.1.6', '__table_root' => '1.3.6.1.4.1.3320.101.10.1.1', '__column_map' => [1 => 'onu_vendor', 2 => 'onu_model', 3 => 'onu_id', 27 => 'distance']]],
-            'HUAWEI' => ['key' => 'huawei', 'enterprise_oid' => '1.3.6.1.4.1.2011', 'source' => 'Huawei private MIB + standard system OIDs', 'oids' => ['sysDescr' => '1.3.6.1.2.1.1.1.0', 'sysUpTime' => '1.3.6.1.2.1.1.3.0', 'onuStatus' => '1.3.6.1.4.1.2011.6.128.1.1.2.62.1.22'], 'onu_oids' => ['onu_serial' => '1.3.6.1.4.1.2011.6.128.1.1.2.43.1.3', 'status' => '1.3.6.1.4.1.2011.6.128.1.1.2.62.1.22', 'rx_power' => '1.3.6.1.4.1.2011.6.128.1.1.2.51.1.4']],
+            'HUAWEI' => [
+                'key' => 'huawei',
+                'enterprise_oid' => '1.3.6.1.4.1.2011',
+                'source' => 'Huawei private MIB + standard system OIDs',
+                'oids' => [
+                    'sysDescr' => '1.3.6.1.2.1.1.1.0',
+                    'sysUpTime' => '1.3.6.1.2.1.1.3.0',
+                ],
+                'onu_oids' => [],
+                'onu_power_divisors' => ['tx_power' => 100, 'rx_power' => 100],
+                'board_metrics_oids' => [
+                    'cpu_percent' => '1.3.6.1.4.1.2011.2.6.7.1.1.2.1.5',
+                    'memory_percent' => '1.3.6.1.4.1.2011.2.6.7.1.1.2.1.6',
+                    'board_name' => '1.3.6.1.4.1.2011.2.6.7.1.1.2.1.7',
+                    'online_state' => '1.3.6.1.4.1.2011.2.6.7.1.1.2.1.8',
+                    'temperature_raw' => '1.3.6.1.4.1.2011.2.6.7.1.1.2.1.10',
+                    'power_w' => '1.3.6.1.4.1.2011.2.6.7.1.1.2.1.11',
+                ],
+                'frame_power_oid' => '1.3.6.1.4.1.2011.2.6.7.1.1.1.1.11.0',
+            ],
             'VSOL' => ['key' => 'vsol', 'enterprise_oid' => '1.3.6.1.4.1.37950', 'source' => 'VSOL V1601E/V1600D EPON authInfo2Table validated by read-only SNMP', 'oids' => ['sysDescr' => '1.3.6.1.2.1.1.1.0', 'sysUpTime' => '1.3.6.1.2.1.1.3.0'], 'onu_oids' => ['pon_port' => '1.3.6.1.4.1.37950.1.1.5.12.1.25.1.1', 'onu_id' => '1.3.6.1.4.1.37950.1.1.5.12.1.25.1.2', 'llid' => '1.3.6.1.4.1.37950.1.1.5.12.1.25.1.3', 'status' => '1.3.6.1.4.1.37950.1.1.5.12.1.25.1.4', 'onu_mac' => '1.3.6.1.4.1.37950.1.1.5.12.1.25.1.5', 'onu_type' => '1.3.6.1.4.1.37950.1.1.5.12.1.25.1.6', 'onu_model' => '1.3.6.1.4.1.37950.1.1.5.12.1.25.1.13', 'distance' => '1.3.6.1.4.1.37950.1.1.5.12.1.25.1.17', 'tx_power' => '1.3.6.1.4.1.37950.1.1.5.12.2.1.8.1.6', 'rx_power' => '1.3.6.1.4.1.37950.1.1.5.12.2.1.8.1.7']],
             'C-DATA' => ['key' => 'cdata', 'enterprise_oid' => '1.3.6.1.4.1.25355', 'source' => 'C-Data GPON profile + standard system OIDs', 'oids' => ['sysDescr' => '1.3.6.1.2.1.1.1.0', 'sysUpTime' => '1.3.6.1.2.1.1.3.0'], 'onu_oids' => ['onu_name' => '1.3.6.1.4.1.25355.3.3.1.1.1.2', 'onu_serial' => '1.3.6.1.4.1.25355.3.3.1.1.1.5', 'status' => '1.3.6.1.4.1.25355.3.3.1.1.1.11', 'tx_power' => '1.3.6.1.4.1.25355.3.3.1.1.4.1.2', 'rx_power' => '1.3.6.1.4.1.25355.3.3.1.1.4.1.1']],
             'HSGQ' => ['key' => 'hsgq', 'enterprise_oid' => null, 'source' => 'HSGQ model-specific MIB/configuration; no unverified ONU OIDs embedded', 'oids' => ['sysDescr' => '1.3.6.1.2.1.1.1.0', 'sysUpTime' => '1.3.6.1.2.1.1.3.0'], 'onu_oids' => []],
@@ -230,8 +289,25 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
             'VSOL' => in_array($firmware, ['V1.0.2R'], true)
                 && (str_contains($model, 'V1600D4') || str_contains($model, 'V1601E')),
             'BDCOM' => str_contains($model, 'P3616-2TE'),
+            'HUAWEI' => str_contains($model, 'MA5800-X7')
+                && str_contains($firmware, 'MA5800V100R019C11')
+                && str_contains($firmware, 'SPH303'),
             default => false,
         };
+
+        if ($vendor === 'HUAWEI' && $privateMibVerified) {
+            $profile['key'] = 'huawei_ma5800_x7_v100r019c11_sph303';
+            $profile['source'] = 'Huawei MA5800-X7 / V100R019C11 SPH303 HWMUSA-DEV-MIB + HUAWEI-XPON-MIB; live SNMP verified 2027-01-01';
+            $profile['onu_oids'] = [
+                'status' => '1.3.6.1.4.1.2011.6.128.1.1.2.46.1.15',
+                'temperature_c' => '1.3.6.1.4.1.2011.6.128.1.1.2.51.1.1',
+                'bias_current_ma' => '1.3.6.1.4.1.2011.6.128.1.1.2.51.1.2',
+                'tx_power' => '1.3.6.1.4.1.2011.6.128.1.1.2.51.1.3',
+                'rx_power' => '1.3.6.1.4.1.2011.6.128.1.1.2.51.1.4',
+                'voltage_mv' => '1.3.6.1.4.1.2011.6.128.1.1.2.51.1.5',
+                'olt_rx_power_raw' => '1.3.6.1.4.1.2011.6.128.1.1.2.51.1.6',
+            ];
+        }
 
         if (! $privateMibVerified) {
             $profile['key'] = strtolower($vendor).'_family_standard_only';
@@ -242,6 +318,7 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
                 array_flip(['sysDescr', 'sysUpTime'])
             );
             $profile['onu_oids'] = [];
+            unset($profile['board_metrics_oids'], $profile['frame_power_oid']);
         }
 
         return $profile;
@@ -250,6 +327,109 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
     private function mergedOids(array $profile, array $config): array
     {
         return array_merge($profile['oids'] ?? [], is_array($config['oids'] ?? null) ? $config['oids'] : []);
+    }
+
+    /**
+     * Read the Huawei HWMUSA-DEV-MIB board table using its frame/slot index.
+     * Board temperature is kept raw because the published MIB does not define
+     * its unit; invalid CPU/RAM and temperature sentinels remain null.
+     */
+    private function discoverBoardMetrics(array $oids, int $timeout, int $retries): array
+    {
+        $columns = [
+            'cpu_percent' => 'cpu_percent',
+            'memory_percent' => 'memory_percent',
+            'board_name' => 'board_name',
+            'online_state' => 'online_state',
+            'temperature_raw' => 'temperature_raw',
+            'power_w' => 'power_w',
+        ];
+        $rows = [];
+
+        foreach ($columns as $field => $oidKey) {
+            $baseOid = trim((string) ($oids[$oidKey] ?? ''));
+            if ($baseOid === '' || ! preg_match('/^\\.?\\d+(?:\\.\\d+)*$/', $baseOid)) {
+                continue;
+            }
+
+            $walk = $this->snmp->walk($baseOid);
+            if (! is_array($walk)) {
+                continue;
+            }
+
+            foreach ($walk as $returnedOid => $raw) {
+                $suffix = $this->oidIndex((string) $returnedOid, $baseOid);
+                if ($suffix === null || ! preg_match('/^\\d+\\.\\d+$/', $suffix)) {
+                    continue;
+                }
+
+                $value = $this->clean($raw);
+                if ($field === 'board_name') {
+                    $rows[$suffix][$field] = trim((string) $value);
+                    continue;
+                }
+
+                $number = $this->numeric($value);
+                if ($number === null || ! is_finite($number)) {
+                    $rows[$suffix][$field] = null;
+                    continue;
+                }
+
+                $rows[$suffix][$field] = match ($field) {
+                    'cpu_percent', 'memory_percent' => ($number >= 0 && $number <= 100) ? round($number, 2) : null,
+                    'online_state' => match ((int) $number) {
+                        1 => 'online',
+                        2 => 'offline',
+                        3 => 'unmanageable',
+                        default => 'unknown',
+                    },
+                    'temperature_raw' => ($number !== 2147483647.0) ? round($number, 2) : null,
+                    'power_w' => ($number >= 0 && $number < 100000) ? round($number, 2) : null,
+                    default => null,
+                };
+            }
+        }
+
+        foreach ($rows as $index => &$row) {
+            [$frameIndex, $slotIndex] = array_map('intval', explode('.', $index, 2));
+            $row['table_index'] = $index;
+            $row['frame_index'] = $frameIndex;
+            $row['slot_index'] = $slotIndex;
+            $row['board_name'] = trim((string) ($row['board_name'] ?? ''));
+            $row['online_state'] = $row['online_state'] ?? 'unknown';
+            $row['cpu_percent'] = $row['cpu_percent'] ?? null;
+            $row['memory_percent'] = $row['memory_percent'] ?? null;
+            $row['temperature_raw'] = $row['temperature_raw'] ?? null;
+            $row['power_w'] = $row['power_w'] ?? null;
+        }
+        unset($row);
+
+        uksort($rows, static function ($left, $right) {
+            [$leftFrame, $leftSlot] = array_map('intval', explode('.', $left, 2));
+            [$rightFrame, $rightSlot] = array_map('intval', explode('.', $right, 2));
+            return [$leftFrame, $leftSlot] <=> [$rightFrame, $rightSlot];
+        });
+
+        return array_values($rows);
+    }
+
+    private function normalizeHuaweiOntTelemetry(array $onu): array
+    {
+        $temperature = $this->boundedNumeric($onu['temperature_c'] ?? null, -40, 150);
+        $bias = $this->boundedNumeric($onu['bias_current_ma'] ?? null, 0, 200);
+        $voltageMv = $this->boundedNumeric($onu['voltage_mv'] ?? null, 0, 10000);
+        $oltRxRaw = $this->boundedNumeric($onu['olt_rx_power_raw'] ?? null, 4000, 13000);
+
+        $onu['temperature_c'] = $temperature;
+        $onu['bias_current_ma'] = $bias;
+        $onu['supply_voltage_v'] = $voltageMv !== null ? round($voltageMv / 1000, 3) : null;
+        $onu['olt_rx_power_dbm'] = $oltRxRaw !== null
+            ? round(($oltRxRaw - 10000) / 100, 2)
+            : null;
+
+        unset($onu['voltage_mv'], $onu['olt_rx_power_raw']);
+
+        return $onu;
     }
 
     /** Generic interface inventory from standard IF-MIB. */
@@ -279,7 +459,7 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
         }
         foreach ($rows as $index => &$row) {
             $description = trim((string) ($row['description'] ?? ''));
-            if (preg_match('/^EPON\d+\/\d+$/i', $description)) {
+            if (preg_match('/^(?:EPON\d+\/\d+|GPON\s+\d+\/\d+)$/i', $description)) {
                 $role = 'pon';
             } elseif (preg_match('/^EPON\d+\/\d+:\d+$/i', $description)) {
                 $role = 'onu';
@@ -445,6 +625,16 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
         }
 
         return null;
+    }
+
+    private function boundedNumeric(mixed $value, float $minimum, float $maximum): ?float
+    {
+        $number = $this->numeric($this->clean($value));
+        if ($number === null || ! is_finite($number) || $number === 2147483647.0 || $number < $minimum || $number > $maximum) {
+            return null;
+        }
+
+        return round($number, 2);
     }
 
     private function discoverOnus(array $onuConfig, int $timeout, int $retries, bool $requireExplicitIdentity = false, array $powerDivisors = []): array
