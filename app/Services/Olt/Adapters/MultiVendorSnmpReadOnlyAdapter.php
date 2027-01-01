@@ -329,7 +329,7 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
         if ($vendor === 'BDCOM' && $privateMibVerified && str_contains($model, 'P3608B')) {
             $profile['key'] = 'bdcom_p3608b_10_1_0f_build_144727';
             $profile['enterprise_oid'] = '1.3.6.1.4.1.3320';
-            $profile['source'] = 'BDCOM P3608B EPON MIB; llidOnlineInfoStatus and opModuleTxPower/opModuleRxPower columns on 10.1.0F Build 144727';
+            $profile['source'] = 'BDCOM P3608B 10.1.0F Build 144727; status/TX live verified; RX column read with bounded GETBULK by ONU ifIndex and invalid values rejected';
             $profile['onu_oids'] = [
                 'status_raw' => '1.3.6.1.4.1.3320.101.11.4.1.5',
             ];
