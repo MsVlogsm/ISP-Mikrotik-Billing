@@ -156,16 +156,43 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
             }
             $result['meta']['hardware_metric_availability'] = $hardwareAvailability;
 
-            $onuConfig = $config['onu_oids'] ?? ($profile['onu_oids'] ?? []);
+            $isBdcomP3608BProfile = ($profile['key'] ?? null) === 'bdcom_p3608b_10_1_0f_build_144727';
+            $onuConfig = $isBdcomP3608BProfile
+                ? (array) ($profile['onu_oids'] ?? [])
+                : ($config['onu_oids'] ?? ($profile['onu_oids'] ?? []));
             if (is_array($onuConfig) && $onuConfig) {
                 $requireExplicitIdentity = strtoupper(trim((string) $device->vendor)) === 'GENERIC';
+                $powerDivisors = is_array($config['onu_power_divisors'] ?? null)
+                    ? $config['onu_power_divisors']
+                    : (array) ($profile['onu_power_divisors'] ?? []);
                 $result['onus'] = $this->discoverOnus(
                     $onuConfig,
                     $onuTimeout,
                     $onuRetries,
                     $requireExplicitIdentity,
-                    is_array($config['onu_power_divisors'] ?? null) ? $config['onu_power_divisors'] : []
+                    $powerDivisors
                 );
+
+                if ($isBdcomP3608BProfile) {
+                    $txPowerByIfIndex = $this->readIndexedNumericValues($profile['opm_oids']['tx_power'] ?? null);
+                    $result['onus'] = $this->mapBdcomEponOnus(
+                        $result['onus'],
+                        $result['interfaces'],
+                        $txPowerByIfIndex
+                    );
+                    $txCount = count(array_filter($result['onus'], static fn ($onu) => is_numeric($onu['tx_power'] ?? null)));
+                    $result['meta']['opm_tx_count'] = $txCount;
+                    $result['meta']['opm_rx_count'] = 0;
+                    $result['meta']['opm_tx_coverage'] = count($result['onus']) > 0
+                        ? round(($txCount / count($result['onus'])) * 100, 1)
+                        : 0;
+                    $result['meta']['opm_rx_coverage'] = 0;
+                    $result['meta']['opm_status'] = $txCount > 0 ? 'partial' : 'not_ready';
+                    $result['meta']['opm_message'] = $txCount > 0
+                        ? "BDCOM EPON returned ONU TX readings for {$txCount}/".count($result['onus'])." rows; RX readings remain unavailable on this firmware."
+                        : 'BDCOM EPON ONU inventory was read, but no usable optical TX readings were returned.';
+                }
+
                 $result['meta']['onu_count'] = count($result['onus']);
             }
 
@@ -229,9 +256,24 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
         $privateMibVerified = match ($vendor) {
             'VSOL' => in_array($firmware, ['V1.0.2R'], true)
                 && (str_contains($model, 'V1600D4') || str_contains($model, 'V1601E')),
-            'BDCOM' => str_contains($model, 'P3616-2TE'),
+            'BDCOM' => str_contains($model, 'P3616-2TE')
+                || (str_contains($model, 'P3608B')
+                    && str_contains($firmware, '10.1.0F')
+                    && str_contains($firmware, '144727')),
             default => false,
         };
+
+        if ($vendor === 'BDCOM' && $privateMibVerified && str_contains($model, 'P3608B')) {
+            $profile['key'] = 'bdcom_p3608b_10_1_0f_build_144727';
+            $profile['enterprise_oid'] = '1.3.6.1.4.1.3320';
+            $profile['source'] = 'BDCOM P3608B EPON MIB; llidOnlineInfoStatus and opModuleTxPower live verified on 10.1.0F Build 144727';
+            $profile['onu_oids'] = [
+                'status_raw' => '1.3.6.1.4.1.3320.101.11.4.1.5',
+            ];
+            $profile['opm_oids'] = [
+                'tx_power' => '1.3.6.1.4.1.3320.101.10.5.1.6',
+            ];
+        }
 
         if (! $privateMibVerified) {
             $profile['key'] = strtolower($vendor).'_family_standard_only';
@@ -250,6 +292,137 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
     private function mergedOids(array $profile, array $config): array
     {
         return array_merge($profile['oids'] ?? [], is_array($config['oids'] ?? null) ? $config['oids'] : []);
+    }
+
+    private function interfaceRole(string $description): string
+    {
+        if (preg_match('/^EPON\d+\/\d+$/i', $description)) {
+            return 'pon';
+        }
+        if (preg_match('/^EPON\d+\/\d+:\d+$/i', $description)) {
+            return 'onu';
+        }
+        if (preg_match('/^GE\d+\/\d+$/i', $description)
+            || preg_match('/^GIGA(?:BIT)?ETHERNET\d+\/\d+$/i', $description)) {
+            return 'uplink_ge';
+        }
+        if (preg_match('/^T?GIGA(?:BIT)?ETHERNET\d+\/\d+$/i', $description)
+            && str_starts_with(strtoupper($description), 'T')) {
+            return 'uplink_sfp';
+        }
+        if (preg_match('/^(XGE|10GE|SFP\+?)\d*\/\d+$/i', $description)) {
+            return 'uplink_sfp';
+        }
+
+        return 'other';
+    }
+
+    private function readIndexedNumericValues(?string $baseOid): array
+    {
+        $baseOid = trim((string) $baseOid);
+        if ($baseOid === '' || ! preg_match('/^\.?\d+(?:\.\d+)*$/', $baseOid)) {
+            return [];
+        }
+
+        $walk = $this->snmp->walk($baseOid);
+        if (! is_array($walk)) {
+            return [];
+        }
+
+        $values = [];
+        foreach ($walk as $returnedOid => $raw) {
+            $index = $this->oidIndex((string) $returnedOid, $baseOid);
+            if ($index === null || ! ctype_digit($index)) {
+                continue;
+            }
+
+            $number = $this->numeric($this->clean($raw));
+            if ($number !== null && is_finite($number)) {
+                $values[$index] = $number;
+            }
+        }
+
+        return $values;
+    }
+
+    /**
+     * Join BDCOM EPON status rows (PON ifIndex.ONU number) to virtual ONU
+     * interfaces (ifIndex), then apply the documented 0.1 dBm TX scale.
+     */
+    private function mapBdcomEponOnus(array $onus, array $interfaces, array $txPowerByIfIndex): array
+    {
+        $ponPortsByIfIndex = [];
+        $onuInterfacesByPortAndId = [];
+
+        foreach ($interfaces as $interface) {
+            $ifIndex = (int) ($interface['if_index'] ?? 0);
+            if ($ifIndex <= 0) {
+                continue;
+            }
+
+            $description = trim((string) ($interface['description'] ?? ''), " \t\n\r\0\x0B\"");
+            if (preg_match('/^EPON\d+\/(\d+)$/i', $description, $matches)) {
+                $ponPortsByIfIndex[(string) $ifIndex] = $matches[1];
+            } elseif (preg_match('/^EPON\d+\/(\d+):(\d+)$/i', $description, $matches)) {
+                $onuInterfacesByPortAndId[$matches[1].'|'.$matches[2]] = $interface;
+            }
+        }
+
+        foreach ($onus as &$onu) {
+            $parts = explode('.', (string) ($onu['snmp_index'] ?? ''));
+            if (count($parts) !== 2 || ! ctype_digit($parts[0]) || ! ctype_digit($parts[1])) {
+                $onu['pon_port'] = null;
+                $onu['tx_power'] = null;
+                continue;
+            }
+
+            [$ponIfIndex, $onuId] = $parts;
+            $ponNumber = $ponPortsByIfIndex[$ponIfIndex] ?? null;
+            $onuInterface = $ponNumber !== null
+                ? ($onuInterfacesByPortAndId[$ponNumber.'|'.$onuId] ?? null)
+                : null;
+            $onuIfIndex = (int) ($onuInterface['if_index'] ?? 0);
+            $operStatus = (string) ($onuInterface['oper_status'] ?? 'unknown');
+            $rawStatus = $this->numeric($onu['status_raw'] ?? null);
+            $bindingStatus = match ($rawStatus !== null ? (int) $rawStatus : -1) {
+                0 => 'authenticated',
+                1 => 'registered',
+                2 => 'deregistered',
+                3 => 'discovered',
+                4 => 'lost',
+                5 => 'auto_configured',
+                255 => 'unknown',
+                default => 'unknown',
+            };
+
+            $onu['pon_if_index'] = (int) $ponIfIndex;
+            $onu['pon_port'] = $ponNumber !== null ? 'EPON0/'.$ponNumber : null;
+            $onu['onu_id'] = $onuId;
+            $onu['onu_if_index'] = $onuIfIndex > 0 ? $onuIfIndex : null;
+            $onu['oper_status'] = $operStatus;
+            $onu['bdcom_binding_status'] = $bindingStatus;
+            $onu['status'] = match ($bindingStatus) {
+                'registered', 'authenticated' => 'online',
+                'deregistered', 'lost' => 'offline',
+                'auto_configured' => $operStatus === 'up' ? 'online' : 'unknown',
+                default => 'unknown',
+            };
+
+            $txRaw = $onuIfIndex > 0 ? ($txPowerByIfIndex[(string) $onuIfIndex] ?? null) : null;
+            $txPower = $txRaw !== null ? (float) $txRaw : null;
+            $onu['tx_power'] = $txPower !== null && $txPower > 0 && $txPower <= 300
+                ? round($txPower / 10, 1)
+                : null;
+            $onu['rx_power'] = null;
+            if ($onu['tx_power'] !== null) {
+                $onu['opm_source'] = 'bdcom-snmp-opmodule-tx-power';
+            }
+
+            unset($onu['status_raw']);
+        }
+        unset($onu);
+
+        return $onus;
     }
 
     /** Generic interface inventory from standard IF-MIB. */
@@ -278,18 +451,8 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
             }
         }
         foreach ($rows as $index => &$row) {
-            $description = trim((string) ($row['description'] ?? ''));
-            if (preg_match('/^EPON\d+\/\d+$/i', $description)) {
-                $role = 'pon';
-            } elseif (preg_match('/^EPON\d+\/\d+:\d+$/i', $description)) {
-                $role = 'onu';
-            } elseif (preg_match('/^(GE|GIGABITETHERNET)\d+\/\d+$/i', $description)) {
-                $role = 'uplink_ge';
-            } elseif (preg_match('/^(XGE|10GE|SFP\+?)\d*\/\d+$/i', $description)) {
-                $role = 'uplink_sfp';
-            } else {
-                $role = 'other';
-            }
+            $description = trim((string) ($row['description'] ?? ''), " \t\n\r\0\x0B\"");
+            $role = $this->interfaceRole($description);
             $row['if_index'] = (int) $index;
             $row['description'] = $description;
             $row['role'] = $role;
