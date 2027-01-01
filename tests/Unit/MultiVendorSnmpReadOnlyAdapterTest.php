@@ -54,6 +54,26 @@ class MultiVendorSnmpReadOnlyAdapterTest extends TestCase
         $this->assertSame('1.3.6.1.4.1.2011.2.6.7.1.1.1.1.11.0', $profile['frame_power_oid']);
     }
 
+    public function test_huawei_ma5800_x7_unknown_firmware_keeps_private_oids_disabled(): void
+    {
+        $adapter = new MultiVendorSnmpReadOnlyAdapter;
+        $method = new \ReflectionMethod(MultiVendorSnmpReadOnlyAdapter::class, 'profile');
+        $device = new NetworkInventoryDevice([
+            'type' => 'olt',
+            'vendor' => 'Huawei',
+            'model' => 'MA5800-X7',
+            'firmware' => 'UNKNOWN',
+        ]);
+
+        $profile = $method->invoke($adapter, $device);
+
+        $this->assertSame('huawei_family_standard_only', $profile['key']);
+        $this->assertNull($profile['enterprise_oid']);
+        $this->assertSame([], $profile['onu_oids']);
+        $this->assertArrayNotHasKey('board_metrics_oids', $profile);
+        $this->assertArrayNotHasKey('frame_power_oid', $profile);
+    }
+
     public function test_huawei_ont_telemetry_converts_units_and_keeps_invalid_sentinels_null(): void
     {
         $adapter = new MultiVendorSnmpReadOnlyAdapter;
