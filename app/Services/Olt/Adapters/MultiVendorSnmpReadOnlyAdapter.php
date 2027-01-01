@@ -503,7 +503,7 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
                 : null;
             $rxRaw = $onuIfIndex > 0 ? ($rxPowerByIfIndex[(string) $onuIfIndex] ?? null) : null;
             $rxPower = $rxRaw !== null ? (float) $rxRaw : null;
-            $onu['rx_power'] = $rxPower !== null && $rxPower >= -400 && $rxPower <= 0 && $rxPower !== -1
+            $onu['rx_power'] = $rxPower !== null && $rxPower >= -400 && $rxPower <= 0 && $rxPower !== -1.0
                 ? round($rxPower / 10, 1)
                 : null;
             if ($onu['tx_power'] !== null || $onu['rx_power'] !== null) {
