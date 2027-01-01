@@ -459,7 +459,7 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
         }
         foreach ($rows as $index => &$row) {
             $description = trim((string) ($row['description'] ?? ''));
-            if (preg_match('/^(?:EPON\d+\/\d+|GPON\s+\d+\/\d+)$/i', $description)) {
+            if (preg_match('/^EPON\d+\/\d+$/i', $description) || preg_match('/GPON(?:_UNI)?\s+\d+\/\d+$/i', $description)) {
                 $role = 'pon';
             } elseif (preg_match('/^EPON\d+\/\d+:\d+$/i', $description)) {
                 $role = 'onu';
