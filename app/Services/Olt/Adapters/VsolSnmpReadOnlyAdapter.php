@@ -867,6 +867,15 @@ class VsolSnmpReadOnlyAdapter implements OltReadOnlyAdapter
         return null;
     }
 
+    private function boundedMetric(?float $value, float $minimum, float $maximum): ?float
+    {
+        if ($value === null || $value < $minimum || $value > $maximum) {
+            return null;
+        }
+
+        return $value;
+    }
+
     private function storedCommunity(NetworkInventoryDevice $device): string
     {
         $raw = $device->getRawOriginal('snmp_community');

@@ -106,11 +106,13 @@ class VsolSnmpOidProfileTest extends TestCase
         $interfaces = [
             ['if_index' => 101, 'description' => 'GE0/1', 'role' => 'uplink_ge'],
             ['if_index' => 102, 'description' => 'GE0/2', 'role' => 'uplink_ge'],
+            ['if_index' => 103, 'description' => 'GE0/3', 'role' => 'uplink_ge'],
             ['if_index' => 1, 'description' => 'EPON0/1', 'role' => 'pon'],
         ];
         $portDescriptions = [
             '1' => 'GE0/1',
             '2' => 'GE0/2',
+            '3' => 'GE0/3',
         ];
         $ddmValues = [
             '1' => [
@@ -124,6 +126,12 @@ class VsolSnmpOidProfileTest extends TestCase
                 'supply_voltage_v' => 'N/A',
                 'laser_bias_ma' => 'N/A',
                 'tx_power_dbm' => 'N/A',
+            ],
+            '3' => [
+                'temperature_c' => '200 .C',
+                'supply_voltage_v' => '99 V',
+                'laser_bias_ma' => '999 mA',
+                'tx_power_dbm' => '99 dbm',
             ],
         ];
 
@@ -139,6 +147,8 @@ class VsolSnmpOidProfileTest extends TestCase
         $this->assertArrayNotHasKey('temperature_c', $result[1]);
         $this->assertArrayNotHasKey('sfp_ddm_source', $result[2]);
         $this->assertArrayNotHasKey('temperature_c', $result[2]);
+        $this->assertArrayNotHasKey('sfp_ddm_source', $result[3]);
+        $this->assertArrayNotHasKey('temperature_c', $result[3]);
     }
 
     public function test_vsol_profile_does_not_assign_unverified_oids_to_other_models(): void
