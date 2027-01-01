@@ -46,11 +46,11 @@ return [
                 'sysUpTime' => '1.3.6.1.2.1.1.3.0',
             ],
             // CPU and memory scalar OIDs were verified by live SNMP GET on firmware V1.0.2R.
-            // The chassis temperature OID remains configured but is not yet verified.
+            // The chassis temperature scalar OID was verified by live SNMP GET on BT-EPON-OLT (2027-01-01).
             'hardware_oids' => [
                 'cpu_percent' => '1.3.6.1.4.1.37950.1.1.5.10.12.3.0',
                 'memory_percent' => '1.3.6.1.4.1.37950.1.1.5.10.12.4.0',
-                'chassis_temp_c' => '1.3.6.1.4.1.37950.1.1.5.10.1.1.3.0',
+                'chassis_temp_c' => '1.3.6.1.4.1.37950.1.1.5.10.12.5.9.0',
             ],
             'onu_oids' => [
                 // Live V1.0.2R authInfoTable is the exact MAC↔ONU-ID source.
