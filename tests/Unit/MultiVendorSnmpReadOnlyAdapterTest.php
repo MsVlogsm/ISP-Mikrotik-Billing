@@ -74,6 +74,35 @@ class MultiVendorSnmpReadOnlyAdapterTest extends TestCase
         $this->assertArrayNotHasKey('frame_power_oid', $profile);
     }
 
+    public function test_verified_huawei_profile_divisors_override_stale_device_config(): void
+    {
+        $adapter = new MultiVendorSnmpReadOnlyAdapter;
+        $profileMethod = new \ReflectionMethod(MultiVendorSnmpReadOnlyAdapter::class, 'profile');
+        $device = new NetworkInventoryDevice([
+            'type' => 'olt',
+            'vendor' => 'Huawei',
+            'model' => 'MA5800-X7',
+            'firmware' => 'MA5800V100R019C11 SPH303',
+        ]);
+        $profile = $profileMethod->invoke($adapter, $device);
+        $resolveMethod = new \ReflectionMethod(MultiVendorSnmpReadOnlyAdapter::class, 'resolveOnuPowerDivisors');
+
+        $divisors = $resolveMethod->invoke($adapter, $profile, [
+            'onu_power_divisors' => ['rx_power' => 1, 'tx_power' => 1],
+        ]);
+
+        $this->assertSame(['tx_power' => 100, 'rx_power' => 100], $divisors);
+
+        $normalizeMethod = new \ReflectionMethod(MultiVendorSnmpReadOnlyAdapter::class, 'normalizeOpticalPower');
+        $this->assertSame(-18.99, $normalizeMethod->invoke($adapter, '-1899', $divisors['rx_power']));
+        $this->assertSame(2.27, $normalizeMethod->invoke($adapter, '227', $divisors['tx_power']));
+
+        $otherVendorDivisors = $resolveMethod->invoke($adapter, ['key' => 'bdcom'], [
+            'onu_power_divisors' => ['rx_power' => 10, 'tx_power' => 10],
+        ]);
+        $this->assertSame(['rx_power' => 10, 'tx_power' => 10], $otherVendorDivisors);
+    }
+
     public function test_huawei_ont_telemetry_converts_units_and_keeps_invalid_sentinels_null(): void
     {
         $adapter = new MultiVendorSnmpReadOnlyAdapter;

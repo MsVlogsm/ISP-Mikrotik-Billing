@@ -175,9 +175,7 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
                 : ($config['onu_oids'] ?? ($profile['onu_oids'] ?? []));
             if (is_array($onuConfig) && $onuConfig) {
                 $requireExplicitIdentity = strtoupper(trim((string) $device->vendor)) === 'GENERIC';
-                $powerDivisors = is_array($config['onu_power_divisors'] ?? null)
-                    ? $config['onu_power_divisors']
-                    : (array) ($profile['onu_power_divisors'] ?? []);
+                $powerDivisors = $this->resolveOnuPowerDivisors($profile, $config);
                 $result['onus'] = $this->discoverOnus(
                     $onuConfig,
                     $onuTimeout,
@@ -375,6 +373,17 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
     private function mergedOids(array $profile, array $config): array
     {
         return array_merge($profile['oids'] ?? [], is_array($config['oids'] ?? null) ? $config['oids'] : []);
+    }
+
+    private function resolveOnuPowerDivisors(array $profile, array $config): array
+    {
+        if (($profile['key'] ?? null) === 'huawei_ma5800_x7_v100r019c11_sph303') {
+            return (array) ($profile['onu_power_divisors'] ?? []);
+        }
+
+        return is_array($config['onu_power_divisors'] ?? null)
+            ? $config['onu_power_divisors']
+            : (array) ($profile['onu_power_divisors'] ?? []);
     }
 
     private function interfaceRole(string $description): string
