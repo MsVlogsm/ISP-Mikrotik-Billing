@@ -159,14 +159,17 @@ class SnmpReadOnlyClientTest extends TestCase
             $session = new class
             {
                 public array $closed = [];
+                public array $walkCalls = [];
 
                 public function get(string $oid): string
                 {
                     return 'STRING: Generic OLT';
                 }
 
-                public function walk(string $oid): array
+                public function walk(string $oid, bool $suffixAsKey = false, int $maxRepetitions = -1, int $nonRepeaters = -1): array
                 {
+                    $this->walkCalls[] = [$oid, $suffixAsKey, $maxRepetitions, $nonRepeaters];
+
                     return [$oid.'.1' => 'INTEGER: 1'];
                 }
 
@@ -189,6 +192,32 @@ class SnmpReadOnlyClientTest extends TestCase
         $this->assertCount(2, $sessions);
         $this->assertSame([true], $sessions[0]->closed);
         $this->assertSame([true], $sessions[1]->closed);
+    }
+
+    public function test_it_uses_bounded_getbulk_repetitions_when_requested(): void
+    {
+        $session = new class
+        {
+            public array $walkCalls = [];
+
+            public function walk(string $oid, bool $suffixAsKey = false, int $maxRepetitions = -1, int $nonRepeaters = -1): array
+            {
+                $this->walkCalls[] = [$oid, $suffixAsKey, $maxRepetitions, $nonRepeaters];
+
+                return [$oid.'.113' => 'INTEGER: -226'];
+            }
+
+            public function close(): void {}
+        };
+
+        $client = new SnmpReadOnlyClient(fn () => $session);
+        $this->assertTrue($client->open('192.0.2.10:161', '2C', 'readonly-community', [], 1000000, 1));
+
+        $this->assertSame(
+            ['1.3.6.1.4.1.3320.101.10.5.1.5.113' => 'INTEGER: -226'],
+            $client->walk('1.3.6.1.4.1.3320.101.10.5.1.5', 5)
+        );
+        $this->assertSame([['1.3.6.1.4.1.3320.101.10.5.1.5', false, 5, 0]], $session->walkCalls);
     }
 
     public function test_default_session_factory_reports_missing_native_snmp_extension(): void

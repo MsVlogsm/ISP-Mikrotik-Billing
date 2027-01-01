@@ -6772,16 +6772,16 @@
         },
         {
             "name": "php-flasher/flasher",
-            "version": "v2.6.3",
+            "version": "v2.6.6",
             "source": {
                 "type": "git",
                 "url": "https://github.com/php-flasher/flasher.git",
-                "reference": "d4fc291ddedfb0a5b8359ebf6a2bc6a69d8a8b39"
+                "reference": "7f19d5079e61f96febfebfcd44f37272918e5d06"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/php-flasher/flasher/zipball/d4fc291ddedfb0a5b8359ebf6a2bc6a69d8a8b39",
-                "reference": "d4fc291ddedfb0a5b8359ebf6a2bc6a69d8a8b39",
+                "url": "https://api.github.com/repos/php-flasher/flasher/zipball/7f19d5079e61f96febfebfcd44f37272918e5d06",
+                "reference": "7f19d5079e61f96febfebfcd44f37272918e5d06",
                 "shasum": ""
             },
             "require": {
@@ -6829,26 +6829,26 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-08-31T13:38:50+00:00"
+            "time": "2027-01-01T14:49:23+00:00"
         },
         {
             "name": "php-flasher/flasher-laravel",
-            "version": "v2.6.3",
+            "version": "v2.6.6",
             "source": {
                 "type": "git",
                 "url": "https://github.com/php-flasher/flasher-laravel.git",
-                "reference": "0252bdbca0ff34ce9a1469a3af1a036bbc5325fb"
+                "reference": "f1da4857081f45ff9bb5e26e10496ebc2e4449f8"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/php-flasher/flasher-laravel/zipball/0252bdbca0ff34ce9a1469a3af1a036bbc5325fb",
-                "reference": "0252bdbca0ff34ce9a1469a3af1a036bbc5325fb",
+                "url": "https://api.github.com/repos/php-flasher/flasher-laravel/zipball/f1da4857081f45ff9bb5e26e10496ebc2e4449f8",
+                "reference": "f1da4857081f45ff9bb5e26e10496ebc2e4449f8",
                 "shasum": ""
             },
             "require": {
                 "illuminate/support": "^11.0|^12.0|^13.0",
                 "php": ">=8.2",
-                "php-flasher/flasher": "^2.6.3"
+                "php-flasher/flasher": "^2.6.6"
             },
             "type": "library",
             "extra": {
@@ -6903,25 +6903,25 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-08-31T13:38:50+00:00"
+            "time": "2027-01-01T14:49:23+00:00"
         },
         {
             "name": "php-flasher/flasher-sweetalert",
-            "version": "v2.6.3",
+            "version": "v2.6.6",
             "source": {
                 "type": "git",
                 "url": "https://github.com/php-flasher/flasher-sweetalert.git",
-                "reference": "e5e22261c8e8ee840338dd8b44bc20d06eb62c94"
+                "reference": "d025516afbbdf157bab67aa113748ef3969cfacd"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/php-flasher/flasher-sweetalert/zipball/e5e22261c8e8ee840338dd8b44bc20d06eb62c94",
-                "reference": "e5e22261c8e8ee840338dd8b44bc20d06eb62c94",
+                "url": "https://api.github.com/repos/php-flasher/flasher-sweetalert/zipball/d025516afbbdf157bab67aa113748ef3969cfacd",
+                "reference": "d025516afbbdf157bab67aa113748ef3969cfacd",
                 "shasum": ""
             },
             "require": {
                 "php": ">=8.2",
-                "php-flasher/flasher": "^2.6.3"
+                "php-flasher/flasher": "^2.6.6"
             },
             "type": "library",
             "autoload": {
@@ -6970,26 +6970,26 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-08-31T13:38:50+00:00"
+            "time": "2027-01-01T14:49:23+00:00"
         },
         {
             "name": "php-flasher/flasher-sweetalert-laravel",
-            "version": "v2.6.3",
+            "version": "v2.6.6",
             "source": {
                 "type": "git",
                 "url": "https://github.com/php-flasher/flasher-sweetalert-laravel.git",
-                "reference": "eb5ccad272c0c35cd10bf1172e991448f39f5431"
+                "reference": "3a3666ba99a94d1413b880ac3903ed4b85af41c2"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/php-flasher/flasher-sweetalert-laravel/zipball/eb5ccad272c0c35cd10bf1172e991448f39f5431",
-                "reference": "eb5ccad272c0c35cd10bf1172e991448f39f5431",
+                "url": "https://api.github.com/repos/php-flasher/flasher-sweetalert-laravel/zipball/3a3666ba99a94d1413b880ac3903ed4b85af41c2",
+                "reference": "3a3666ba99a94d1413b880ac3903ed4b85af41c2",
                 "shasum": ""
             },
             "require": {
                 "php": ">=8.2",
-                "php-flasher/flasher-laravel": "^2.6.3",
-                "php-flasher/flasher-sweetalert": "^2.6.3"
+                "php-flasher/flasher-laravel": "^2.6.6",
+                "php-flasher/flasher-sweetalert": "^2.6.6"
             },
             "type": "library",
             "extra": {
@@ -7041,7 +7041,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-08-31T13:38:50+00:00"
+            "time": "2027-01-01T14:49:23+00:00"
         },
         {
             "name": "phpdocumentor/reflection-common",

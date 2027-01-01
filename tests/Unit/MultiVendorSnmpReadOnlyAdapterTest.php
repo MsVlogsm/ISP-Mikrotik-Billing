@@ -153,6 +153,7 @@ class MultiVendorSnmpReadOnlyAdapterTest extends TestCase
         $this->assertSame('1.3.6.1.4.1.3320', $profile['enterprise_oid']);
         $this->assertSame('1.3.6.1.4.1.3320.101.11.4.1.5', $profile['onu_oids']['status_raw']);
         $this->assertSame('1.3.6.1.4.1.3320.101.10.5.1.6', $profile['opm_oids']['tx_power']);
+        $this->assertSame('1.3.6.1.4.1.3320.101.10.5.1.5', $profile['opm_oids']['rx_power']);
         $this->assertSame('bdcom_family_standard_only', $unknownProfile['key']);
         $this->assertSame([], $unknownProfile['onu_oids']);
         $this->assertNull($unknownProfile['enterprise_oid']);
@@ -174,7 +175,7 @@ class MultiVendorSnmpReadOnlyAdapterTest extends TestCase
             ['if_index' => 114, 'description' => '"EPON0/1:18"', 'oper_status' => 'down'],
         ];
 
-        $result = $method->invoke($adapter, $onus, $interfaces, ['113' => 17, '114' => 18]);
+        $result = $method->invoke($adapter, $onus, $interfaces, ['113' => 17, '114' => 18], ['113' => -226, '114' => -1]);
 
         $this->assertSame('EPON0/1', $result[0]['pon_port']);
         $this->assertSame('17', $result[0]['onu_id']);
@@ -182,11 +183,15 @@ class MultiVendorSnmpReadOnlyAdapterTest extends TestCase
         $this->assertSame('auto_configured', $result[0]['bdcom_binding_status']);
         $this->assertSame('online', $result[0]['status']);
         $this->assertSame(1.7, $result[0]['tx_power']);
+        $this->assertSame(-22.6, $result[0]['rx_power']);
+        $this->assertSame('bdcom-snmp-opmodule-optical-power', $result[0]['opm_source']);
 
         $this->assertSame('offline', $result[1]['status']);
         $this->assertSame(1.8, $result[1]['tx_power']);
+        $this->assertNull($result[1]['rx_power'], 'BDCOM -1 RX sentinel must not be exposed as -0.1 dBm.');
         $this->assertSame('online', $result[2]['status']);
         $this->assertNull($result[2]['tx_power']);
+        $this->assertNull($result[2]['rx_power']);
         $this->assertArrayNotHasKey('status_raw', $result[0]);
     }
 
