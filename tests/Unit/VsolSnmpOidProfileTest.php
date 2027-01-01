@@ -82,6 +82,65 @@ class VsolSnmpOidProfileTest extends TestCase
         $this->assertNull($method->invoke($adapter, ['pon_port' => '1', 'onu_id' => '', 'snmp_index' => '22']));
     }
 
+    public function test_v1600d4_profile_uses_live_verified_uplink_sfp_ddm_oids_only(): void
+    {
+        $profiles = config('olt_vsol.snmp_profiles');
+
+        $this->assertSame([
+            'port_description' => '1.3.6.1.4.1.37950.1.1.5.10.1.1.1.1.2',
+            'temperature_c' => '1.3.6.1.4.1.37950.1.1.5.10.1.1.5.1.2',
+            'supply_voltage_v' => '1.3.6.1.4.1.37950.1.1.5.10.1.1.5.1.3',
+            'laser_bias_ma' => '1.3.6.1.4.1.37950.1.1.5.10.1.1.5.1.4',
+            'tx_power_dbm' => '1.3.6.1.4.1.37950.1.1.5.10.1.1.5.1.5',
+        ], $profiles['v1600d4_auth_info_table']['sfp_ddm_oids']);
+
+        $this->assertArrayNotHasKey('sfp_ddm_oids', $profiles['v1601e_epon_authinfo2']);
+        $this->assertArrayNotHasKey('sfp_ddm_oids', $profiles['v1600d_epon_authinfo2']);
+    }
+
+    public function test_sfp_ddm_is_mapped_by_vendor_port_description_and_unavailable_rows_stay_null(): void
+    {
+        $adapter = new VsolSnmpReadOnlyAdapter();
+        $method = new \ReflectionMethod(VsolSnmpReadOnlyAdapter::class, 'attachSfpDdmToInterfaces');
+
+        $interfaces = [
+            ['if_index' => 101, 'description' => 'GE0/1', 'role' => 'uplink_ge'],
+            ['if_index' => 102, 'description' => 'GE0/2', 'role' => 'uplink_ge'],
+            ['if_index' => 1, 'description' => 'EPON0/1', 'role' => 'pon'],
+        ];
+        $portDescriptions = [
+            '1' => 'GE0/1',
+            '2' => 'GE0/2',
+        ];
+        $ddmValues = [
+            '1' => [
+                'temperature_c' => '23.180 .C',
+                'supply_voltage_v' => '3.274 V',
+                'laser_bias_ma' => '33.792 mA',
+                'tx_power_dbm' => '0.921 dbm',
+            ],
+            '2' => [
+                'temperature_c' => 'N/A',
+                'supply_voltage_v' => 'N/A',
+                'laser_bias_ma' => 'N/A',
+                'tx_power_dbm' => 'N/A',
+            ],
+        ];
+
+        $result = $method->invoke($adapter, $interfaces, $portDescriptions, $ddmValues);
+
+        $this->assertEqualsWithDelta(23.180, $result[0]['temperature_c'], 0.0001);
+        $this->assertEqualsWithDelta(3.274, $result[0]['supply_voltage_v'], 0.0001);
+        $this->assertEqualsWithDelta(33.792, $result[0]['laser_bias_ma'], 0.0001);
+        $this->assertEqualsWithDelta(0.921, $result[0]['tx_power_dbm'], 0.0001);
+        $this->assertSame('vsol-snmp-uplink-ddm-table', $result[0]['sfp_ddm_source']);
+
+        $this->assertArrayNotHasKey('sfp_ddm_source', $result[1]);
+        $this->assertArrayNotHasKey('temperature_c', $result[1]);
+        $this->assertArrayNotHasKey('sfp_ddm_source', $result[2]);
+        $this->assertArrayNotHasKey('temperature_c', $result[2]);
+    }
+
     public function test_vsol_profile_does_not_assign_unverified_oids_to_other_models(): void
     {
         $profiles = config('olt_vsol.snmp_profiles');

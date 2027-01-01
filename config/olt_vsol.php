@@ -52,6 +52,14 @@ return [
                 'memory_percent' => '1.3.6.1.4.1.37950.1.1.5.10.12.4.0',
                 'chassis_temp_c' => '1.3.6.1.4.1.37950.1.1.5.10.12.5.9.0',
             ],
+            // Live read-only SFP DDM table verified on BT-EPON-OLT / V1600D4 (2027-01-01).
+            'sfp_ddm_oids' => [
+                'port_description' => '1.3.6.1.4.1.37950.1.1.5.10.1.1.1.1.2',
+                'temperature_c' => '1.3.6.1.4.1.37950.1.1.5.10.1.1.5.1.2',
+                'supply_voltage_v' => '1.3.6.1.4.1.37950.1.1.5.10.1.1.5.1.3',
+                'laser_bias_ma' => '1.3.6.1.4.1.37950.1.1.5.10.1.1.5.1.4',
+                'tx_power_dbm' => '1.3.6.1.4.1.37950.1.1.5.10.1.1.5.1.5',
+            ],
             'onu_oids' => [
                 // Live V1.0.2R authInfoTable is the exact MAC↔ONU-ID source.
                 // Columns: authInfoPonNo=.2, authInfoOnuNo=.3, LLID=.4,
