@@ -187,23 +187,27 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
                 );
 
                 if ($isBdcomP3608BProfile) {
-                    $txPowerByIfIndex = $this->readIndexedNumericValues($profile['opm_oids']['tx_power'] ?? null);
+                    $txPowerByIfIndex = $this->readIndexedNumericValues($profile['opm_oids']['tx_power'] ?? null, 10);
+                    $rxPowerByIfIndex = $this->readIndexedNumericValues($profile['opm_oids']['rx_power'] ?? null, 10);
                     $result['onus'] = $this->mapBdcomEponOnus(
                         $result['onus'],
                         $result['interfaces'],
-                        $txPowerByIfIndex
+                        $txPowerByIfIndex,
+                        $rxPowerByIfIndex
                     );
+                    $totalOnus = count($result['onus']);
                     $txCount = count(array_filter($result['onus'], static fn ($onu) => is_numeric($onu['tx_power'] ?? null)));
+                    $rxCount = count(array_filter($result['onus'], static fn ($onu) => is_numeric($onu['rx_power'] ?? null)));
                     $result['meta']['opm_tx_count'] = $txCount;
-                    $result['meta']['opm_rx_count'] = 0;
-                    $result['meta']['opm_tx_coverage'] = count($result['onus']) > 0
-                        ? round(($txCount / count($result['onus'])) * 100, 1)
+                    $result['meta']['opm_rx_count'] = $rxCount;
+                    $result['meta']['opm_tx_coverage'] = $totalOnus > 0
+                        ? round(($txCount / $totalOnus) * 100, 1)
                         : 0;
-                    $result['meta']['opm_rx_coverage'] = 0;
-                    $result['meta']['opm_status'] = $txCount > 0 ? 'partial' : 'not_ready';
-                    $result['meta']['opm_message'] = $txCount > 0
-                        ? "BDCOM EPON returned ONU TX readings for {$txCount}/".count($result['onus'])." rows; RX readings remain unavailable on this firmware."
-                        : 'BDCOM EPON ONU inventory was read, but no usable optical TX readings were returned.';
+                    $result['meta']['opm_rx_coverage'] = $totalOnus > 0
+                        ? round(($rxCount / $totalOnus) * 100, 1)
+                        : 0;
+                    $result['meta']['opm_status'] = ($txCount > 0 || $rxCount > 0) ? 'partial' : 'not_ready';
+                    $result['meta']['opm_message'] = "BDCOM EPON optical readings: TX {$txCount}/{$totalOnus}; RX {$rxCount}/{$totalOnus}.";
                 }
 
                 if (($profile['key'] ?? null) === 'huawei_ma5800_x7_v100r019c11_sph303') {
@@ -325,11 +329,12 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
         if ($vendor === 'BDCOM' && $privateMibVerified && str_contains($model, 'P3608B')) {
             $profile['key'] = 'bdcom_p3608b_10_1_0f_build_144727';
             $profile['enterprise_oid'] = '1.3.6.1.4.1.3320';
-            $profile['source'] = 'BDCOM P3608B EPON MIB; llidOnlineInfoStatus and opModuleTxPower live verified on 10.1.0F Build 144727';
+            $profile['source'] = 'BDCOM P3608B 10.1.0F Build 144727; status/TX live verified; RX column read with bounded GETBULK by ONU ifIndex and invalid values rejected';
             $profile['onu_oids'] = [
                 'status_raw' => '1.3.6.1.4.1.3320.101.11.4.1.5',
             ];
             $profile['opm_oids'] = [
+                'rx_power' => '1.3.6.1.4.1.3320.101.10.5.1.5',
                 'tx_power' => '1.3.6.1.4.1.3320.101.10.5.1.6',
             ];
         }
@@ -394,14 +399,14 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
         return 'other';
     }
 
-    private function readIndexedNumericValues(?string $baseOid): array
+    private function readIndexedNumericValues(?string $baseOid, int $maxRepetitions = 10): array
     {
         $baseOid = trim((string) $baseOid);
         if ($baseOid === '' || ! preg_match('/^\.?\d+(?:\.\d+)*$/', $baseOid)) {
             return [];
         }
 
-        $walk = $this->snmp->walk($baseOid);
+        $walk = $this->snmp->walk($baseOid, max(1, min(25, $maxRepetitions)));
         if (! is_array($walk)) {
             return [];
         }
@@ -424,9 +429,9 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
 
     /**
      * Join BDCOM EPON status rows (PON ifIndex.ONU number) to virtual ONU
-     * interfaces (ifIndex), then apply the documented 0.1 dBm TX scale.
+     * interfaces (ifIndex), then apply the documented 0.1 dBm OPM scale.
      */
-    private function mapBdcomEponOnus(array $onus, array $interfaces, array $txPowerByIfIndex): array
+    private function mapBdcomEponOnus(array $onus, array $interfaces, array $txPowerByIfIndex, array $rxPowerByIfIndex): array
     {
         $ponPortsByIfIndex = [];
         $onuInterfacesByPortAndId = [];
@@ -450,6 +455,7 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
             if (count($parts) !== 2 || ! ctype_digit($parts[0]) || ! ctype_digit($parts[1])) {
                 $onu['pon_port'] = null;
                 $onu['tx_power'] = null;
+                $onu['rx_power'] = null;
                 continue;
             }
 
@@ -490,9 +496,12 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
             $onu['tx_power'] = $txPower !== null && $txPower > 0 && $txPower <= 300
                 ? round($txPower / 10, 1)
                 : null;
-            $onu['rx_power'] = null;
-            if ($onu['tx_power'] !== null) {
-                $onu['opm_source'] = 'bdcom-snmp-opmodule-tx-power';
+            $rxRaw = $onuIfIndex > 0 ? ($rxPowerByIfIndex[(string) $onuIfIndex] ?? null) : null;
+            $onu['rx_power'] = $rxRaw !== null && $rxRaw >= -600 && $rxRaw <= -10
+                ? round($rxRaw / 10, 1)
+                : null;
+            if ($onu['tx_power'] !== null || $onu['rx_power'] !== null) {
+                $onu['opm_source'] = 'bdcom-snmp-opmodule';
             }
 
             unset($onu['status_raw']);

@@ -4,6 +4,7 @@ namespace Tests\Unit;
 
 use App\Models\NetworkInventoryDevice;
 use App\Services\Olt\Adapters\MultiVendorSnmpReadOnlyAdapter;
+use App\Services\Olt\SnmpReadOnlyClient;
 use Tests\TestCase;
 
 class MultiVendorSnmpReadOnlyAdapterTest extends TestCase
@@ -152,6 +153,7 @@ class MultiVendorSnmpReadOnlyAdapterTest extends TestCase
         $this->assertSame('bdcom_p3608b_10_1_0f_build_144727', $profile['key']);
         $this->assertSame('1.3.6.1.4.1.3320', $profile['enterprise_oid']);
         $this->assertSame('1.3.6.1.4.1.3320.101.11.4.1.5', $profile['onu_oids']['status_raw']);
+        $this->assertSame('1.3.6.1.4.1.3320.101.10.5.1.5', $profile['opm_oids']['rx_power']);
         $this->assertSame('1.3.6.1.4.1.3320.101.10.5.1.6', $profile['opm_oids']['tx_power']);
         $this->assertSame('bdcom_family_standard_only', $unknownProfile['key']);
         $this->assertSame([], $unknownProfile['onu_oids']);
@@ -174,7 +176,7 @@ class MultiVendorSnmpReadOnlyAdapterTest extends TestCase
             ['if_index' => 114, 'description' => '"EPON0/1:18"', 'oper_status' => 'down'],
         ];
 
-        $result = $method->invoke($adapter, $onus, $interfaces, ['113' => 17, '114' => 18]);
+        $result = $method->invoke($adapter, $onus, $interfaces, ['113' => 17, '114' => 18], ['113' => -226, '114' => -1]);
 
         $this->assertSame('EPON0/1', $result[0]['pon_port']);
         $this->assertSame('17', $result[0]['onu_id']);
@@ -182,12 +184,40 @@ class MultiVendorSnmpReadOnlyAdapterTest extends TestCase
         $this->assertSame('auto_configured', $result[0]['bdcom_binding_status']);
         $this->assertSame('online', $result[0]['status']);
         $this->assertSame(1.7, $result[0]['tx_power']);
+        $this->assertSame(-22.6, $result[0]['rx_power']);
 
         $this->assertSame('offline', $result[1]['status']);
         $this->assertSame(1.8, $result[1]['tx_power']);
+        $this->assertNull($result[1]['rx_power']);
         $this->assertSame('online', $result[2]['status']);
         $this->assertNull($result[2]['tx_power']);
+        $this->assertNull($result[2]['rx_power']);
         $this->assertArrayNotHasKey('status_raw', $result[0]);
+    }
+
+    public function test_snmp_readonly_client_uses_bounded_getbulk_repetitions_for_walk(): void
+    {
+        $oid = '1.3.6.1.4.1.3320.101.10.5.1.5';
+        $session = new class
+        {
+            public array $walkArguments = [];
+
+            public function walk(string $objectId, bool $suffixAsKey = false, int $maxRepetitions = -1, int $nonRepeaters = -1): array
+            {
+                $this->walkArguments = func_get_args();
+
+                return [$objectId.'.113' => 'INTEGER: -226'];
+            }
+
+            public function close(): void {}
+        };
+        $client = new SnmpReadOnlyClient(static function (...$arguments) use ($session): object {
+            return $session;
+        });
+
+        $this->assertTrue($client->open('127.0.0.1:161', '2C', 'test-community', [], 250000, 0));
+        $this->assertSame([$oid.'.113' => 'INTEGER: -226'], $client->walk($oid, 10));
+        $this->assertSame([$oid, false, 10], $session->walkArguments);
     }
 
     public function test_bdcom_interface_role_recognizes_epON_and_gigaethernet_names(): void

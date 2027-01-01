@@ -102,7 +102,7 @@ class SnmpReadOnlyClient
         }
     }
 
-    public function walk(string $oid): array|false
+    public function walk(string $oid, ?int $maxRepetitions = null): array|false
     {
         if (! $this->ensureSession() || ! method_exists($this->session, 'walk')) {
             $this->lastError ??= 'No SNMP session is open.';
@@ -111,7 +111,9 @@ class SnmpReadOnlyClient
         }
 
         try {
-            $result = $this->session->walk($oid);
+            $result = $maxRepetitions === null || ($this->sessionConfig['version'] ?? null) === '1'
+                ? $this->session->walk($oid)
+                : $this->session->walk($oid, false, max(1, min(25, $maxRepetitions)));
 
             return is_array($result) ? $result : false;
         } catch (Throwable $exception) {
