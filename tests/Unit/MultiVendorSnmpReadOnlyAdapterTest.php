@@ -191,6 +191,7 @@ class MultiVendorSnmpReadOnlyAdapterTest extends TestCase
         $this->assertNull($result[1]['rx_power'], 'BDCOM -1 RX sentinel must not be exposed as -0.1 dBm.');
         $this->assertSame('online', $result[2]['status']);
         $this->assertNull($result[2]['tx_power']);
+        $this->assertNull($result[2]['rx_power']);
         $this->assertArrayNotHasKey('status_raw', $result[0]);
     }
 
