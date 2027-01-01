@@ -402,9 +402,9 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
             $onu['oper_status'] = $operStatus;
             $onu['bdcom_binding_status'] = $bindingStatus;
             $onu['status'] = match ($bindingStatus) {
-                'registered', 'authenticated' => 'online',
+                'registered' => 'online',
+                'authenticated', 'auto_configured' => $operStatus === 'up' ? 'online' : 'unknown',
                 'deregistered', 'lost' => 'offline',
-                'auto_configured' => $operStatus === 'up' ? 'online' : 'unknown',
                 default => 'unknown',
             };
 
