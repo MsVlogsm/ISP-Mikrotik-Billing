@@ -434,7 +434,7 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
 
     /**
      * Join BDCOM EPON status rows (PON ifIndex.ONU number) to virtual ONU
-     * interfaces (ifIndex), then apply the documented 0.1 dBm TX scale.
+     * interfaces (ifIndex), then apply the documented 0.1 dBm TX/RX scale.
      */
     private function mapBdcomEponOnus(array $onus, array $interfaces, array $txPowerByIfIndex, array $rxPowerByIfIndex = []): array
     {
@@ -460,6 +460,7 @@ class MultiVendorSnmpReadOnlyAdapter implements OltReadOnlyAdapter
             if (count($parts) !== 2 || ! ctype_digit($parts[0]) || ! ctype_digit($parts[1])) {
                 $onu['pon_port'] = null;
                 $onu['tx_power'] = null;
+                $onu['rx_power'] = null;
                 continue;
             }
 
