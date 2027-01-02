@@ -64,6 +64,7 @@ class VsolSshOpmCollectorTest extends TestCase
 
         $this->assertSame('OLT#', $reader->invoke($collector, $ssh, '/OLT#\\s*$/'));
     }
+
     public function test_it_extracts_the_last_prompt_line_when_the_olt_echoes_the_enable_command(): void
     {
         $collector = new VsolSshOpmCollector;
