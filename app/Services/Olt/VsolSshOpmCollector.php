@@ -31,14 +31,14 @@ class VsolSshOpmCollector
             // is not a command), so OPM reads must use write()/read() and the
             // device prompt. Only the known read-only OPM command is accepted.
             $ssh->write("enable\n");
-            $prompt = (string) $ssh->read('/(?:Password:\s*|[A-Za-z0-9_.-]+[>#]\s*)$/mi');
+            $prompt = (string) $this->readRegex($ssh, '/(?:Password:\s*|[A-Za-z0-9_.-]+[>#]\s*)$/mi');
             $promptLines = preg_split('/\\R/', trim($prompt)) ?: [];
             $lastPromptLine = trim((string) end($promptLines));
             if (preg_match('/^Password:\s*$/i', $lastPromptLine)) {
                 $enablePassword = $this->secret(null, $device->getRawOriginal('enable_password'));
                 if ($enablePassword === '') return $this->fail('VSOL privileged CLI requires a separate enable password. Save it in OLT Admin settings.');
                 $ssh->write($enablePassword."\n");
-                $prompt = (string) $ssh->read('/(?:Password:\s*|[A-Za-z0-9_.-]+[>#]\s*)$/mi');
+                $prompt = (string) $this->readRegex($ssh, '/(?:Password:\s*|[A-Za-z0-9_.-]+[>#]\s*)$/mi');
                 $promptLines = preg_split('/\R/', trim($prompt)) ?: [];
                 $lastPromptLine = trim((string) end($promptLines));
                 if (preg_match('/^Password:\s*$/i', $lastPromptLine)) return $this->fail('VSOL rejected the CLI enable password.');
@@ -49,7 +49,7 @@ class VsolSshOpmCollector
             // then read the advertised dynamic MAC table to bind PPPoE caller IDs
             // to the exact EPON PON/ONU interface.
             $ssh->write("terminal length 0\n");
-            $pagingOutput = trim((string) $ssh->read('/BT-EPON-OLT#\s*$/D'));
+            $pagingOutput = trim((string) $this->readRegex($ssh, '/BT-EPON-OLT#\s*$/D'));
             if (preg_match('/(?:Unknown command|Command incomplete|There is no matched command)/i', $pagingOutput)) {
                 return $this->fail('VSOL CLI did not accept the per-session terminal paging command.');
             }
@@ -60,7 +60,7 @@ class VsolSshOpmCollector
             // context. This changes only the interactive SSH command mode; the
             // following command is show-only and no configuration is written.
             $ssh->write("configure terminal\n");
-            $configPrompt = trim((string) $ssh->read('/BT-EPON-OLT\(config\)#\s*$/D'));
+            $configPrompt = trim((string) $this->readRegex($ssh, '/BT-EPON-OLT\(config\)#\s*$/D'));
             if (!str_ends_with($configPrompt, '(config)#')) {
                 return $this->fail('VSOL did not enter config CLI context for read-only OPM diagnostics.');
             }
@@ -215,13 +215,18 @@ class VsolSshOpmCollector
         return array_map('intval', array_keys($missing));
     }
 
+    private function readRegex(SSH2 $ssh, string $pattern): string
+    {
+        return (string) $ssh->read($pattern, SSH2::READ_REGEX);
+    }
+
     private function runCliCommand(SSH2 $ssh, string $command): string
     {
         if ($command !== 'show onu opm-diag all' && $command !== 'show mac address-table' && !preg_match('/^show onu opm-diag pon [1-4]$/', $command)) {
             throw new \RuntimeException('Unsafe VSOL read-only command rejected.');
         }
         $ssh->write($command."\n");
-        return trim((string) $ssh->read('/(?:[A-Za-z0-9_.()\/-]+[>#]\s*)$/m'));
+        return trim((string) $this->readRegex($ssh, '/(?:[A-Za-z0-9_.()\/-]+[>#]\s*)$/m'));
     }
 
     /** Parse only dynamic learned MAC rows associated with an EPON ONU interface. */
