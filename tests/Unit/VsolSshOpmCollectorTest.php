@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Services\Olt\VsolSshOpmCollector;
+use phpseclib3\Net\SSH2;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 
@@ -48,5 +49,19 @@ class VsolSshOpmCollectorTest extends TestCase
         $this->assertSame('1:43', $rows[0]['cli_key']);
         $this->assertSame('64:64:4a:d8:7b:14', $rows[1]['mac']);
         $this->assertSame('64:64:4a:d8:7b:15', $rows[2]['mac']);
+    }
+
+    public function test_it_reads_cli_prompts_using_phpseclib_regex_mode(): void
+    {
+        $ssh = $this->createMock(SSH2::class);
+        $ssh->expects($this->once())
+            ->method('read')
+            ->with('/OLT#\\s*$/', SSH2::READ_REGEX)
+            ->willReturn('OLT#');
+
+        $collector = new VsolSshOpmCollector;
+        $reader = new ReflectionMethod($collector, 'readRegex');
+
+        $this->assertSame('OLT#', $reader->invoke($collector, $ssh, '/OLT#\\s*$/'));
     }
 }
