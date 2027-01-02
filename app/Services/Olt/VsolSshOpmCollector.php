@@ -32,15 +32,13 @@ class VsolSshOpmCollector
             // device prompt. Only the known read-only OPM command is accepted.
             $ssh->write("enable\n");
             $prompt = (string) $this->readRegex($ssh, '/(?:Password:\s*|[A-Za-z0-9_.-]+[>#]\s*)$/mi');
-            $promptLines = preg_split('/\\R/', trim($prompt)) ?: [];
-            $lastPromptLine = trim((string) end($promptLines));
+            $lastPromptLine = $this->lastPromptLine($prompt);
             if (preg_match('/^Password:\s*$/i', $lastPromptLine)) {
                 $enablePassword = $this->secret(null, $device->getRawOriginal('enable_password'));
                 if ($enablePassword === '') return $this->fail('VSOL privileged CLI requires a separate enable password. Save it in OLT Admin settings.');
                 $ssh->write($enablePassword."\n");
                 $prompt = (string) $this->readRegex($ssh, '/(?:Password:\s*|[A-Za-z0-9_.-]+[>#]\s*)$/mi');
-                $promptLines = preg_split('/\R/', trim($prompt)) ?: [];
-                $lastPromptLine = trim((string) end($promptLines));
+                $lastPromptLine = $this->lastPromptLine($prompt);
                 if (preg_match('/^Password:\s*$/i', $lastPromptLine)) return $this->fail('VSOL rejected the CLI enable password.');
             }
             if (!str_ends_with($lastPromptLine, '#')) return $this->fail('VSOL did not confirm privileged CLI mode.');
@@ -218,6 +216,13 @@ class VsolSshOpmCollector
     private function readRegex(SSH2 $ssh, string $pattern): string
     {
         return (string) $ssh->read($pattern, SSH2::READ_REGEX);
+    }
+
+    private function lastPromptLine(string $prompt): string
+    {
+        $promptLines = preg_split('/\R/', trim($prompt)) ?: [];
+
+        return trim((string) end($promptLines));
     }
 
     private function runCliCommand(SSH2 $ssh, string $command): string
