@@ -38,7 +38,7 @@ class VsolSshOpmCollector
                 if ($enablePassword === '') return $this->fail('VSOL privileged CLI requires a separate enable password. Save it in OLT Admin settings.');
                 $ssh->write($enablePassword."\n");
                 $prompt = (string) $this->readRegex($ssh, '/(?:Password:\s*|[A-Za-z0-9_.-]+[>#]\s*)$/mi');
-            $lastPromptLine = $this->lastPromptLine($prompt);
+                $lastPromptLine = $this->lastPromptLine($prompt);
                 if (preg_match('/^Password:\s*$/i', $lastPromptLine)) return $this->fail('VSOL rejected the CLI enable password.');
             }
             if (!str_ends_with($lastPromptLine, '#')) return $this->fail('VSOL did not confirm privileged CLI mode.');
